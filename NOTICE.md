@@ -8,7 +8,7 @@ PlotForge is part of the SK Forge family of apps designed and directed by Ioanni
 
 | Work and author | Licence | Use | Location |
 |---|---|---|---|
-| [sk-forge-shell](https://github.com/ioanniskostoulis/sk-forge-shell), Ioannis Kostoulis | GPL-2.0-or-later | Shared interface code: frame, tabs, menus, Terminal, Messages, dialogs, desktop helpers and the build and release scripts | `source/forge-shell-<version>.tgz`, bundled into `build/`; `vendor/forge-shell` in the release source |
+| [SK-forge-shell](https://github.com/ioanniskostoulis/SK-forge-shell), Ioannis Kostoulis | GPL-2.0-or-later | Shared interface code: frame, tabs, menus, Terminal, Messages, dialogs, desktop helpers and the build and release scripts | The package pinned in `package.json`, bundled into `build/` |
 | [Electron](https://www.electronjs.org/) and [Chromium](https://www.chromium.org/), their contributors | MIT (Electron); BSD-3-Clause and others (Chromium), listed in the file shipped with the runtime | Runtime of the desktop application | `licenses/` in the resources of the macOS and Windows applications |
 | [Libertinus fonts](https://github.com/alerque/libertinus), Philipp H. Poll, Khaled Hosny and contributors | SIL Open Font License 1.1 (`forge-fonts/OFL.txt`) | Libertinus Serif (regular, italic), Sans and Math, unmodified, shipped by forge-shell: the default faces of plots' text and mathematics | `build/app/forge-fonts/`, from forge-shell |
 | [GFS Artemisia](https://ctan.org/pkg/gfsartemisia), Greek Font Society | SIL Open Font License 1.1, text shipped by forge-shell (`scripts/fonts/GFS-Artemisia-OFL.txt`) | The capital P of the app and document icons, drawn at build time by forge-shell from its outlines | `build/identity/`, not committed |
