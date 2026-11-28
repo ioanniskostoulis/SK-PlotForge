@@ -84,7 +84,7 @@ import { CROP_MODE_OBJECT, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_MODE_OBJECTS, ROI_
 import { canvasToolForKey } from "forge-shell/app/canvas-tools";
 import { LUT_LABELS } from "./display-view";
 import { picker, startThreshold, thresholdSummary, type ThresholdChoice } from "./threshold-view";
-import { cellText, MEASURE_KEY, measurementMenu, ResultsPanel, visibleColumns } from "./results-view";
+import { cellText, MEASURE_KEY, ResultsPanel, visibleColumns } from "./results-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
 import { parseAxisValue, plotExportBytes } from "./plot-view";
@@ -2456,23 +2456,7 @@ function chosenPointLines(): string[] | null {
   const doc = active, plot = doc?.selectedPlot(), part = doc?.selectedPart();
   return doc && plot && part?.kind === "point" ? pointLines(pointInfo(plot, part.series, part.index, doc.plotSources())) : null;
 }
-/**
- * The Results pane's measurement set, as a menu of checked items under its Pane bar button: what Measure takes, for the
- * selected image (or every image, with none selected).
- */
-function showMeasurementMenu(): void {
-  const button = app.selectPane.action("results", "measurements");
-  if (!button) return;
-  const rect = button.getBoundingClientRect();
-  const image = stepImage();
-  const current = image ? imageSettingsOf(image).measurements : effective(BUILT_IN_IMAGE, settings.imageSettings, {}).measurements;
-  showContextMenu(rect.left, rect.bottom + 2, measurementMenu(current, (next) => {
-    if (image) setMeasurements(next); else store.updateSettings({ imageSettings: setOverride(BUILT_IN_IMAGE, {}, settings.imageSettings, "measurements", next) });
-  }), rect.top);
-}
-/** The Results pane's Pane bar actions. */
 const RESULT_ACTIONS: readonly PaneAction[] = [
-  { id: "measurements", label: "Measurements", tip: "Choose what Measure takes, for the selected image (or every image, with none selected).", run: showMeasurementMenu },
   { id: "export", label: "Export CSV…", tip: "Write the results table as a CSV file.", run: () => runExportResults() },
   { id: "clear", label: "Clear", tip: "Remove every row of the results table.", run: () => { const result = clearResults(); if (result) report(result, "info"); } },
 ];
@@ -4041,10 +4025,10 @@ app = createApp<PlotDocument, PlotSettings>(PROFILE, {
   stage: (host) => { host.append(Object.assign(document.createElement("div"), { id: "work-surface", className: "work-surface" })); },
   consolePanes: [
     // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
-    { name: "measure", kind: "custom", mount: (host) => host.classList.add("charts-pane"), onSelect: () => inspector.renderMeasure() },
-    { name: "results", kind: "custom", mount: () => {}, onSelect: () => resultsPanel.render(), actions: RESULT_ACTIONS },
+    { name: "measure", kind: "menu", mount: () => {}, onSelect: () => inspector.renderMeasure() },
+    { name: "results", kind: "menu", mount: () => {}, onSelect: () => resultsPanel.render(), actions: RESULT_ACTIONS },
     // The Fits tab is off for now (an open item): its pane stays hidden and is not offered.
-    { name: "charts", kind: "custom", mount: (host) => host.classList.add("charts-pane"), onSelect: () => inspector.renderCharts() },
+    { name: "charts", kind: "menu", mount: () => {}, onSelect: () => inspector.renderCharts() },
   ],
   run, command: execute, toolbar: TOOLBAR,
   status: statusState,
@@ -4080,7 +4064,10 @@ const eyedropper = createEyedropper(toolModes, {
  * X, Y, its error and label, in the status bar and, while the pointer is on it, in the shell's hover card.
  */
 const pointDetails = createHoverDetails({ empty: "Hover or click a point.", statusBar: app.status, card: () => settings.hoverCard });
-const resultsPanel = new ResultsPanel($("results-pane"), { rows: () => active?.project.results ?? [], select: selectResult, decimals: () => effective(BUILT_IN_IMAGE, settings.imageSettings, {}).decimals });
+const resultsPanel = new ResultsPanel($("results-pane"), { rows: () => active?.project.results ?? [], select: selectResult, decimals: () => effective(BUILT_IN_IMAGE, settings.imageSettings, {}).decimals,
+  measurements: () => { const image = stepImage(); return image ? imageSettingsOf(image).measurements : effective(BUILT_IN_IMAGE, settings.imageSettings, {}).measurements; },
+  setMeasurements: (next) => { if (stepImage()) setMeasurements(next); else { store.updateSettings({ imageSettings: setOverride(BUILT_IN_IMAGE, {}, settings.imageSettings, "measurements", next) }); resultsPanel.render(); } },
+});
 
 const workspace = new Workspace($("work-surface"), {
   document: () => active, mac,
@@ -4187,7 +4174,7 @@ const inspector = new Inspector($("inspector"), {
   selectPhase,
   changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
   setMaskDisplay,
-  showMeasurementSet: () => { app.selectPane("results"); showMeasurementMenu(); },
+  showMeasurementSet: () => app.selectPane("results"),
   setMeasurements,
   measure: () => report(measureSelection(), "info"),
   addGreyStep: () => { const result = stepAction("document.step.add.grey"); if (result) report(result, "info"); },
@@ -4211,9 +4198,6 @@ const inspector = new Inspector($("inspector"), {
   changeLabel,
   removeLabel: (id) => report(removeLabel(id), "info"),
 });
-inspector.attachCharts($("charts-pane"));
-inspector.attachMeasure($("measure-pane"));
-
 inspector.attachCharts($("charts-pane"));
 inspector.attachMeasure($("measure-pane"));
 ready = true;

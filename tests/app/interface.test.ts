@@ -26,8 +26,7 @@ import type { ResultRow } from "../../source/engine";
 import { shortcutTier } from "forge-shell/app/shortcuts";
 import { calibrationSummary, parsePositive, parseUnit, pixelSizeText, startCalibration } from "../../source/app/calibration-view";
 import { ADD_STEP_ITEMS, conversionText, kernelText, parseKernel, parseNumber, STEP_NAMES, stepSummary } from "../../source/app/step-wording";
-import { EXPORT_KEY, IMPORT_KEY, itemEnabled, plotMenus, shortcutRegistry, stepMenuLabel, type MenuState } from "../../source/app/menu-bar";
-import { withOwnEditItems } from "../../source/desktop/menu-roles";
+import { EXPORT_KEY, IMPORT_KEY, plotMenus, shortcutRegistry, stepMenuLabel, type MenuState } from "../../source/app/menu-bar";
 import { fileSize } from "../../source/app/inspector";
 import { PlotDocument, UNDO_LIMIT } from "../../source/app/plot-document";
 
@@ -181,9 +180,8 @@ test("a step's summary names its parameters", () => {
 });
 
 test("Select all and Copy are PlotForge's own on the work surface, while Cut and Paste keep their roles for text fields", () => {
-  // Select all has no role in any menu; the native menu on macOS also gets Copy without its role, which never reaches the page.
-  assert.equal(plotMenus(STATES[0]).find((menu) => menu.label === "Edit")!.submenu!.find((node) => node.id === "edit.selectAll")!.role, undefined);
-  const edit = withOwnEditItems(plotMenus(STATES[0])).find((menu) => menu.label === "Edit")!.submenu!;
+  // PlotForge claims both, so no menu gives them a native role and their id reaches the page.
+  const edit = plotMenus(STATES[0]).find((menu) => menu.label === "Edit")!.submenu!;
   for (const id of ["edit.selectAll", "edit.copy"]) assert.equal(edit.find((node) => node.id === id)?.role, undefined, id);
   for (const id of ["edit.cut", "edit.paste"]) assert.ok(edit.find((node) => node.id === id)?.role, id);
   assert.equal(edit.find((node) => node.id === "edit.copy")?.key, "CmdOrCtrl+C");
@@ -196,9 +194,8 @@ test("Export… is the export block's, before Close in File, on Shift+Cmd+E, ena
   assert.ok(ids.indexOf("file.export") > ids.indexOf("file.saveAs") && ids.indexOf("file.export") < ids.indexOf("file.close"));
   assert.equal(file(STATES[0]).find((node) => node.id === "file.export")!.key, EXPORT_KEY);
   assert.equal(EXPORT_KEY, "CmdOrCtrl+Shift+E");
-  // forge-shell 2.7.10 asks menuState().enabled about no item a block brings, so createApp cannot grey Export… yet: with
-  // nothing to export it says what to select. PlotForge's answer is ready for when it does.
-  assert.equal(itemEnabled({ ...STATES[0], canExport: false }, "file.export"), false);
+  // With nothing to export, the block's Export… is greyed.
+  assert.equal(file({ ...STATES[0], canExport: false }).find((node) => node.id === "file.export")!.enabled, false);
 });
 
 test("Settings… ends File, and Help has no Check for updates…: updates are in Settings › Updates", () => {
@@ -536,14 +533,15 @@ test("a threshold reads in a few words, and a new choice starts from the current
 
 // MARK: measurements and results
 
-test("measure and results accept their forms; Measure is on Shift+Cmd+M and Export results… follows Import…", () => {
+test("measure and results accept their forms; Measure is on Shift+Cmd+M and Import… is the standard item", () => {
   const accepts = (name: string, arg: string) => commandAccepts(COMMANDS.find((entry) => entry.name === name)!, arg);
   assert.ok(accepts("measure", "") && !accepts("measure", "all"));
   for (const arg of ["", "list", "clear", "export", "remove 2"]) assert.ok(accepts("results", arg), arg);
   for (const arg of ["remove", "export csv", "sort"]) assert.ok(!accepts("results", arg), arg);
   assert.equal(MEASURE_KEY, "CmdOrCtrl+Shift+M");
   const file = plotMenus(STATES[0]).find((menu) => menu.label === "File")!.submenu!.map((node) => node.id);
-  assert.equal(file.indexOf("file.export-results"), file.indexOf("file.import") + 1);
+  // The shell places Import… after Open, apart from PlotForge's own File items.
+  assert.ok(file.indexOf("file.import") > file.indexOf("file.open") && file.indexOf("file.import") < file.indexOf("file.export-results"));
   const documentMenu = plotMenus({ ...STATES[0], canMeasure: false, hasResults: false }).find((menu) => menu.label === "Document")!.submenu!;
   assert.equal(documentMenu.find((node) => node.id === "document.measure")!.enabled, false);
   assert.equal(documentMenu.find((node) => node.id === "document.results.clear")!.enabled, false);

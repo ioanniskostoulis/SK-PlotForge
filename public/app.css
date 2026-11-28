@@ -16,9 +16,7 @@ body.no-docs .work-surface { display: none; }
 
 /* MARK: results */
 
-/* The Results pane: the document's results table in the Terminal's mono text, numbers right-aligned in tabular figures. */
-.results-pane { overflow: hidden; display: flex; flex-direction: column; background: var(--well); }
-.results-scroll { flex: 1; overflow: auto; padding: 0 6px 14px; }
+/* The Results pane's table, in the Terminal's mono text, numbers right-aligned in tabular figures. */
 .results-table { border-collapse: collapse; font: var(--size) var(--mono); color: var(--text); white-space: nowrap; }
 .results-table th { position: sticky; top: 0; background: var(--well); text-align: left; padding: 0; border-bottom: 1px solid var(--separator); }
 .results-table th.numeric, .results-table td.numeric { text-align: right; font-variant-numeric: tabular-nums; }
@@ -46,10 +44,6 @@ body.no-docs .work-surface { display: none; }
 .chart-wrap { position: relative; }
 .mini-chart-tick { stroke: var(--text3); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 2; }
 .peak-label { position: absolute; top: 2px; transform: translateX(-50%); color: var(--text-strong); font-size: var(--size-sm); line-height: 1; pointer-events: none; }
-/* The Charts tab: the selected region's histogram and profile side by side, each at the inspector's width. */
-.charts-pane { overflow: auto; background: var(--panel); display: flex; align-items: flex-start; }
-.charts-pane > .section { width: 246px; flex: none; box-sizing: border-box; border-bottom: 0; border-right: 1px solid var(--separator); }
-.charts-pane .chart-title { padding: 0; }
 /* The Threshold section's histogram: the current phase's band outlined. */
 .phase-band.current { stroke: var(--text); stroke-width: 1; vector-effect: non-scaling-stroke; }
 

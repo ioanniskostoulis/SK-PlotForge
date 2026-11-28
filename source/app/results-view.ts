@@ -3,7 +3,8 @@
 // sorts by its column (again to reverse), a row selects its image and region, and only the columns some row measured
 // are shown. Numbers keep four significant digits on screen, or the decimal places set in the Measurements section;
 // the CSV keeps every digit.
-import { createCheckRow, createRow } from "forge-shell/app/builders";
+import { createMenuPane, type MenuPane } from "forge-shell/app/menu-pane";
+import { createCheckRow, createEmptyNote, createRow } from "forge-shell/app/builders";
 import { setTip } from "forge-shell/app/tips";
 import { cellValue, columnHeading, formatDecimals, formatMeasure, MEASURE_KEYS, RESULT_COLUMNS, type MeasureKey, type ResultRow } from "../engine";
 
@@ -48,22 +49,43 @@ export interface ResultsHost {
   select(row: ResultRow): void;
   /** Decimal places of the numbers shown; null: four significant digits. */
   decimals(): number | null;
+  /** What Measure takes: for the selected image, or for every image with none selected. */
+  measurements(): readonly MeasureKey[];
+  setMeasurements(next: MeasureKey[]): void;
 }
 
 export class ResultsPanel {
   private sortKey: string | null = null;
   private descending = false;
 
-  constructor(private readonly root: HTMLElement, private readonly host: ResultsHost) {
-    root.classList.add("results-pane");
+  private readonly menu = document.createElement("div");
+  private readonly body = document.createElement("div");
+  private readonly count = document.createElement("span");
+  private readonly layout: MenuPane;
+
+  /** A menu pane: what Measure takes in its menu, the table in its tile. */
+  constructor(root: HTMLElement, private readonly host: ResultsHost) {
     root.setAttribute("aria-label", "Results");
+    this.layout = createMenuPane(root, { menu: this.menu, subpanes: [[{ title: "Results", readout: this.count, actions: [], body: this.body }]] });
   }
 
   render(): void {
+    this.layout.applyLayout();
+    const takes = this.host.measurements();
+    const section = Object.assign(document.createElement("div"), { className: "section" });
+    section.append(Object.assign(document.createElement("div"), { className: "section-title", textContent: "Measurements" }));
+    for (const key of MEASURE_KEYS) {
+      const row = createCheckRow(MEASURE_LABELS[key], takes.includes(key), (on) => this.host.setMeasurements(MEASURE_KEYS.filter((item) => (item === key ? on : takes.includes(item)))));
+      const tip = MEASURE_TIPS[key];
+      if (tip) setTip(row, tip);
+      section.append(row);
+    }
+    this.menu.replaceChildren(section);
     const rows = this.host.rows();
-    this.root.replaceChildren();
+    this.count.textContent = rows.length ? `${rows.length} row${rows.length === 1 ? "" : "s"}` : "";
+    this.body.replaceChildren();
     if (!rows.length) {
-      this.root.append(Object.assign(document.createElement("div"), { className: "pane-empty", textContent: "No results. Measure an image to add rows." }));
+      this.body.append(createEmptyNote("No results. Measure an image to add rows."));
       return;
     }
     const columns = visibleColumns(rows), decimals = this.host.decimals();
@@ -104,10 +126,7 @@ export class ResultsPanel {
         if (column.measure || column.key === "length") cell.classList.add("numeric");
       }
     }
-    const scroll = document.createElement("div");
-    scroll.className = "results-scroll";
-    scroll.append(table);
-    this.root.append(scroll);
+    this.body.append(table);
   }
 }
 
@@ -136,7 +155,7 @@ export interface MeasurementsOptions {
   phases: number;
   limitToThreshold: boolean;
   setLimit(on: boolean): void;
-  /** Open the measurement set, which is chosen in the Results tab. */
+  /** Show the measurement set, which is chosen in the Results tab. */
   chooseInResults(): void;
 }
 
@@ -151,12 +170,4 @@ export function renderMeasurements(section: HTMLElement, options: MeasurementsOp
   const limit = createCheckRow("Limit to threshold", options.limitToThreshold, (on) => options.setLimit(on));
   setTip(limit, "Take the grey statistics over the phase's pixels of the region only, not all of its pixels.");
   section.append(limit);
-}
-
-/** The measurement set as checkable menu items, for the Results tab's Measurements menu. */
-export function measurementMenu(measurements: readonly MeasureKey[], set: (next: MeasureKey[]) => void): { label: string; checked: boolean; title?: string; action: () => void }[] {
-  return MEASURE_KEYS.map((key) => ({
-    label: MEASURE_LABELS[key], checked: measurements.includes(key), title: MEASURE_TIPS[key],
-    action: () => set(measurements.includes(key) ? measurements.filter((item) => item !== key) : MEASURE_KEYS.filter((item) => item === key || measurements.includes(item))),
-  }));
 }

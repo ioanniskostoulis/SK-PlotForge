@@ -2,6 +2,7 @@
 // The inspector follows the content selection: with nothing selected it shows the document's settings, with one image
 // the image's properties, its step list and the parameters of the current step, and with several the size of the
 // selection. Rows, fields, sliders and rearranging come from the shell's kit.
+import { createMenuPane, type MenuPane } from "forge-shell/app/menu-pane";
 import { createButton, createButtonGroup, createCheckRow, createEmptyNote, createField, createRow } from "forge-shell/app/builders";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { InspectorSections } from "forge-shell/app/inspector-sections";
@@ -21,7 +22,7 @@ import { renderRegions } from "./roi-view";
 import { renderPlacement } from "./placement-view";
 import { renderMaskStep, renderThreshold } from "./threshold-view";
 import { renderDisplay } from "./display-view";
-import { renderHistogram, renderProfile, tableText } from "./chart-view";
+import { prominenceRow, renderHistogram, renderProfile, tableText } from "./chart-view";
 import { MEASURE_KEY, renderMeasurements } from "./results-view";
 import { CALCULATOR_LABELS, CALCULATOR_TIPS, STEP_GROUPS, stepGroupItems, AXIS_LABELS, CONTRAST_LABELS, MATH_LABELS, MATH_TIPS, conversionText, FILTER_LABELS, FILTER_TIPS, kernelText, parseKernel, parseNumber, GREY_METHOD_LABELS, MAPPING_LABELS, phaseNameIn, stepName, stepSummary, TURN_LABELS } from "./step-wording";
 import { actionsFirst } from "./section-actions";
@@ -288,12 +289,6 @@ export class Inspector {
     requestAnimationFrame(() => { this.wantedScroll = this.placedScroll = this.root.scrollTop; });
   }
 
-  /** The bottom panel's Charts tab, drawn with the inspector because it follows the same selection. */
-  private chartsPane: HTMLElement | null = null;
-  attachCharts(pane: HTMLElement): void {
-    this.chartsPane = pane;
-  }
-
   /** Worksheets left out of batch plotting this session (they are ticked by default). */
   private readonly batchOff = new Set<string>();
 
@@ -464,7 +459,14 @@ export class Inspector {
   private lastDoc: PlotDocument | null = null;
   /** The kind Plot makes of chosen cells: the one last chosen, for the session. */
 
-  /** A section of the Charts tab: a plain heading (the tab has no folds), then its contents. */
+  /** A tile's contents: a plain section, since the tile has its own heading. */
+  private tileSection(body: HTMLElement): HTMLElement {
+    const section = Object.assign(document.createElement("div"), { className: "section" });
+    body.append(section);
+    return section;
+  }
+
+  /** A section of a pane's menu: a plain heading (a pane has no folds), then its contents. */
   private chartSection(pane: HTMLElement, title: string): HTMLElement {
     const section = Object.assign(document.createElement("div"), { className: "section" });
     section.append(Object.assign(document.createElement("div"), { className: "section-title chart-title", textContent: title }));
@@ -472,14 +474,34 @@ export class Inspector {
     return section;
   }
 
+  private charts: { pane: HTMLElement; menu: HTMLElement; histogram: HTMLElement; profile: HTMLElement; layout: MenuPane; names: readonly [HTMLElement, HTMLElement]; copies: readonly HTMLButtonElement[] } | null = null;
+  /** What each tile's Copy values copies now; null while the tile has no chart. */
+  private chartCopies: [(() => void) | null, (() => void) | null] = [null, null];
+
+  /** A menu pane: the charts' options in its menu, the histogram and the profile in a tile each. */
+  attachCharts(pane: HTMLElement): void {
+    const menu = document.createElement("div"), histogram = document.createElement("div"), profile = document.createElement("div");
+    const names = [document.createElement("span"), document.createElement("span")] as const;
+    const tile = (title: string, body: HTMLElement, at: 0 | 1) => [{ title, readout: names[at], body, actions: [{ label: "Copy values", kind: "button" as const, disabled: true, tip: "Copy the chart's numbers as tab-separated text.", onClick: () => this.chartCopies[at]?.() }] }];
+    const layout = createMenuPane(pane, { menu, subpanes: [tile("Histogram", histogram, 0), tile("Profile", profile, 1)] });
+    this.charts = { pane, menu, histogram, profile, layout, names, copies: layout.tiles.map((drawn) => drawn[0].buttons[0]) };
+  }
+
   /**
    * The Charts tab: the histogram of the selected region and the profile of a selected line or rectangle, side by side.
    * Read-outs rather than settings, so they sit in the bottom panel, not the inspector. Drawn only while the tab shows.
    */
   renderCharts(): void {
-    const pane = this.chartsPane;
-    if (!pane || pane.hidden) return;
-    pane.replaceChildren();
+    if (!this.charts || this.charts.pane.hidden) return;
+    const { menu, histogram: histogramBody, profile: profileBody, layout, names, copies } = this.charts;
+    layout.applyLayout();
+    menu.replaceChildren();
+    histogramBody.replaceChildren();
+    profileBody.replaceChildren();
+    names.forEach((name) => { name.textContent = ""; });
+    const offer = (at: 0 | 1, copy: (() => void) | null) => { this.chartCopies[at] = copy; copies[at].disabled = !copy; };
+    offer(0, null);
+    offer(1, null);
     const doc = this.lastDoc;
     const selected = doc?.selectedImages() ?? [];
     const image = selected.length === 1 ? selected[0] : null;
@@ -491,33 +513,29 @@ export class Inspector {
       : working.channels !== 1 ? "Charts are of grey values; add a Convert to grey step to chart a colour image."
       : !roi ? "Select a region on the image to chart it: its histogram, and the profile of a line or rectangle." : null;
     if (why || !doc || !image || !working || !roi) {
-      pane.append(Object.assign(document.createElement("div"), { className: "pane-empty", textContent: why ?? "" }));
+      histogramBody.append(createEmptyNote(why ?? ""));
       return;
     }
     const scale = scaleAfterSteps(scaleOf(resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration), image.steps);
     const histogram: HistogramResult | string = histogramOf(working, roi && roi.type !== "line" ? roiMask(roi, working) : null);
-    const title = roi && roi.type !== "line" ? `Histogram of ${roi.name}` : "Histogram";
-    renderHistogram(this.chartSection(pane, title), histogram, this.histogramLog, (on) => { this.histogramLog = on; this.renderCharts(); }, () => {
-      if (typeof histogram === "string") return;
-      const h = histogram;
-      this.host.copyText(tableText(["Bin start", "Count"], h.counts.map((n, k) => [formatMeasure(k * h.binWidth), n])), "the histogram");
-    });
-    if (!roi || (roi.type !== "line" && roi.type !== "rectangle")) return;
+    const options = this.chartSection(menu, "Options");
+    options.append(createCheckRow("Log scale", this.histogramLog, (on) => { this.histogramLog = on; this.renderCharts(); }));
+    if (roi.type !== "line") names[0].textContent = roi.name;
+    renderHistogram(this.tileSection(histogramBody), histogram, this.histogramLog);
+    offer(0, typeof histogram === "string" ? null : () => this.host.copyText(tableText(["Bin start", "Count"], histogram.counts.map((n, k) => [formatMeasure(k * histogram.binWidth), n])), "the histogram"));
+    if (!roi || (roi.type !== "line" && roi.type !== "rectangle")) {
+      profileBody.append(createEmptyNote("Select a line or a rectangle to see its profile."));
+      return;
+    }
     const profile: Profile | string = roi.type === "line" ? lineProfile(working, roi.points, scale) : isBox(roi) ? laneProfile(working, roi, scale) : "";
     const kind = roi.type === "line" ? "Line profile" : "Lane profile";
-    renderProfile(this.chartSection(pane, `Profile of ${roi.name}`), profile, kind, () => {
-      if (typeof profile === "string") return;
-      const p = profile;
-      this.host.copyText(tableText([`Distance (${p.unit})`, "Value"], p.values.map((v, i) => [p.distances[i], v])), "the profile");
-    }, roi.type === "rectangle" && typeof profile !== "string" ? (() => {
-      const span = Math.max(...profile.values) - Math.min(...profile.values);
-      const minProminence = this.peakProminence ?? Math.round(span * 0.1 * 100) / 100;
-      return {
-        list: labelledPeaks(profile, minProminence), minProminence,
-        setMinProminence: (text: string) => { this.peakProminence = Number(text); this.renderCharts(); },
-        report: (message: string) => this.host.report(message, "error"),
-      };
-    })() : undefined);
+    names[1].textContent = roi.name;
+    const span = typeof profile === "string" ? 0 : Math.max(...profile.values) - Math.min(...profile.values);
+    const minProminence = this.peakProminence ?? Math.round(span * 0.1 * 100) / 100;
+    const peaks = roi.type === "rectangle" && typeof profile !== "string" ? labelledPeaks(profile, minProminence) : undefined;
+    if (peaks) options.append(prominenceRow(minProminence, (text) => { this.peakProminence = Number(text); this.renderCharts(); }, (message) => this.host.report(message, "error")));
+    renderProfile(this.tileSection(profileBody), profile, kind, peaks);
+    offer(1, typeof profile === "string" ? null : () => this.host.copyText(tableText([`Distance (${profile.unit})`, "Value"], profile.values.map((v, i) => [profile.distances[i], v])), "the profile"));
   }
 
   /** The image's calibration: its own, or the document's default it follows. */
@@ -544,34 +562,38 @@ export class Inspector {
   }
 
   /** The bottom panel's Measure tab: the selected image's regions, what Measure takes, and its density standard. */
-  private measurePane: HTMLElement | null = null;
+  private measure: { pane: HTMLElement; menu: HTMLElement; regions: HTMLElement; layout: MenuPane } | null = null;
+  /** A menu pane: what Measure takes and the density standard in its menu, the image's regions in its tile. */
   attachMeasure(pane: HTMLElement): void {
-    this.measurePane = pane;
+    const menu = document.createElement("div"), regions = document.createElement("div");
+    this.measure = { pane, menu, regions, layout: createMenuPane(pane, { menu, subpanes: [[{ title: "Regions", actions: [], body: regions }]] }) };
   }
 
   renderMeasure(): void {
-    const pane = this.measurePane;
-    if (!pane || pane.hidden) return;
-    pane.replaceChildren();
+    if (!this.measure || this.measure.pane.hidden) return;
+    const { menu, regions, layout } = this.measure;
+    layout.applyLayout();
+    menu.replaceChildren();
+    regions.replaceChildren();
     const doc = this.lastDoc;
     const selected = doc?.selectedImages() ?? [];
     const image = doc && selected.length === 1 && doc.selection.size === 1 ? selected[0] : null;
     if (!doc || !image) {
-      pane.append(Object.assign(document.createElement("div"), { className: "pane-empty", textContent: "Select one image to measure it and to list its regions." }));
+      regions.append(createEmptyNote("Select one image to measure it and to list its regions."));
       return;
     }
     const working = doc.ready(image.id)?.working ?? null;
     const resolved = resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration;
     const ready = doc.ready(image.id);
     const current = doc.selectedRoi?.imageId === image.id ? image.rois.find((roi) => roi.id === doc.selectedRoi!.roiId) ?? null : null;
-    renderRegions(this.chartSection(pane, "Regions"), {
+    renderRegions(this.tileSection(regions), {
       image, current, result: ready ? ready.working : null, scale: scaleAfterSteps(scaleOf(resolved), image.steps),
       select: (id: string) => this.host.selectRoi(id), remove: (id: string) => this.host.removeRoi(id),
       rename: (id: string, name: string) => this.host.renameRoi(id, name), change: (id: string, patch: Partial<Roi>) => this.host.changeRoi(id, patch),
       cropTo: (id: string) => this.host.cropToRegion(id), report: (message: string) => this.host.report(message, "error"),
     });
     const imageSettings = effective(BUILT_IN_IMAGE, this.host.appImageSettings(), image.settings);
-    const measurements = this.chartSection(pane, "Measurements");
+    const measurements = this.chartSection(menu, "Measurements");
     const grey = !!working && working.channels === 1;
     measurements.append(createButtonGroup([
       this.actionButton("Measure", true, !!working, () => this.host.measure(), working ? `Measure (${shortcutText(MEASURE_KEY)})` : "The image must be shown before it can be measured."),
@@ -582,7 +604,7 @@ export class Inspector {
       limitToThreshold: imageSettings.limitToThreshold, setLimit: (on) => this.host.setImageSetting("limitToThreshold", on),
       chooseInResults: () => this.host.showMeasurementSet(),
     });
-    if (grey && image.density) this.renderDensity(image, doc, this.chartSection(pane, "Density standard"));
+    if (grey && image.density) this.renderDensity(image, doc, this.chartSection(menu, "Density standard"));
   }
 
   /** The density standard (I20): its actions first, its fit stated, then a row per point, each typed in as "grey OD". */
