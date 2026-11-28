@@ -2,14 +2,15 @@
 // The Terminal command catalogue of PlotForge: the shell's shared commands for the standard actions PlotForge has,
 // then PlotForge's own commands. The shell renders help and usage errors from it; main.ts runs the commands through
 // the same actions as the menus.
-import type { HelpCatalog } from "forge-shell/app/command-help";
+import type { HelpCatalog, HelpDetails } from "forge-shell/app/command-help";
+import { defineCommand, type CommandDefinition, type CommandOptionDefinition, type DefinedCommand } from "forge-shell/app/command-definition";
 import type { CommandSpec } from "forge-shell/app/command-spec";
 import { createHelpCatalog, sharedCommands, type StandardAction } from "forge-shell/app/shared-commands";
 import { workspaceCommands } from "forge-shell/app/workspace-commands";
 import { ITEM_SUBCOMMANDS, itemCommand, type ItemCommand, type ItemSubcommand, type MaybePromise } from "forge-shell/app/item-command";
 import { OPEN_QUOTE_REPLY, parseArgs, syntaxPattern } from "forge-shell/app/arguments";
 import { orList, takesReply } from "forge-shell/app/replies";
-import type { ConsoleListItem, ConsoleResult } from "forge-shell/app/terminal";
+import type { ConsoleResult, ConsoleRow } from "forge-shell/app/terminal";
 import { profileBlocks, type ForgeBlock } from "forge-shell/app/blocks";
 import type { ForgeEnvironment } from "forge-shell/app/profile";
 import { THRESHOLD_METHODS } from "../engine/threshold";
@@ -48,7 +49,7 @@ export interface ItemBinding<T = any> {
   name(item: T): string;
   detail?(item: T): string;
   selected?(): T | null;
-  info?(item: T): (string | ConsoleListItem)[];
+  info?(item: T): (string | ConsoleRow)[];
   select?(item: T): void;
   rename?(item: T, name: string): void;
   move?(item: T, x: number, y: number): void;
@@ -61,7 +62,7 @@ const BINDINGS = new Map<string, ItemBinding>();
 /** Bind a list-and-edit verb to the document's items and PlotForge's handler. */
 export const bindItems = <T>(noun: string, binding: ItemBinding<T>): void => { BINDINGS.set(noun, binding); };
 
-type SharedOperation = Exclude<ItemSubcommand, "list">;
+type SharedOperation = Exclude<ItemSubcommand, "list" | "label">;
 
 /**
  * A list-and-edit verb made by the shell's itemCommand: list and the shared operations it names come with the shell's
@@ -111,7 +112,7 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
     [`plot ${AXES("minor")} <step>`, "Set the distance between minor ticks, a part of the major step, or auto or none"],
     [`plot ${AXES("scale")} linear|log`, "Make an axis linear or log"],
     [`plot ${AXES("format")} auto|number|percent|date`, "Show an axis' labels as numbers, percentages or dates"],
-    [`plot ${AXES("numbers")} <notation> [decimals]`, "Write an axis' numbers: auto, fixed, scientific, engineering or si (SI prefix), and decimals"],
+    [`plot ${AXES("numbers")} <notation> [decimals]`, "Set an axis' notation (auto, fixed, scientific, engineering or si) and decimals"],
     [`plot ${AXES("angle")} 0|45|90`, "Turn an axis' tick labels counter-clockwise"],
     ["plot series", "List every plot's series, with its kind and fits"],
     ["plot series <n> <property> <value>", "Set series n's axis, kind, colour, symbol, line, connect or name"],
@@ -121,7 +122,7 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
     ["plot swap x|y", "Swap the left and right Y axes, or the bottom and top X axes"],
   ], { example: "plot yrange 10 80" }),
   image: listVerb("image", "List images, show one image's properties, rename, move or remove one", ["info", "select", "rename", "move", "remove"], [
-    ["image turn <degrees>", "Turn the selected image on the work surface, clockwise; its pixels and regions are unchanged"],
+    ["image turn <degrees>", "Turn the selected image clockwise on the work surface; pixels and regions stay"],
   ], { example: "image info 1" }),
   step: listVerb("step", "List, add, change, rearrange or remove the selected image's steps", ["remove"], [
     ["step add <type> [<value>...]", "Add a step: a grey step before the Threshold step, a mask step at the end"],
@@ -157,10 +158,11 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
     ["fit formula <item> <text>...", "Give a custom fit its formula in x; every other name in it is a parameter"],
     ["fit equation <item> on|off", "Show the equation and R² on the plot, or not"],
   ], { example: "fit add 1 gaussian" }),
-  label: listVerb("label", "List, add, change or remove the selected image's text labels", ["move", "remove"], [
-    ["label add <x> <y> <text>", "Add a label, its baseline starting at a point of the result"],
-    ["label text <item> <text>", "Change a label's text"],
-  ], { example: "label add 40 60 \"Grain A\"" }),
+  // The text labels' noun is text: label is the shell's verb that shows or hides an item's name (forge-shell 2.7.5).
+  text: listVerb("text", "List, add, change or remove the selected image's text labels", ["move", "remove"], [
+    ["text add <x> <y> <text>", "Add a label, its baseline starting at a point of the result"],
+    ["text edit <item> <text>", "Change a label's text"],
+  ], { plural: "text labels", example: "text add 40 60 \"Grain A\"" }),
 };
 
 /** Run a list-and-edit verb: list and its shared operations through the shell, the rest through PlotForge's handler. */
@@ -194,7 +196,7 @@ const VALUE_RULES: Record<string, ValueRule> = {
   x: WHOLE, y: WHOLE, low: WHOLE, high: WHOLE, min: WHOLE, max: WHOLE, from: WHOLE, to: WHOLE, number: WHOLE, row: WHOLE, point: WHOLE,
   bins: WHOLE, iterations: WHOLE, quality: WHOLE, places: { ...pattern("a whole number from 0 to 9", /^\d$/), name: "decimal places" },
   pixels: AMOUNT, length: AMOUNT, ratio: AMOUNT, tolerance: AMOUNT, prominence: AMOUNT, grey: AMOUNT, od: SIGNED, bound: SIGNED,
-  method: oneOf(THRESHOLD_METHODS), objects: oneOf(["light", "dark"]), model: oneOf(["rgb", "hsb", "lab"]),
+  method: oneOf(THRESHOLD_METHODS), operation: oneOf(["erode", "dilate", "open", "close", "outline", "fill", "skeleton"]), objects: oneOf(["light", "dark"]), model: oneOf(["rgb", "hsb", "lab"]),
   lut: { ...oneOf(["grays", "inverted", "blackwhite", "fire", "ice", "spectrum"]), name: "the lookup table" },
 };
 
@@ -235,14 +237,44 @@ export function valueProblem(spec: CommandSpec, arg: string): string | null {
 /** Whether a command takes these arguments: their shape, then each value. */
 export const commandAccepts = (spec: CommandSpec, arg: string): boolean => spec.args.test(arg) && !valueProblem(spec, arg);
 
-/** A command of PlotForge's own, its `args` made from its forms and its values checked by `valueProblem`. */
-function ownCommand(spec: Omit<CommandSpec, "args">): CommandSpec {
+/** An own command's form split into the option words that pick it and the value after them: `default scale`, `<length> <unit>`. */
+function optionOf(form: string): { name: string; value: string } {
+  const words = form.split(/\s+/).slice(1);
+  const literal = words.findIndex((word) => !/^[a-z][a-z0-9-]*$/.test(word));
+  const at = literal < 0 ? words.length : literal;
+  return { name: words.slice(0, at).join(" "), value: words.slice(at).join(" ") };
+}
+
+/**
+ * A command of PlotForge's own, defined once (forge-shell command-definition) from its forms: the form with no option
+ * words is what it does alone, each other form one option. Its values are checked by `valueProblem`.
+ */
+function ownCommand(group: string, spec: Omit<CommandSpec, "args">, help: HelpDetails = {}): DefinedCommand {
   VALUE_FORMS.set(spec.name, formsOf(spec));
-  return { ...spec, args: syntaxPattern(formsOf(spec)) };
+  const forms = spec.subcommands ?? [{ syntax: spec.syntax, description: spec.description }];
+  const options: CommandOptionDefinition[] = [];
+  // Forms with no option word (`calibrate`, `calibrate <pixels> <length> <unit>`) are one: the command alone, its value
+  // optional when one of them takes none; the others' descriptions follow in its help.
+  const bare: { value: string; summary: string }[] = [];
+  for (const form of forms) {
+    const { name, value } = optionOf(form.syntax);
+    if (!name) bare.push({ value, summary: form.description });
+    else options.push({ name, value, summary: form.description, details: [], example: null, listed: true });
+  }
+  const valued = bare.filter((form) => form.value);
+  const alone: CommandDefinition["alone"] = !bare.length ? null : bare.length === 1 ? bare[0]
+    : { value: valued.length === bare.length ? valued.map((form) => form.value).join("|") : `[${valued.map((form) => form.value).join("|")}]`, summary: bare[0].summary };
+  const more = bare.slice(1).map((form) => `${spec.name} ${form.value}: ${form.summary}.`);
+  const defined = defineCommand({
+    name: spec.name, group, summary: spec.description, alone, details: [...more, ...(help.notes ?? [])], example: spec.example ?? help.example ?? null,
+    options, defaultOption: null, document: !APP_WELCOME.includes(spec.name), listed: true,
+  });
+  // Completion offers the command's own choices (`snap on`, `snap off`), as before.
+  return spec.choices ? { ...defined, spec: { ...defined.spec, choices: spec.choices } } : defined;
 }
 
 /** PlotForge's own commands, with the help group each belongs to. */
-const APP_COMMANDS: [group: string, spec: CommandSpec][] = ([
+const APP_COMMANDS: [group: string, spec: Omit<CommandSpec, "args">][] = [
   ["File", { name: "import", syntax: "import", description: `Add images or data files (CSV, text, Excel) to the ${noun}` }],
   ["File", {
     name: "export", syntax: "export [format]", description: "Export the selected images, after their steps, or the selected plots", example: "export jpeg 80",
@@ -270,7 +302,6 @@ const APP_COMMANDS: [group: string, spec: CommandSpec][] = ([
       { syntax: "paste", description: "Paste the objects copied or cut, in this document or another" },
       { syntax: "paste into", description: "Paste the clipboard's image into the selected region, as a step" },
     ] }],
-  ...(["data", "plot", "fit", "image", "step"].map((noun) => ["Document", ITEM_VERBS[noun].spec] as [string, CommandSpec])),
   ["Document", {
     name: "calibrate", syntax: "calibrate [subcommand]", description: "Show or set the real size of a pixel, for an image or the document",
     example: "calibrate 200 50 um",
@@ -288,7 +319,6 @@ const APP_COMMANDS: [group: string, spec: CommandSpec][] = ([
       { syntax: "calibrate default none", description: "Measure images that follow the default in pixels" },
     ],
   }],
-  ["Document", ITEM_VERBS.roi.spec],
   ["Document", {
     name: "threshold", syntax: "threshold [subcommand]", description: "Show or set the Threshold step's current phase and its mask steps", example: "threshold otsu light",
     subcommands: [
@@ -301,15 +331,12 @@ const APP_COMMANDS: [group: string, spec: CommandSpec][] = ([
       { syntax: "threshold <method> [objects]", description: "Split by an automatic method, for light or dark objects" },
       { syntax: "threshold colour <model> [<bound>...]", description: "Colour ranges in rgb, hsb or lab: a low and a high bound per component" },
       { syntax: "threshold pick <x> <y> [tolerance]", description: "Colour ranges around the colour at a pixel, ± tolerance % (default 10)" },
-      { syntax: "threshold mask", description: "List the mask steps after the Threshold step, in order" },
-      { syntax: "threshold mask erode|dilate|open|close [iterations]", description: "Add a mask step on each phase's mask, repeated (default once)" },
-      { syntax: "threshold mask outline|fill|skeleton", description: "Add a mask step: each mask's outline, its holes filled, or thinned to lines" },
+      { syntax: "threshold mask [<operation> [iterations]]", description: "List the mask steps after the Threshold step, or add one on each phase's mask" },
       { syntax: "threshold mask remove <number>", description: "Remove one mask step" },
       { syntax: "threshold mask clear", description: "Remove every mask step" },
       { syntax: "threshold off", description: "Remove the current phase; the last one takes the Threshold step with it" },
     ],
   }],
-  ["Document", ITEM_VERBS.phase.spec],
   ["Document", {
     name: "measure", syntax: "measure [subcommand]", description: "Measure the selected image, or its regions, into the results table", example: "measure decimals 3",
     subcommands: [
@@ -318,7 +345,6 @@ const APP_COMMANDS: [group: string, spec: CommandSpec][] = ([
       { syntax: "measure decimals [<places>|auto]", description: "Show or set the Results pane's decimal places, 0 to 9, or auto" },
     ],
   }],
-  ["Document", ITEM_VERBS.label.spec],
   ["Document", {
     name: "density", syntax: "density [subcommand]", description: "Show or set the selected image's optical density standard", example: "density add 40 2.1",
     subcommands: [
@@ -357,7 +383,7 @@ const APP_COMMANDS: [group: string, spec: CommandSpec][] = ([
   ["Document", { name: "profile", syntax: "profile", description: "List the profile of the selected line or rectangle region" }],
   ["Document", { name: "peaks", syntax: "peaks [prominence]", description: "Label the peaks of the selected rectangle's lane profile", example: "peaks 5" }],
   ["Document", { name: "peak", syntax: "peak <from> <to>", description: "Show the profile's area above the baseline between two samples", example: "peak 10 40" }],
-] as [string, CommandSpec | Omit<CommandSpec, "args">][]).map(([group, spec]) => [group, "args" in spec ? spec : ownCommand(spec)]);
+];
 
 /** The step types `step add` takes, with the values each may be given. */
 export const STEP_ADD_FORMS: [string, string][] = [
@@ -386,38 +412,9 @@ export const STEP_PARAMETERS: Record<string, string[]> = {
 /** PlotForge's own commands that run with no document open. */
 const APP_WELCOME = ["tabs"];
 
-/**
- * Help groups in the shared order, each group once: File, Edit and View with PlotForge's commands after the shared
- * ones, then the Document menu's category, then Help, and Console last.
- */
-function mergedGroups(groups: readonly (readonly [string, readonly string[]])[]): [string, string[]][] {
-  const merged = new Map<string, string[]>();
-  for (const [group, names] of groups) merged.set(group, [...(merged.get(group) ?? []), ...names]);
-  const order = ["File", "Edit", "Items", "View", "Document", "Help", "Console"];
-  const rank = (group: string) => (order.includes(group) ? order.indexOf(group) : order.length);
-  return [...merged].sort(([a], [b]) => rank(a) - rank(b));
-}
-const APP_GROUPS = (): [string, string[]][] => {
-  const groups = new Map<string, string[]>();
-  for (const [group, spec] of APP_COMMANDS) groups.set(group, [...(groups.get(group) ?? []), spec.name]);
-  return [...groups];
-};
-
-/** The help of the list-and-edit verbs: the shell's note on <item> and example, then PlotForge's own notes. */
-function withItemDetails(details: HelpCatalog["details"]): HelpCatalog["details"] {
-  const merged = { ...details };
-  for (const [noun, verb] of Object.entries(ITEM_VERBS)) {
-    const own = merged[noun] ?? {};
-    merged[noun] = { ...verb.details, ...own, notes: [...(verb.details.notes ?? []), ...(own.notes ?? [])] };
-  }
-  return merged;
-}
-
 // The shared commands' syntax, description and help come only from the shell, so that they read the same in every
 // Forge app; an own command or help topic named like one throws.
-const MADE = createHelpCatalog({
-  shared: SHARED, commands: APP_COMMANDS.map(([, spec]) => spec), onWelcome: APP_WELCOME, noDocumentMessage: `Open a ${noun} first.`,
-  details: withItemDetails({
+const HELP: Record<string, HelpDetails> = {
     import: { notes: ["The images are linked, not copied, and never changed. Opening an image makes a new document that links to it."] },
     export: { notes: [
       "Each image is written as the result of its enabled steps. PNG is lossless at its own depth; JPEG, and any picture with overlays, is 8-bit RGB.",
@@ -465,6 +462,7 @@ const MADE = createHelpCatalog({
       "Colour thresholds act on a colour result: rgb 0 to 255 each; hsb hue 0 to 360 (a low end above the high end wraps through 0), saturation and brightness 0 to 100; lab L* 0 to 100, a* and b* -128 to 127 (D65).",
       "The threshold is the image's Threshold step, saved with its step list; each results row keeps its mask's CRC-32, so results check can show the same mask was measured.",
       "Mask steps after the Threshold step act on every phase's mask separately; step set <number> phase <n> limits one to a phase.",
+      "threshold mask operations: erode, dilate, open and close, repeated (default once); outline (each mask's outline), fill (its holes filled) and skeleton (thinned to lines).",
     ] },
     measure: { notes: [
       "A selected region is measured on its own; otherwise each region of the image, or the whole image when it has none.",
@@ -479,7 +477,7 @@ const MADE = createHelpCatalog({
       "An image's thresholds are the phases of its Threshold step, each with its own range or method and colour; the mask steps after the step act on each phase's mask separately. Measure takes a row per phase and region, with the phase's name.",
       "A pixel in two phases' ranges is counted in both; the Threshold step and Messages say how many such pixels there are.",
     ] },
-    label: { notes: ["Labels are drawn over the image and never change its pixels. An export includes them only with Include overlays."] },
+    text: { notes: ["Labels are drawn over the image and never change its pixels. An export includes them only with Include overlays."] },
     density: { notes: ["Without a standard, optical density is log10(M / v). With one, OD is fitted against the grey value by least squares, linear (2 or more points) or quadratic (3 or more), and the fit is stated with R²."] },
     peaks: { notes: ["A peak is labelled when it stands at least the prominence above the higher of its two valleys; by default a tenth of the profile's range. Its area is above the baseline between its valleys."] },
     paste: { notes: ["The clipboard's image is kept in the document as an image of its own, and a Paste into selection step of the selected image reads it; the original file is unchanged."] },
@@ -492,10 +490,26 @@ const MADE = createHelpCatalog({
       "A known length is measured along x on the original image. Calibration changes reported lengths and areas only, never pixels.",
       "A calibration from a line follows the line: move or redraw it and the scale changes; remove it and the last length stays.",
     ] },
-  }),
-  groups: APP_GROUPS(),
-});
-export const CATALOG: HelpCatalog = { ...MADE, groups: mergedGroups(MADE.groups) };
+};
+
+/** A list-and-edit verb as the shell defines it, with PlotForge's notes after the shell's and its subtopics (`step add`). */
+function withHelp(verb: ItemCommand): DefinedCommand {
+  const own = HELP[verb.noun] ?? {}, details = { ...verb.defined.details };
+  details[verb.noun] = { ...details[verb.noun], ...own, notes: [...(details[verb.noun]?.notes ?? []), ...(own.notes ?? [])] };
+  for (const [topic, help] of Object.entries(HELP)) if (topic.startsWith(`${verb.noun} `)) details[topic] = { ...details[topic], ...help };
+  return { ...verb.defined, details };
+}
+
+/** PlotForge's own commands, then its list-and-edit verbs, each defined once. */
+export const APP_DEFINED: DefinedCommand[] = [
+  ...APP_COMMANDS.map(([group, spec]) => ownCommand(group, spec, HELP[spec.name])),
+  ...Object.values(ITEM_VERBS).map(withHelp),
+];
+const MADE = createHelpCatalog({ shared: SHARED, commands: APP_DEFINED, noDocumentMessage: `Open a ${noun} first.` });
+/** Help groups in the order of the menus: File, Edit, the shell's Items, View, Document, then Help, and Console last. */
+const GROUP_ORDER = ["File", "Edit", "Items", "View", "Document", "Help", "Console"];
+const rank = (group: string) => (GROUP_ORDER.includes(group) ? GROUP_ORDER.indexOf(group) : GROUP_ORDER.length);
+export const CATALOG: HelpCatalog = { ...MADE, groups: [...MADE.groups].sort(([a], [b]) => rank(a) - rank(b)) };
 export const COMMANDS: CommandSpec[] = CATALOG.commands as CommandSpec[];
 /** Commands that run with no document open. */
 export const WELCOME_COMMANDS = CATALOG.availableOnWelcome;

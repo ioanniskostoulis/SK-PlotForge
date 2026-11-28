@@ -3,6 +3,7 @@
 // and the document's plot records.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { dataPaletteOf, DEFAULT_DATA_PALETTE } from "forge-shell/app/colour-palettes";
 import {
   addSeries, axisScale, axisTicks, axisTitle, buildTable, describeData, emptyProject, layoutPlot, newPlot, newProjectData, DEFAULT_READ,
   niceStep, parseProject, parseRowsInput, plotScale, rowsText, PLOT_SIZE, PLOT_STYLE, PT, seriesData, seriesName, serializeProject, setSeriesRows, tickLabel,
@@ -22,7 +23,8 @@ test("a new plot takes the report charts' look: black square markers first, then
   assert.deepEqual([plot.x, plot.y, plot.width, plot.height], [32, 48, PLOT_SIZE.width, PLOT_SIZE.height]);
   assert.equal(plot.legend, true, "several series have a legend");
   assert.deepEqual(plot.series.map((series) => [seriesColour(plot, series), series.symbol, series.symbolSize, series.lineWidth, series.dash]),
-    [["#000000", "square", 3, 1, "solid"], ["#C0504D", "circle", 3, 1, "solid"], ["#4F81BD", "triangle", 3, 1, "solid"]]);
+    // The colours are the shell's standard data palette in turn (forge-shell 2.7.0: the palettes are the shell's tokens).
+    [0, 1, 2].map((n, index) => [dataPaletteOf(DEFAULT_DATA_PALETTE).colours[n], ["square", "circle", "triangle"][index], 3, 1, "solid"]));
   assert.deepEqual(plot.series.map((series) => series.connect), ["straight", "straight", "straight"], "points are joined straight");
   assert.equal(newPlot([plot], "line", [pairs[0]], { x: 0, y: 0 }).name, "Plot 2");
   assert.equal(newPlot([], "line", [pairs[0]], { x: 0, y: 0 }).legend, false, "one series has none");

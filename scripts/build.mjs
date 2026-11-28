@@ -15,7 +15,6 @@ await buildForgeApp({
   ],
   staticFiles: [["LICENSE", "LICENSE"], ["NOTICE.md", "NOTICE.md"], ["CHANGELOG.md", "CHANGELOG.md"]],
   releaseDirs: ["source", "public", "scripts", "documentation"],
-  releaseCopies: [{ from: "node_modules/forge-shell", to: "vendor/forge-shell" }],
   releaseFiles: ["LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md", "VERSION", "forge.config.json", "package.json", "package-lock.json", "tsconfig.json"],
   watch: process.argv.includes("--watch"),
 });

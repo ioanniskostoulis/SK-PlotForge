@@ -11,5 +11,5 @@ await startForgePreview({
   desktop: process.argv.includes("--desktop"),
   electronPath: electron,
   startServer,
-  watchPaths: ["source", "public", "documentation", "scripts", "VERSION", "forge.config.json", "package.json", "tsconfig.json", "LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md"],
+  watchPaths: ["source", "public", "assets", "documentation", "scripts", "VERSION", "forge.config.json", "package.json", "tsconfig.json", "LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md"],
 });

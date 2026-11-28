@@ -5,14 +5,15 @@
 // `stepAction`). Original images are only read.
 import config from "../../forge.config.json";
 import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
-import { menuShortcutGroups, showShortcuts, showWhatsNew, type InfoOptions } from "forge-shell/app/about";
+import { appInfo, menuShortcutGroups, showShortcuts, showWhatsNew, type InfoOptions } from "forge-shell/app/about";
 import { showAbout, showLicenses } from "./about";
 import { createBottomTabs } from "forge-shell/app/bottom-tabs";
 import { consoleTabCommand } from "forge-shell/app/console-tabs";
 import { createTextInputState } from "forge-shell/app/text-input";
 import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
 import { existsRow, formatRow, qualityRow, resolutionRow } from "forge-shell/app/export-settings";
-import { generalPage, showSettings, terminalPage, updatesPage, visiblePages, type SettingRow, type SettingsPage } from "forge-shell/app/settings-dialog";
+import { showSettings, visiblePages, type SettingRow, type SettingsPage } from "forge-shell/app/settings-dialog";
+import { defineSettings, settingsPages as definedSettingsPages, type SettingItemDefinition, type SettingsSectionDefinition } from "forge-shell/app/settings-block";
 import { commandHelp, generalHelp, helpAlias, invalidUsage } from "forge-shell/app/command-help";
 import { moveItem } from "forge-shell/app/content-selection";
 import { applyDesktopClasses } from "forge-shell/app/desktop-classes";
@@ -25,7 +26,7 @@ import { attachFileDrop } from "forge-shell/app/file-drop";
 import { saveDocument } from "forge-shell/app/file-save";
 import { listNumber, numberedItem } from "forge-shell/app/listing";
 import { setReply, stateReply, takesReply } from "forge-shell/app/replies";
-import { MessageLog, MessagesPanel, type MessageKind } from "forge-shell/app/messages";
+import { MESSAGES_CLEAR, MessageLog, MessagesPanel, type MessageKind } from "forge-shell/app/messages";
 import { drawsMenubar, renderMenubar, shortcutText, titleBarColors, collectShortcuts, type MenuNode } from "forge-shell/app/menus";
 import { createPanelLayout } from "forge-shell/app/panel-layout";
 import { settingsStorageKey, terminalHistoryStorageKey, terminalPreferencesStorageKey } from "forge-shell/app/profile";
@@ -35,26 +36,24 @@ import { installTextCaret } from "forge-shell/app/text-caret";
 import { createTerminalPreferences } from "forge-shell/app/terminal-preferences";
 import { askToRecover, createAutosave, createRecentFiles, createRecovery, parseAutosave, type AutosaveChoice } from "forge-shell/app/saving";
 import { createSettingsStore } from "forge-shell/app/settings";
-import { DEFAULT_DATA_PALETTE, dataPaletteOf } from "forge-shell/app/data-palettes";
+import { DEFAULT_DATA_PALETTE, dataPaletteOf } from "forge-shell/app/colour-palettes";
 import { fontSettingRow } from "forge-shell/app/font-choice";
-import { createHealthTracker, healthCommand, healthPage } from "forge-shell/app/health";
+import { createHealthTracker, healthCommand } from "forge-shell/app/health";
 import { setWindowBusy } from "forge-shell/app/busy-cursor";
 import { askExternalChange, externalAction } from "forge-shell/app/external-change";
-import { runSharedCommand, type StandardAction } from "forge-shell/app/shared-commands";
+import { runSharedCommand } from "forge-shell/app/shared-commands";
 import { applyAppearance, APPEARANCES, shellPreferenceCommand, type Appearance } from "forge-shell/app/shell-preferences";
 import { shareSettings } from "forge-shell/app/shared-settings";
 import { dataColourFromWord, dataColourWords } from "forge-shell/app/data-colour";
 import { StatusBar } from "forge-shell/app/status-bar";
 import { DocumentTabs } from "forge-shell/app/tabs";
-import { TerminalPanel, type ConsoleListItem, type ConsoleResult } from "forge-shell/app/terminal";
-import { setTip } from "forge-shell/app/tips";
+import { TerminalPanel, type ConsoleRow, type ConsoleResult } from "forge-shell/app/terminal";
 import { numberFormatFromWords, numberFormatWords, NUMBER_FORMAT_WORDS } from "forge-shell/app/number-format";
 import { validateName } from "forge-shell/app/rename";
 import { showContextMenu, showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
-import { TOOL_ICONS, UI_ICONS } from "forge-shell/app/tool-icons";
-import { standardItem } from "forge-shell/app/standard-items";
-import { createToolStrip } from "forge-shell/app/tool-strip";
-import { createFlyoutGroup } from "forge-shell/app/tool-flyout";
+import { UI_ICONS } from "forge-shell/app/tool-icons";
+import { createToolbar, runDefaultTool } from "forge-shell/app/toolbar";
+import type { ToolButtonOptions } from "forge-shell/app/tool-button";
 import { createToolModes } from "forge-shell/app/tool-modes";
 import { createEyedropper, EYEDROPPER_ID } from "forge-shell/app/eyedropper";
 import { installWorkspaceKeys } from "forge-shell/app/workspace-keys";
@@ -84,7 +83,7 @@ import {
   normalAngle, keepTurnedPlace,
 } from "../engine";
 import { calibrationSummary, parseUnit, pixelSizeText, startCalibration } from "./calibration-view";
-import { ACTIONS, BLOCKS, bindItems, WORKSPACE, CATALOG, COMMANDS, completions, ITEM_VERBS, PANES, PROFILE, REPOSITORY, runItemVerb, STEP_ADD_FORMS, STEP_PARAMETERS, valueProblem } from "./commands";
+import { ACTIONS, APP_DEFINED, BLOCKS, ENVIRONMENT, bindItems, WORKSPACE, CATALOG, COMMANDS, completions, ITEM_VERBS, PANES, PROFILE, REPOSITORY, runItemVerb, STEP_ADD_FORMS, STEP_PARAMETERS, valueProblem } from "./commands";
 import { setObjectShadows } from "./crisp";
 import { decode, exportPicture, exportPng, loadImage, processed, shownPng, type ScaleBarDrawing } from "./images";
 import { ADD_STEP_ITEMS, conversionText, FILTER_LABELS, GREY_METHOD_LABELS, phaseNameIn, STEP_NAMES, stepName, stepSummary } from "./step-wording";
@@ -93,7 +92,7 @@ import { partMenu, workspaceMenu } from "forge-shell/app/properties";
 import { EXPORT_KEY, IMPORT_KEY, plotMenus } from "./menu-bar";
 import { PlotDocument, type ImageState, type SurfaceObject } from "./plot-document";
 import { isPlotTool, Workspace, ZOOM_STEP, type CropEdit, type DrawnRoi, type Tool } from "./workspace";
-import { CROP_ICON, CROP_KEY, SELECT_ICON, CROP_LABEL, CROP_MODE_OBJECT, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_MODE_OBJECTS, ROI_TOOLS, SELECT_KEY } from "./roi-view";
+import { CROP_MODE_OBJECT, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_MODE_OBJECTS, ROI_TOOLS } from "./roi-view";
 import { canvasToolForKey } from "forge-shell/app/canvas-tools";
 import { LUT_LABELS } from "./display-view";
 import { picker, startThreshold, thresholdSummary, type ThresholdChoice } from "./threshold-view";
@@ -114,7 +113,7 @@ const files = window.plotforge ?? null;
 const platform = desktop?.platform ?? (navigator.platform.includes("Mac") ? "darwin" : "browser");
 const mac = platform === "darwin";
 const $ = (id: string) => document.getElementById(id)!;
-const info: InfoOptions = { productName: config.identity.name, legalName: config.identity.productName, summary: config.identity.summary, author: config.identity.author, purpose: config.identity.purpose, logo: __APP_LOGO__.trimEnd(), version: __FORGE_VERSION__ };
+const info: InfoOptions = appInfo(config.identity, { logo: __APP_LOGO__.trimEnd(), version: __FORGE_VERSION__ });
 const EXT = PROJECT_EXTENSION;
 const OPEN_ACCEPT = [EXT, ...IMAGE_EXTENSIONS].map((extension) => `.${extension}`).join(",") + `,${DATA_ACCEPT}`;
 const IMPORT_ACCEPT = IMAGE_EXTENSIONS.map((extension) => `.${extension}`).join(",") + `,${DATA_ACCEPT}`;
@@ -2108,11 +2107,10 @@ async function pasteBytesInto(doc: PlotDocument, target: ProjectImage, roi: Roi,
 
 function setTool(tool: Tool): void {
   if (tool === "select") toolModes.neutral();
-  // A plot tool pressed again puts the pointer back.
-  else if (isPlotTool(tool)) { plotFlyout.setTool(tool.slice(5)); toolModes.activate(tool, "Place", `a ${PLOT_KIND_NAMES[tool.slice(5) as PlotKind].toLowerCase()} plot`); }
+  else if (isPlotTool(tool)) toolModes.activate(tool, "Place", `a ${PLOT_KIND_NAMES[tool.slice(5) as PlotKind].toLowerCase()} plot`);
   else if (tool === "crop") toolModes.activate(tool, "Draw", CROP_MODE_OBJECT);
   else if (tool === "pick") eyedropper.activate();
-  else { regionFlyout.setTool(tool); toolModes.activate(tool, "Draw", ROI_MODE_OBJECTS[tool]); }
+  else toolModes.activate(toolbarId(tool), "Draw", ROI_MODE_OBJECTS[tool]);
 }
 
 /** A Crop step from a drag on an image: the image becomes the only selection, then the step is added to it. */
@@ -2412,51 +2410,43 @@ applyDesktopClasses(desktop ?? undefined);
 installScrollbars();
 // The shell's caret in every text field and textarea, fading as it blinks unless Settings › General turns it off.
 installTextCaret({ smoothBlink: () => settings.smoothFieldCaret });
-const strip = createToolStrip($("toolstrip"), run);
-/** A tool for a standard action, with the label and key of its standard menu item. */
-const standardTool = (action: StandardAction, icon: string) => { const item = standardItem(action); return strip.tool({ id: action, label: item.label!, icon, shortcut: item.key }); };
-strip.group([standardTool("edit.undo", TOOL_ICONS.undo), standardTool("edit.redo", TOOL_ICONS.redo)], "", "history");
-// Clipboard and object edits: Cut, Copy, Paste, Duplicate, Rotate (a step on the selected image), Delete.
+/** A tool button of PlotForge's own: one click runs it, or (`mode`) it becomes the tool in use. */
+const ownTool = (id: string, label: string, icon: string, shortcut: string | null, use: "mode" | "action" = "action"): ToolButtonOptions =>
+  ({ id, label, icon, iconWidth: null, shortcut, disabled: false, use, active: false });
 const rotateItem = ADD_STEP_ITEMS.find((item) => item.id === "rotate-cw")!;
-strip.group([
-  standardTool("edit.cut", TOOL_ICONS.cut), standardTool("edit.copy", TOOL_ICONS.copy), standardTool("edit.paste", TOOL_ICONS.paste),
-  standardTool("edit.duplicate", UI_ICONS.duplicate),
-  strip.tool({ id: "document.step.add.rotate-cw", label: rotateItem.label, icon: UI_ICONS.rotate }),
-  standardTool("edit.delete", UI_ICONS.delete),
-], "", "clipboard");
-strip.group([standardTool("view.zoomOut", TOOL_ICONS.zoomOut), standardTool("view.zoomIn", TOOL_ICONS.zoomIn), standardTool("view.fit", TOOL_ICONS.fit)], "", "view");
-// The pointer's tools: Select, and the region tools in one flyout. Each has a bare key (the Tool tier).
-const selectTool = strip.tool({ id: "document.tool.select", label: "Select", icon: SELECT_ICON, shortcut: SELECT_KEY });
-const regionFlyout = createFlyoutGroup({
-  id: "document.tool.region", label: "Region",
-  tools: ROI_TOOLS.map((tool) => ({ id: tool.type, label: ROI_LABELS[tool.type], icon: tool.icon, shortcut: tool.key })),
-  onSelect: (id) => setTool(id as RoiType),
+/** The toolbar's id of a work-surface tool: Select and Crop are the shell's, a region or plot tool is in its family. */
+const toolbarId = (tool: Tool): string => (tool === "select" ? "pointer" : tool === "pick" ? EYEDROPPER_ID : tool === "crop" || isPlotTool(tool) ? tool : `roi-${tool}`);
+/** The work-surface tool a toolbar id stands for; null for an action. */
+const toolOf = (id: string | null): Tool | null =>
+  (id === null || id === "pointer" ? "select" : id === EYEDROPPER_ID ? "pick" : id === "crop" || isPlotTool(id) ? id as Tool : id.startsWith("roi-") ? id.slice(4) as RoiType : null);
+/** The shell's default tools, as the menu actions they run (its view tools send theirs, `TOOL_ACTIONS`). */
+const TOOL_RUNS: Record<string, string> = { undo: "edit.undo", redo: "edit.redo", cut: "edit.cut", copy: "edit.copy", paste: "edit.paste", duplicate: "edit.duplicate", delete: "edit.delete" };
+/**
+ * The shell's toolbar: its history, clipboard and view groups, then Select, Crop, Duplicate and Delete, then PlotForge's
+ * own: the Region and Plot families (as Excel's Insert › Chart, the kind chosen places its plot where the work surface
+ * is clicked), Rotate (a step on the selected image), then Import and Export. Each has a bare key (the Tool tier).
+ */
+const toolbar = createToolbar($("toolstrip"), {
+  environment: ENVIRONMENT, workspaceTools: { crop: true, duplicate: true, delete: true }, search: null,
+  run: (id) => runDefaultTool(id, (action) => { run(action); return true; }, (tool) => { if (!toolOf(tool)) run(TOOL_RUNS[tool] ?? tool); }),
+  onToolChange: (id) => { const tool = toolOf(id); if (tool) setTool(tool); },
+  groups: [
+    [
+      { type: "group", id: "document.tool.region", label: "Region", tools: ROI_TOOLS.map((tool) => ownTool(`roi-${tool.type}`, ROI_LABELS[tool.type], tool.icon, tool.key, "mode")) },
+      { type: "group", id: "document.tool.plot", label: "Plot", tools: PLOT_KINDS.map((kind) => ownTool(`plot-${kind}`, PLOT_KIND_NAMES[kind], PLOT_KIND_ICONS[kind], PLOT_TOOL_KEYS[kind], "mode")) },
+    ],
+    [{ type: "tool", ...ownTool("document.step.add.rotate-cw", rotateItem.label, UI_ICONS.rotate, null) }],
+    [{ type: "tool", ...ownTool("file.import", "Import…", UI_ICONS.import, IMPORT_KEY) }, { type: "tool", ...ownTool("file.export", "Export…", UI_ICONS.export, EXPORT_KEY) }],
+  ],
 });
-regionFlyout.button.addEventListener("dblclick", () => setTool(regionFlyout.tool.id as RoiType));
-const cropTool = strip.tool({ id: "document.tool.crop", label: CROP_LABEL, icon: CROP_ICON, shortcut: CROP_KEY });
-// New plots, as Excel's Insert › Chart: one flyout of the plot kinds, as Region's; the kind chosen places its plot where
-// the work surface is clicked, and a double click arms the kind shown again.
-const plotFlyout = createFlyoutGroup({
-  id: "document.tool.plot", label: "Plot",
-  tools: PLOT_KINDS.map((kind) => ({ id: kind, label: PLOT_KIND_NAMES[kind], icon: PLOT_KIND_ICONS[kind], shortcut: PLOT_TOOL_KEYS[kind] })),
-  onSelect: (kind) => setTool(`plot-${kind as PlotKind}`),
-});
-plotFlyout.button.addEventListener("dblclick", () => setTool(`plot-${plotFlyout.tool.id as PlotKind}`));
-// The shell's order: the pointer alone, then PlotForge's tools in one group: Crop, then the Region and Plot flyouts.
-strip.group([selectTool], "", "app");
-strip.group([cropTool, regionFlyout.button, plotFlyout.button], "", "app");
+/** The tool in use, one at a time (forge-shell tool-modes) with its mode label; the eyedropper has no button of its own. */
 const toolModes = createToolModes({
-  setSelected: () => {},
-  setMode: (label) => strip.setMode(label),
+  setActive: (id, on) => { if (id !== EYEDROPPER_ID) toolbar.setActive(id, on); else if (on && toolbar.active) toolbar.setActive(toolbar.active, false); },
+  setMode: (label) => toolbar.setMode(label),
 }, (id) => {
-  workspace.setTool((id === EYEDROPPER_ID ? "pick" : id ?? "select") as Tool);
-  selectTool.classList.toggle("selected", !id);
-  cropTool.classList.toggle("selected", id === "crop");
-  regionFlyout.setSelected(!!id && id !== "crop" && id !== EYEDROPPER_ID && !isPlotTool(id));
-  plotFlyout.setSelected(!!id && isPlotTool(id));
+  workspace.setTool(toolOf(id) ?? "select");
   refreshMenus();
 });
-selectTool.classList.add("selected");
 /**
  * The shell's eyedropper (4.1.0) over the work surface: it owns the mode, the crosshair and the averaging square; a
  * click on an image reads the colour of its result there, averaged over the square, for the colour threshold.
@@ -2478,11 +2468,6 @@ const eyedropper = createEyedropper(toolModes, {
     colourPicked(image, ((x + 0.5 - image.x) * ready.working.widthPx) / image.width, ((y + 0.5 - image.y) * ready.working.heightPx) / image.height);
   },
 });
-strip.group([
-  strip.tool({ id: "file.import", label: "Import…", icon: UI_ICONS.import, shortcut: IMPORT_KEY }),
-  strip.tool({ id: "file.export", label: "Export…", icon: UI_ICONS.export, shortcut: EXPORT_KEY }),
-], "", "app");
-strip.finish();
 const status = new StatusBar($("statusbar"), () => selectBottom("messages"));
 /**
  * The plot point under the pointer, or the one chosen, described once (forge-shell hover details): its series' name, then
@@ -2502,42 +2487,38 @@ const applyLayout = createPanelLayout({ center: $("center"), inspector: $("inspe
     // applyAppearance resolves System to light or dark and follows the system while it is chosen.
     applyAppearance(settings.appearance, document.body, () => { desktop?.setTitleBar(titleBarColors()); requestAnimationFrame(() => workspace.draw()); });
     document.body.dataset.inspectorSide = settings.inspectorSide; requestAnimationFrame(() => workspace.draw()); } });
-// The Messages tab's one action, shown at the right of the tab bar only while Messages is selected; MessagesPanel runs it.
-const clearButton = Object.assign(document.createElement("button"), { className: "tab-action messages-clear", textContent: "Clear" });
-setTip(clearButton, "Clear the messages.");
-const messagesPanel = new MessagesPanel($("messages-pane"), {
-  subjectName: () => null, selectSubject: () => {},
-}, clearButton);
-const selectBottom = createBottomTabs<"terminal" | "measure" | "results" | "charts" | "messages">($("bottom-tabs"), [
-  { name: "terminal", element: $("terminal-pane"), onSelect: () => terminal.show() },
-  // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
-  { name: "measure", element: $("measure-pane"), onSelect: () => inspector.renderMeasure() },
-  { name: "results", element: $("results-pane"), onSelect: () => resultsPanel.render() },
-  // The Fits tab is off for now (an open item): its pane stays hidden and is not offered.
-  { name: "charts", element: $("charts-pane"), onSelect: () => inspector.renderCharts() },
-  { name: "messages", element: $("messages-pane"), onSelect: () => { logOf(active).markSeen(); messagesPanel.refresh(true); refreshStatus(); } },
-]);
-// The Results tab's actions, shown at the right of the tab bar only while Results is selected (app.css): the
-// measurement set Measure takes, as a menu of checked items, then Export CSV… and Clear.
-const measurementsButton = Object.assign(document.createElement("button"), { className: "tab-action results-action", textContent: "Measurements" });
-setTip(measurementsButton, "Choose what Measure takes, for the selected image (or every image, with none selected).");
-measurementsButton.addEventListener("click", () => {
-  const rect = measurementsButton.getBoundingClientRect();
+/**
+ * The Results pane's measurement set, as a menu of checked items under its Pane bar button: what Measure takes, for the
+ * selected image (or every image, with none selected).
+ */
+function showMeasurementMenu(): void {
+  const button = selectBottom.action("results", "measurements");
+  if (!button) return;
+  const rect = button.getBoundingClientRect();
   const image = stepImage();
   const current = image ? imageSettingsOf(image).measurements : effective(BUILT_IN_IMAGE, settings.imageSettings, {}).measurements;
   showContextMenu(rect.left, rect.bottom + 2, measurementMenu(current, (next) => {
     if (image) setMeasurements(next); else store.updateSettings({ imageSettings: setOverride(BUILT_IN_IMAGE, {}, settings.imageSettings, "measurements", next) });
   }), rect.top);
-});
-$("bottom-tabs").append(measurementsButton);
-const resultsActions = [["Export CSV…", "Write the results table as a CSV file.", runExportResults], ["Clear", "Remove every row of the results table.", () => { const result = clearResults(); if (result) report(result, "info"); }]] as const;
-for (const [label, tip, action] of resultsActions) {
-  const button = Object.assign(document.createElement("button"), { className: "tab-action results-action", textContent: label });
-  setTip(button, tip);
-  button.addEventListener("click", () => action());
-  $("bottom-tabs").append(button);
 }
-$("bottom-tabs").append(clearButton);
+// The bottom panes, each with its Pane bar actions, shown at the right of the tab row only while it is selected.
+const selectBottom = createBottomTabs<"terminal" | "measure" | "results" | "charts" | "messages">($("bottom-tabs"), [
+  { name: "terminal", kind: "stream", element: $("terminal-pane"), onSelect: () => terminal.show() },
+  // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
+  { name: "measure", kind: "custom", element: $("measure-pane"), onSelect: () => inspector.renderMeasure() },
+  { name: "results", kind: "custom", element: $("results-pane"), onSelect: () => resultsPanel.render(), actions: [
+    { id: "measurements", label: "Measurements", tip: "Choose what Measure takes, for the selected image (or every image, with none selected).", run: showMeasurementMenu },
+    { id: "export", label: "Export CSV…", tip: "Write the results table as a CSV file.", run: () => runExportResults() },
+    { id: "clear", label: "Clear", tip: "Remove every row of the results table.", run: () => { const result = clearResults(); if (result) report(result, "info"); } },
+  ] },
+  // The Fits tab is off for now (an open item): its pane stays hidden and is not offered.
+  { name: "charts", kind: "custom", element: $("charts-pane"), onSelect: () => inspector.renderCharts() },
+  { name: "messages", kind: "stream", element: $("messages-pane"), actions: [{ ...MESSAGES_CLEAR, run: () => messagesPanel.clearLog() }],
+    onSelect: () => { logOf(active).markSeen(); messagesPanel.refresh(true); refreshStatus(); } },
+]);
+const messagesPanel = new MessagesPanel($("messages-pane"), {
+  subjectName: () => null, selectSubject: () => {},
+}, selectBottom.action("messages", MESSAGES_CLEAR.id)!);
 /** The document's fits, computed from their series' cells as they are now. */
 function currentFits(): FitEntry[] {
   return active ? documentFits(active.project.plots, active.plotSources()) : [];
@@ -2723,7 +2704,7 @@ const inspector = new Inspector($("inspector"), {
   selectPhase,
   changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
   setMaskDisplay,
-  showMeasurementSet: () => { selectBottom("results"); measurementsButton.click(); },
+  showMeasurementSet: () => { selectBottom("results"); showMeasurementMenu(); },
   setMeasurements,
   measure: () => report(measureSelection(), "info"),
   addGreyStep: () => { const result = stepAction("document.step.add.grey"); if (result) report(result, "info"); },
@@ -2802,15 +2783,14 @@ function imageInfo(doc: PlotDocument, image: ProjectImage): ConsoleResult {
     ["Format", FORMAT_LABELS[image.source.format]], ["Pixels", `${image.source.widthPx} × ${image.source.heightPx}`], ["Bit depth", `${image.source.bitDepth} bit`],
     ["Colour", COLOUR_LABELS[image.source.colour]], ["File size", fileSize(image.source.bytes)], ["Position", `${image.x} px, ${image.y} px`],
   ];
-  return { lines: rows.map(([label, comment]) => ({ label, comment, labelWidth: 10, subdued: true })) };
+  return { lines: rows.map(([label, comment]) => ({ type: "entry" as const, label, comment })) };
 }
 
 // MARK: Terminal: steps and pixels
 
 /** `step add` with bad values: its forms, in the layout of a usage error. */
 function stepAddUsage(): ConsoleResult {
-  const labelWidth = Math.max(...STEP_ADD_FORMS.map(([form]) => form.length));
-  return { lines: ["Invalid arguments. Usage:", ...STEP_ADD_FORMS.map(([label, comment]) => ({ label: `step add ${label}`, comment, indent: 1, subdued: true, labelWidth: labelWidth + 9 })), "Type help step add for details."] };
+  return { lines: ["Invalid arguments. Usage:", ...STEP_ADD_FORMS.map(([label, comment]) => ({ type: "usage" as const, depth: 1 as const, label: `step add ${label}`, comment })), "Type help step add for details."] };
 }
 
 const ANGLES: Record<string, 1 | 2 | 3> = { 90: 1, 180: 2, 270: 3 };
@@ -3093,7 +3073,7 @@ function fitByReference(fits: readonly FitEntry[], reference: string | undefined
 function fitCommand(words: string[]): ConsoleResult {
   const doc = needDoc(), [sub, ...rest] = words;
   if (sub === "models") {
-    return { lines: FIT_GROUPS.map(([group, kinds]) => ({ label: group, comment: kinds.map((kind) => `${kind} (${FIT_NAMES[kind]})`).join(", "), labelWidth: 18, subdued: true })) };
+    return { lines: FIT_GROUPS.map(([group, kinds]) => ({ type: "entry" as const, label: group, comment: kinds.map((kind) => `${kind} (${FIT_NAMES[kind]})`).join(", ") })) };
   }
   if (sub === "add") {
     const plot = doc.selectedPlot();
@@ -3180,7 +3160,7 @@ function thresholdCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
     const total = imagePixels(working);
     const rows: [string, string][] = [["Threshold", thresholdSummary(threshold)], ...(mask.result.t !== null ? [["Split", String(mask.result.t)] as [string, string]] : []),
       ...(threshold.mode === "colour" ? [] : [["Range", `${mask.result.low} to ${mask.result.high}`] as [string, string]]), ["Masked", `${mask.result.count} of ${total} px, ${((mask.result.count / total) * 100).toFixed(1)}%`]];
-    return { lines: rows.map(([label, comment]) => ({ label, comment, labelWidth: 9, subdued: true })) };
+    return { lines: rows.map(([label, comment]) => ({ type: "entry" as const, label, comment })) };
   }
   if (sub === "colour") {
     if (working.channels !== 3) return { lines: ["A colour threshold needs a colour image. Use manual or a method such as otsu on a grey image."] };
@@ -3279,10 +3259,10 @@ function histogramCommand(doc: PlotDocument, bins: number): ConsoleResult {
   return {
     tables: bins <= 64 ? [{ headers: ["From", "Count"], rows: result.counts.map((n, k) => [formatMeasure(k * result.binWidth), String(n)]) }] : [],
     lines: [
-      { label: "Of", comment: roi && roi.type !== "line" ? roi.name : image.name, labelWidth: 7, subdued: true },
-      { label: "Pixels", comment: String(result.count), labelWidth: 7, subdued: true },
-      { label: "Mean", comment: `${stat(result.mean)}, std dev ${stat(result.stdDev)}`, labelWidth: 7, subdued: true },
-      { label: "Range", comment: result.min === null ? "None" : `${result.min} to ${result.max}, mode ${result.modal}`, labelWidth: 7, subdued: true },
+      { type: "entry" as const, label: "Of", comment: roi && roi.type !== "line" ? roi.name : image.name },
+      { type: "entry" as const, label: "Pixels", comment: String(result.count) },
+      { type: "entry" as const, label: "Mean", comment: `${stat(result.mean)}, std dev ${stat(result.stdDev)}` },
+      { type: "entry" as const, label: "Range", comment: result.min === null ? "None" : `${result.min} to ${result.max}, mode ${result.modal}` },
       ...(bins > 64 ? [`Bins are listed up to 64; ${bins} were counted. Copy them from the inspector's Histogram section.`] : []),
     ],
   };
@@ -3340,7 +3320,7 @@ function roiCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
     const mask = ready ? roiMask(roi, ready.working) : null;
     rows.push(["Area", formatArea(roiArea(roi, scale), scale.unit)], ["Pixels", mask ? String(maskCount(mask)) : "Not shown"], ["Perimeter", formatLength(roiPerimeter(roi, scale), scale.unit)]);
   }
-  return { lines: rows.map(([label, comment]) => ({ label, comment, labelWidth: 9, subdued: true })) };
+  return { lines: rows.map(([label, comment]) => ({ type: "entry" as const, label, comment })) };
 }
 
 // MARK: Terminal: calibration
@@ -3366,8 +3346,8 @@ function calibrateCommand(doc: PlotDocument, arg: string): ConsoleResult {
     const { calibration, from } = resolveCalibration(image.calibration, doc.project.calibration, settings.appCalibration);
     const source = from === "image" ? "its own" : from === "document" ? "the document's default" : from === "app" ? "the app's default" : "none";
     return { lines: [
-      { label: "Calibration", comment: `${calibrationSummary(calibration)} (${source})`, labelWidth: 11, subdued: true },
-      { label: "Pixel size", comment: pixelSizeText(imageScale(doc, image)), labelWidth: 11, subdued: true },
+      { type: "entry" as const, label: "Calibration", comment: `${calibrationSummary(calibration)} (${source})` },
+      { type: "entry" as const, label: "Pixel size", comment: pixelSizeText(imageScale(doc, image)) },
     ] };
   };
   if (!rest.length) return show();
@@ -3725,11 +3705,10 @@ async function objectCommand(doc: PlotDocument, command: string, arg: string): P
 // MARK: Terminal: list-and-edit verbs
 
 /** A two-column table's rows as the label-and-value lines `info` shows. */
-function infoLines(result: ConsoleResult): (string | ConsoleListItem)[] {
+function infoLines(result: ConsoleResult): (string | ConsoleRow)[] {
   const rows = result.tables?.[0]?.rows;
   if (!rows) return result.lines ?? [];
-  const labelWidth = Math.max(...rows.map(([label]) => String(label).length));
-  return rows.map(([label, comment]) => ({ label: String(label), comment: String(comment), labelWidth, subdued: true }));
+  return rows.map(([label, comment]) => ({ type: "entry" as const, label: String(label), comment: String(comment) }));
 }
 /** An item's list number, as the handlers take it. */
 const numberOf = <T>(items: readonly T[], item: T) => String(items.indexOf(item) + 1);
@@ -3822,7 +3801,7 @@ bindItems<Phase>("phase", {
   run: (words) => phaseCommand(needDoc(), words),
 });
 
-bindItems<TextLabel>("label", {
+bindItems<TextLabel>("text", {
   blocked: selectOneImage, items: () => stepImage()?.labels ?? [], name: (label) => label.text,
   detail: (label) => `${formatMeasure(label.x)}, ${formatMeasure(label.y)} px`,
   move: (label, x, y) => changeLabel(label.id, { x, y }),
@@ -3945,11 +3924,11 @@ const drawn = drawsMenubar(platform, !!desktop);
 function refreshTools(): void {
   const doc = active, image = stepImage(doc);
   const enabled: Record<string, boolean> = {
-    "edit.undo": !!doc?.canUndo, "edit.redo": !!doc?.canRedo, "edit.cut": !!doc?.selection.size, "edit.copy": !!doc?.selection.size || cellsChosen(), "edit.paste": true,
-    "edit.duplicate": !!doc?.selection.size, "document.step.add.rotate-cw": !!image && !!doc?.ready(image.id), "edit.delete": !!doc?.selection.size || !!doc?.selectedData(),
-    "view.fit": !!doc, "view.zoomIn": !!doc, "view.zoomOut": !!doc, "file.import": !!doc, "file.export": exportable(doc).length > 0,
+    undo: !!doc?.canUndo, redo: !!doc?.canRedo, cut: !!doc?.selection.size, copy: !!doc?.selection.size || cellsChosen(), paste: true,
+    duplicate: !!doc?.selection.size, "document.step.add.rotate-cw": !!image && !!doc?.ready(image.id), delete: !!doc?.selection.size || !!doc?.selectedData(),
+    fit: !!doc, zoomIn: !!doc, zoomOut: !!doc, "file.import": !!doc, "file.export": exportable(doc).length > 0,
   };
-  for (const [id, on] of Object.entries(enabled)) strip.setEnabled(id, on);
+  for (const [id, on] of Object.entries(enabled)) toolbar.setEnabled(id, on);
 }
 
 function refreshMenus(): void {
@@ -4047,8 +4026,11 @@ void desktop?.initialFiles().then((opened) => { for (const file of opened) openD
 // MARK: Settings
 
 /** The update options of Settings › Updates: Update and restart on the desktop, its download followed by the progress bar. */
-const updateOptions = { platform, install: desktop ? (asset: Parameters<NonNullable<typeof desktop>["installUpdate"]>[0]) => desktop.installUpdate(asset) : undefined,
-  onProgress: desktop ? (listener: (progress: { done: number; total: number }) => void) => desktop.onUpdateProgress(listener) : undefined, storageKey: blockStorageKey(PROFILE, "updates", "preferences") };
+const updateOptions = { platform: desktop ? platform : null, install: desktop ? (asset: Parameters<NonNullable<typeof desktop>["installUpdate"]>[0]) => desktop.installUpdate(asset) : null,
+  // Unsaved work stops an update with a message, as before forge-shell 2.7 (no prepare step).
+  prepare: null,
+  onProgress: desktop ? (listener: (progress: { done: number; total: number }) => void) => desktop.onUpdateProgress(listener) : null, request: null,
+  storageKey: blockStorageKey(PROFILE, "updates", "preferences") };
 
 // The defaults of new work and of export (the app layer): Settings › Images, Plots and Export show them, each row keyed
 // by its word, so that the shell's `settings <key> <value>` sets it and `settings list` lists it.
@@ -4087,7 +4069,7 @@ const DEFAULT_SETTINGS: DefaultSetting[] = [
   { word: "plot-title", section: "Plots › Text", label: "Title size", tip: "The plot title's size in points.", choices: () => sizeChoices(plotText().titlePt),
     value: () => String(plotText().titlePt), set: (next) => setPlotTextDefault({ titlePt: Number(next) }), fallback: String(BUILT_IN_PLOT_TEXT.titlePt),
     accepts: (next) => Number(next) >= 5 && Number(next) <= 36, acceptsText: "a size in points from 5 to 36" },
-  { word: "plot-text", section: "Plots › Text", label: "Text size", tip: "The size of every other text of a plot, in points: axis titles, tick labels, the legend, equations, data labels and callouts.", choices: () => sizeChoices(plotText().textPt),
+  { word: "plot-text", section: "Plots › Text", label: "Other text size", tip: "The size of every other text of a plot, in points: axis titles, tick labels, the legend, equations, data labels and callouts.", choices: () => sizeChoices(plotText().textPt),
     value: () => String(plotText().textPt), set: (next) => setPlotTextDefault({ textPt: Number(next) }), fallback: String(BUILT_IN_PLOT_TEXT.textPt),
     accepts: (next) => Number(next) >= 5 && Number(next) <= 36, acceptsText: "a size in points from 5 to 36" },
   { word: "plot-scale", section: "Plots › Size", label: "Scale with plot size", tip: "Grow and shrink a plot's text, lines, markers, error bar caps and spacing together with the plot, from its default 480 × 320. Off, they keep their sizes in points at every plot size, as a journal figure's, and only the plot area grows.",
@@ -4100,30 +4082,41 @@ const DEFAULT_SETTINGS: DefaultSetting[] = [
 
 const defaultSetting = (word: string) => DEFAULT_SETTINGS.find((item) => item.word === word)!;
 
-/** A Settings row for a default, keyed by its word, so that the shell's `settings <key> [value]` shows and sets it. */
-function defaultRow(word: string): SettingRow {
+/**
+ * A Settings item for a default, keyed by its word, so that the shell's `settings <key> [value]` shows and sets it: a
+ * toggle, a choice, or, for a value beyond a list (10.5 pt, a bar of 7 µm), a number or a text field.
+ */
+function defaultItem(word: string): SettingItemDefinition {
   const item = defaultSetting(word);
-  if (word === "overlays" || word === "shadows") return { kind: "check", key: word, label: item.label, tip: item.tip, value: () => item.value() === "on", set: (on) => item.set(on ? "on" : "off"), default: item.fallback === "on" };
-  // A value beyond the list (JPEG quality 83, 450 dpi, 10.5 pt) is still taken in the Terminal, as `freeValue`.
-  const accepts = item.accepts, freeValue = accepts && item.acceptsText ? { freeValue: { describe: item.acceptsText, accept: (next: string) => (accepts(next) ? next : null) } } : {};
-  return { kind: "select", key: word, label: item.label, tip: item.tip, get choices() { return item.choices(); }, value: () => item.value(), set: (next) => item.set(next), default: item.fallback, ...freeValue };
+  if (word === "overlays" || word === "shadows") return { type: "toggle", id: word, name: item.label, tip: item.tip, default: item.fallback === "on", command: null, value: () => item.value() === "on", set: (on) => item.set(on ? "on" : "off") };
+  if (word === "plot-title" || word === "plot-text") {
+    return { type: "number", id: word, name: item.label, tip: item.tip, default: Number(item.fallback), min: 5, max: 36, command: null, value: () => Number(item.value()), set: (size) => item.set(String(size)) };
+  }
+  const accepts = item.accepts;
+  if (accepts && item.acceptsText) {
+    return { type: "text", id: word, name: item.label, tip: item.tip, default: item.fallback, placeholder: item.fallback, command: null, value: () => item.value(),
+      set: (next) => { if (accepts(next.trim())) item.set(next.trim()); else report(`The ${item.label.toLowerCase()} is ${item.acceptsText}.`, "error"); } };
+  }
+  return { type: "choice", id: word, name: item.label, tip: item.tip, default: item.fallback, options: item.choices().map(([id, name]) => ({ id, name })), command: null, value: () => item.value(), set: (next) => item.set(next) };
 }
+/** A row a shell row builder made (formatRow, fontSettingRow…), as a Settings item. */
+const shellItem = (row: SettingRow): SettingItemDefinition => ({ type: "shell", row });
 
 const subscribe = (listener: () => void) => store.onSettingsChange(listener);
 
 /** Images: the defaults new work starts from in every document (the app layer of the image settings), and the default calibration. */
-function imagesPage(): SettingsPage {
-  const decimals: [string, string][] = [["auto", "Automatic"], ...Array.from({ length: 10 }, (_, n) => [String(n), String(n)] as [string, string])];
-  return { id: "images", title: "Images", icon: UI_ICONS.show, subscribe, sections: [
-    { title: "New work", rows: ["grey", "threshold", "phase-colour"].map(defaultRow) },
-    { title: "Results", rows: [
-      { kind: "select", label: "Decimal places", tip: "Decimal places of the Results pane's numbers; Automatic shows four significant digits. The CSV keeps every digit.", choices: decimals,
+const DECIMALS: { id: string; name: string }[] = [{ id: "auto", name: "Automatic" }, ...Array.from({ length: 10 }, (_, n) => ({ id: String(n), name: String(n) }))];
+function imagesSections(): SettingsSectionDefinition[] {
+  return [
+    { name: "New work", items: ["grey", "threshold", "phase-colour"].map(defaultItem) },
+    { name: "Results", items: [
+      { type: "choice", id: "decimals", name: "Decimal places", tip: "Decimal places of the Results pane's numbers; Automatic shows four significant digits. The CSV keeps every digit.", options: DECIMALS,
         value: () => { const places = imageDefaults().decimals; return places === null ? "auto" : String(places); }, set: (next) => setImageDefault("decimals", next === "auto" ? null : Number(next)),
         command: (next) => `measure decimals ${next}`, default: BUILT_IN_IMAGE.decimals === null ? "auto" : String(BUILT_IN_IMAGE.decimals) },
     ] },
-    // The rows follow the choice (Pixels: none; Known length: two lengths; Scale: one), which the shell's Settings redraws.
-    { title: "Calibration", get rows() { return appCalibrationRows(); } },
-  ] };
+    // The rows follow the choice (Pixels: none; Known length: two lengths; Scale: one), read at each draw.
+    { name: "Calibration", items: calibrationItems },
+  ];
 }
 
 // MARK: the app's default calibration
@@ -4143,84 +4136,106 @@ function setAppCalibration(next: Calibration | null): string {
 /** The keys of the calibration's number rows; Real length and Per pixel are never shown together, so they share one. */
 const NUMBER_KEYS = { pixelLength: "calibration-pixels", realLength: "calibration-length", aspect: "calibration-aspect" } as const;
 
-function appCalibrationRows(): SettingRow[] {
+/** The units by name: a Settings label starts with a capital, so an option is not the bare symbol. */
+const UNIT_NAMES: Record<LengthUnit, string> = { nm: "Nanometre (nm)", "µm": "Micrometre (µm)", mm: "Millimetre (mm)", cm: "Centimetre (cm)", m: "Metre (m)", in: "Inch (in)" };
+/**
+ * The rows of the calibration chosen now, read at each draw (defineSettings, a group's `items` as a function): the
+ * choice, then Pixel length and Real length for a known length, or Per pixel for a scale, then Unit and Aspect ratio.
+ */
+function calibrationItems(): SettingItemDefinition[] {
   const current = settings.appCalibration;
   const apply = (next: Calibration | null) => { const message = setAppCalibration(next); if (next && calibrationProblem(next)) report(message, "error"); };
   const started = (choice: string) => (choice === "pixels" ? null : startCalibration(choice as "known" | "scale", settings.appCalibration));
-  const rows: SettingRow[] = [{ kind: "select", key: "calibration", label: "Calibration", tip: "The calibration of images that neither have their own nor follow a document's default.",
-    choices: [["pixels", "Pixels"], ["known", "Known length"], ["scale", "Scale"]], value: () => settings.appCalibration?.mode ?? "pixels",
-    set: (choice) => apply(started(choice)), default: "pixels" }];
-  if (!current) return rows;
+  const items: SettingItemDefinition[] = [{ type: "choice", id: "calibration", name: "Calibration", tip: "The calibration of images that neither have their own nor follow a document's default.",
+    default: "pixels", command: null, options: [{ id: "pixels", name: "Pixels" }, { id: "known", name: "Known length" }, { id: "scale", name: "Scale" }],
+    value: () => settings.appCalibration?.mode ?? "pixels", set: (choice) => apply(started(choice)) }];
+  if (!current) return items;
   const changed = (patch: Partial<Calibration>): Calibration => ({ ...(settings.appCalibration ?? current), ...patch });
-  const number = (label: string, key: "pixelLength" | "realLength" | "aspect", tip: string): SettingRow => ({ kind: "number", key: NUMBER_KEYS[key], label, tip,
+  const number = (name: string, key: "pixelLength" | "realLength" | "aspect", tip: string, max: number): SettingItemDefinition => ({ type: "number", id: NUMBER_KEYS[key], name, tip,
+    default: 1, min: 0, max, command: null,
     // The field shows the short number; leaving it unchanged sets nothing, so the stored value keeps every digit.
     value: () => shortNumber((settings.appCalibration ?? current)[key]), set: (value) => apply(changed({ [key]: value })) });
-  if (current.mode === "known") rows.push(number("Pixel length", "pixelLength", "A distance on the original image, in pixels along x, such as a scale bar."), number("Real length", "realLength", "The real length of that distance, in the unit below."));
-  else rows.push(number("Per pixel", "realLength", "The real width of one pixel, in the unit below."));
-  rows.push({ kind: "select", key: "calibration-unit", label: "Unit", choices: LENGTH_UNITS.map((unit) => [unit, unit] as const), value: () => (settings.appCalibration ?? current).unit,
-    set: (unit) => apply(changed({ unit: unit as LengthUnit })) },
-  number("Aspect ratio", "aspect", "The height of a pixel over its width; 1 for square pixels."));
-  return rows;
+  if (current.mode === "known") items.push(number("Pixel length", "pixelLength", "A distance on the original image, in pixels along x, such as a scale bar.", 1e9), number("Real length", "realLength", "The real length of that distance, in the unit below.", 1e9));
+  else items.push(number("Per pixel", "realLength", "The real width of one pixel, in the unit below.", 1e9));
+  items.push({ type: "choice", id: "calibration-unit", name: "Unit", tip: "The unit of the real length.", default: LENGTH_UNITS[0], command: null,
+    options: LENGTH_UNITS.map((unit) => ({ id: unit, name: UNIT_NAMES[unit] })), value: () => (settings.appCalibration ?? current).unit, set: (unit) => apply(changed({ unit: unit as LengthUnit })) },
+  number("Aspect ratio", "aspect", "The height of a pixel over its width; 1 for square pixels.", 100));
+  return items;
 }
 
-/** Settings › Plots › New plots › Style: the look a new plot takes, the default or a saved template. */
-function newPlotStyleRow(): SettingRow {
+/**
+ * Settings › Plots › New plots › Style: the look a new plot takes, the default or a saved template; its options are
+ * read at each draw (defineSettings, a choice's `options` as a function), Default alone while none is saved.
+ */
+function newPlotStyleItem(): SettingItemDefinition {
   const quoted = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
-  return { kind: "select", label: "Style", tip: "The look a new plot takes: the default, or a template saved from a plot (its size, axes, legend and series styles).",
-    get choices() { return [["", "Default"] as const, ...plotTemplates().map((item) => [item.name, item.name] as const)]; },
+  return { type: "choice", id: "new-plot-style", name: "Style", tip: "The look a new plot takes: the default, or a template saved from a plot (its size, axes, legend and series styles).",
+    default: "", options: () => [{ id: "", name: "Default" }, ...plotTemplates().map((item) => ({ id: item.name, name: item.name }))],
     value: () => (settings.newPlotTemplate && plotTemplates().some((item) => item.name === settings.newPlotTemplate) ? settings.newPlotTemplate : ""),
-    set: (next) => setNewPlotTemplate(next || null), command: (next) => `plot template default ${next ? quoted(next) : "none"}`, default: "" };
+    set: (next) => setNewPlotTemplate(next || null), command: (next) => `plot template default ${next ? quoted(next) : "none"}` };
 }
 
 /** Plots: the look new plots take and the text of every plot, on the work surface and in an export. */
-function plotsPage(): SettingsPage {
-  return { id: "plots", title: "Plots", icon: PLOT_KIND_ICONS.line, subscribe, sections: [
-    { title: "New plots", rows: [newPlotStyleRow()] },
-    { title: "Size", rows: [defaultRow("plot-scale")] },
-    { title: "Text", rows: [...["plot-title", "plot-text"].map(defaultRow),
-      fontSettingRow({ key: "plot-font", label: "Font", tip: "The typeface of a plot's text and of an exported image's calibration bar: any installed font. Libertinus Serif ships with the app and is used when the font is missing.",
-        value: () => plotText().font, set: (name) => setPlotTextDefault({ font: name }), default: BUILT_IN_PLOT_TEXT.font }),
-      fontSettingRow({ key: "plot-math-font", label: "Maths font", role: "math", tip: "The typeface of equations and powers of ten: any installed maths font. Libertinus Math ships with the app and is used when the font is missing.",
-        value: () => plotText().mathFont, set: (name) => setPlotTextDefault({ mathFont: name }), default: BUILT_IN_PLOT_TEXT.mathFont }),
+function plotsSections(): SettingsSectionDefinition[] {
+  return [
+    { name: "New plots", items: [newPlotStyleItem()] },
+    { name: "Size", items: [defaultItem("plot-scale")] },
+    { name: "Text", items: [...["plot-title", "plot-text"].map(defaultItem),
+      shellItem(fontSettingRow({ key: "plot-font", label: "Font", tip: "The typeface of a plot's text and of an exported image's calibration bar: any installed font. Libertinus Serif ships with the app and is used when the font is missing.",
+        value: () => plotText().font, set: (name) => setPlotTextDefault({ font: name }), default: BUILT_IN_PLOT_TEXT.font })),
+      shellItem(fontSettingRow({ key: "plot-math-font", label: "Maths font", role: "math", tip: "The typeface of equations and powers of ten: any installed maths font. Libertinus Math ships with the app and is used when the font is missing.",
+        value: () => plotText().mathFont, set: (name) => setPlotTextDefault({ mathFont: name }), default: BUILT_IN_PLOT_TEXT.mathFont })),
     ] },
-  ] };
+  ];
 }
 
 /**
  * Export: how Export… writes images and plots (the app layer). What both share comes first (If the file exists, JPEG
  * quality); then each kind's Format and what follows from it, in the same order and words.
  */
-function exportPage(): SettingsPage {
-  return { id: "export", title: "Export", icon: UI_ICONS.export, subscribe, sections: [
-    { title: "General", rows: [
-      existsRow({ key: "exists", value: () => exportDefaults().overwrite, set: (next) => setExportDefault({ overwrite: next }), default: BUILT_IN_EXPORT.overwrite, note: "Originals stay." }),
-      qualityRow({ key: "quality", value: () => exportDefaults().jpegQuality, set: (next) => setExportDefault({ jpegQuality: next }), default: BUILT_IN_EXPORT.jpegQuality, note: "It applies to images and plots." }),
+function exportSections(): SettingsSectionDefinition[] {
+  return [
+    { name: "General", items: [
+      shellItem(existsRow({ key: "exists", value: () => exportDefaults().overwrite, set: (next) => setExportDefault({ overwrite: next }), default: BUILT_IN_EXPORT.overwrite, note: "Originals stay." })),
+      shellItem(qualityRow({ key: "quality", value: () => exportDefaults().jpegQuality, set: (next) => setExportDefault({ jpegQuality: next }), default: BUILT_IN_EXPORT.jpegQuality, note: "It applies to images and plots." })),
     ] },
-    { title: "Images", rows: [
-      formatRow({ key: "format", formats: Object.keys(EXPORT_FORMAT_LABELS), value: () => exportDefaults().format, set: (next) => setExportDefault({ format: next as ExportOptions["format"] }),
-        default: BUILT_IN_EXPORT.format, note: "PNG keeps the image's own values and depth; JPEG is 8-bit RGB and lossy." }),
-      defaultRow("overlays"),
+    { name: "Images", items: [
+      shellItem(formatRow({ key: "format", formats: Object.keys(EXPORT_FORMAT_LABELS), value: () => exportDefaults().format, set: (next) => setExportDefault({ format: next as ExportOptions["format"] }),
+        default: BUILT_IN_EXPORT.format, note: "PNG keeps the image's own values and depth; JPEG is 8-bit RGB and lossy." })),
+      defaultItem("overlays"),
     ] },
-    { title: "Calibration bar", rows: ["bar", "bar-style", "bar-length", "bar-blocks", "bar-size"].map(defaultRow) },
-    { title: "Plots", rows: [
-      formatRow({ key: "plot-format", formats: PLOT_EXPORT_FORMATS, value: () => plotExportDefaults().format, set: (next) => setPlotExportDefault({ format: next as PlotExportFormat }),
-        default: PLOT_EXPORT_DEFAULT.format, note: "SVG stays a sharp drawing in Word, PowerPoint or Illustrator; PNG and JPEG are pictures at the Resolution below." }),
-      resolutionRow({ key: "plot-dpi", value: () => plotExportDefaults().dpi, set: (next) => setPlotExportDefault({ dpi: next }), default: PLOT_EXPORT_DEFAULT.dpi, note: "An SVG has none." }),
+    { name: "Calibration bar", items: ["bar", "bar-style", "bar-length", "bar-blocks", "bar-size"].map(defaultItem) },
+    { name: "Plots", items: [
+      shellItem(formatRow({ key: "plot-format", formats: PLOT_EXPORT_FORMATS, value: () => plotExportDefaults().format, set: (next) => setPlotExportDefault({ format: next as PlotExportFormat }),
+        default: PLOT_EXPORT_DEFAULT.format, note: "SVG stays a sharp drawing in Word, PowerPoint or Illustrator; PNG and JPEG are pictures at the Resolution below." })),
+      shellItem(resolutionRow({ key: "plot-dpi", value: () => plotExportDefaults().dpi, set: (next) => setPlotExportDefault({ dpi: next }), default: PLOT_EXPORT_DEFAULT.dpi, note: "An SVG has none." })),
     ] },
-  ] };
+  ];
 }
 
-/** Settings (Cmd+,): the shell's General page (with PlotForge's Work surface section), PlotForge's Images, Plots and Export pages, then the shell's Terminal and Updates. */
+/**
+ * Settings (Cmd+,), defined once (forge-shell settings-block): the shell's General page with PlotForge's Work surface
+ * group, PlotForge's Images, Plots and Export pages, then the shell's Terminal, Health and Updates.
+ */
+const SETTINGS = defineSettings({
+  environment: ENVIRONMENT, blocks: BLOCKS,
+  items: { general: [{ name: "Work surface", items: [defaultItem("shadows")] }], editor: [], terminal: [] },
+  pages: [
+    { id: "images", name: "Images", icon: UI_ICONS.show, sections: imagesSections() },
+    { id: "plots", name: "Plots", icon: PLOT_KIND_ICONS.line, sections: plotsSections() },
+    { id: "export", name: "Export", icon: UI_ICONS.export, sections: exportSections() },
+  ],
+  hide: [], commands: APP_DEFINED,
+});
+
 function settingsPages(): SettingsPage[] {
-  return [
-    generalPage({ settings, update: (change) => store.updateSettings(change), subscribe, blocks: BLOCKS }, [{ title: "Work surface", rows: [defaultRow("shadows")] }]),
-    imagesPage(),
-    plotsPage(),
-    exportPage(),
-    terminalPage({ fontSize: () => settings.terminalFontSize, setFontSize: (size) => store.updateSettings({ terminalFontSize: size }), preferences: terminalPreferences, subscribe }),
-    healthPage(health),
-    ...(REPOSITORY ? [updatesPage({ info, repository: REPOSITORY, ...updateOptions })] : []),
-  ];
+  return definedSettingsPages(SETTINGS, {
+    subscribe,
+    general: { settings, update: (change) => store.updateSettings(change), dataPalette: null },
+    terminal: { fontSize: () => settings.terminalFontSize, setFontSize: (size) => store.updateSettings({ terminalFontSize: size }), preferences: terminalPreferences },
+    editor: null, health,
+    updates: REPOSITORY ? { info, ...updateOptions } : null,
+  });
 }
 
 function openSettings(page?: string): void {
@@ -4231,5 +4246,5 @@ applyLayout();
 refresh();
 void offerRecovery();
 // A newer release is offered on the welcome screen at launch (unless Check at launch is off); Update… opens Settings › Updates.
-if (REPOSITORY) void showUpdateNotice(emptyState, info, REPOSITORY, { ...updateOptions, openSettings });
+if (REPOSITORY) void showUpdateNotice(emptyState, info, { ...updateOptions, openSettings });
 

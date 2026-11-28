@@ -143,12 +143,13 @@ export function plotMenus(state: MenuState): MenuNode[] {
   const item = (action: Parameters<typeof standardItem>[0], extra: Partial<MenuNode> = {}) => standardItem(action, profile, extra, mac);
   return [
     { label: "File", submenu: [
-      // The documents block brings New, Open, Open recent, Save, Save as, Autosave and Close, in the shell's order
-      // and with its keys; PlotForge's own items follow.
-      ...blockMenuItems(BLOCKS, "File", { noun: config.document.noun, hasDocument, recent: state.recent, autosave: state.autosave }),
+      // The documents and export blocks bring New, Open, Open recent, Save, Save as, Autosave, Export… and Close, in
+      // the shell's order and with their keys; PlotForge's own items follow.
+      // Export… is enabled only while something selected can be exported.
+      ...blockMenuItems(BLOCKS, "File", { noun: config.document.noun, hasDocument, recent: state.recent, autosave: state.autosave })
+        .map((node) => (node.id === "file.export" ? { ...node, enabled: state.canExport } : node)),
       { separator: true },
       item("file.import", { enabled: hasDocument }),
-      item("file.export", { enabled: state.canExport }),
       { id: "file.exportResults", label: "Export results…", enabled: state.hasResults },
       { id: "file.exportXY", label: "Export XY coordinates…", enabled: state.canMeasure },
       // On macOS the native menu moves Settings… to the app menu, after About.

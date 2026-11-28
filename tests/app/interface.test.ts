@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { checkCommandSyntax } from "forge-shell/app/command-help";
 import { blockConformance } from "forge-shell/app/conformance";
-import { shellSettingsPages } from "forge-shell/app/settings-dialog";
+import { generalPage, terminalPage, updatesPage } from "forge-shell/app/settings-dialog";
+import { appInfo } from "forge-shell/app/about";
 import { createTerminalPreferences } from "forge-shell/app/terminal-preferences";
 import { moveItem } from "forge-shell/app/content-selection";
 import { STANDARD_ACTIONS } from "forge-shell/app/shared-commands";
@@ -97,7 +98,9 @@ test("the Terminal has the shell's shared commands, one entry per verb, and Plot
 
 test("help lists File, Edit, the shell's Items, View, Document, Help and Console, in the order of the menus", () => {
   assert.deepEqual(CATALOG.groups.map(([name]) => name), ["File", "Edit", "Items", "View", "Document", "Help", "Console"]);
-  assert.deepEqual(CATALOG.groups.find(([name]) => name === "Document")![1], ["data", "plot", "fit", "image", "step", "calibrate", "roi", "threshold", "phase", "measure", "label", "density", "results", "xy", "pixel", "display", "histogram", "profile", "peaks", "peak"]);
+  // The list-and-edit verbs are the shell's Items (itemCommand's group); Document holds PlotForge's other commands.
+  for (const noun of ["data", "plot", "fit", "image", "step", "roi", "phase", "text"]) assert.ok(CATALOG.groups.find(([name]) => name === "Items")![1].includes(noun), noun);
+  assert.deepEqual(CATALOG.groups.find(([name]) => name === "Document")![1], ["calibrate", "threshold", "measure", "density", "results", "xy", "pixel", "display", "histogram", "profile", "peaks", "peak"]);
 });
 
 const STATES: MenuState[] = [true, false].flatMap((hasDocument) => [true, false].flatMap((desktop) => [true, false].map((mac) => ({
@@ -180,10 +183,11 @@ test("Select all and Copy are PlotForge's own on the work surface, while Cut and
   assert.equal(edit.find((node) => node.id === "edit.copy")?.key, "CmdOrCtrl+C");
 });
 
-test("Export image… follows Import image… in File, on Shift+Cmd+E, enabled only with images to export", () => {
+test("Export… is the export block's, before Close in File, on Shift+Cmd+E, enabled only with images to export", () => {
   const file = (state: MenuState) => plotMenus(state).find((menu) => menu.label === "File")!.submenu!;
   const ids = file(STATES[0]).map((node) => node.id);
-  assert.equal(ids.indexOf("file.export"), ids.indexOf("file.import") + 1);
+  // forge-shell 2.7.9: the export block brings File › Export… after Save as and before Close.
+  assert.ok(ids.indexOf("file.export") > ids.indexOf("file.saveAs") && ids.indexOf("file.export") < ids.indexOf("file.close"));
   assert.equal(file(STATES[0]).find((node) => node.id === "file.export")!.key, EXPORT_KEY);
   assert.equal(EXPORT_KEY, "CmdOrCtrl+Shift+E");
   assert.equal(file({ ...STATES[0], canExport: false }).find((node) => node.id === "file.export")!.enabled, false);
@@ -375,11 +379,13 @@ test("every inspector field has its command: image move for Placement, name for 
 
 test("PlotForge words its shared commands, menus and Settings as the shell does (blockConformance)", () => {
   const settings = { appearance: "dark" as const, showInspector: true, inspectorSide: "right" as const, showBottomPanel: true, autosave: "off" as const };
-  const settingsPages = shellSettingsPages(PROFILE, {
-    general: { settings, update: () => {} },
-    terminal: { fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() },
-    updates: { info: { productName: "PlotForge", legalName: "SK PlotForge", purpose: "plotting and image-analysis workspace", logo: "", version: "0.0.0" } },
-  });
+  // The shell's pages PlotForge shows (main.ts settingsPages), built the same way.
+  const info = appInfo(PROFILE.identity, { logo: "", version: "0.0.0" });
+  const settingsPages = [
+    generalPage({ settings, update: () => {}, blocks: BLOCKS }),
+    terminalPage({ fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() }),
+    updatesPage({ info, storage: null, platform: null, install: null, prepare: null, onProgress: null, request: null, storageKey: "plotforge.updates" }),
+  ];
   for (const state of STATES) assert.deepEqual(blockConformance({ blocks: BLOCKS, environment: ENVIRONMENT, catalog: CATALOG, menus: plotMenus(state), settingsPages }), [], JSON.stringify(state));
 });
 
@@ -520,14 +526,14 @@ test("a threshold reads in a few words, and a new choice starts from the current
 
 // MARK: measurements and results
 
-test("measure and results accept their forms; Measure is on Shift+Cmd+M and Export results… follows Export image…", () => {
+test("measure and results accept their forms; Measure is on Shift+Cmd+M and Export results… follows Import…", () => {
   const accepts = (name: string, arg: string) => commandAccepts(COMMANDS.find((entry) => entry.name === name)!, arg);
   assert.ok(accepts("measure", "") && !accepts("measure", "all"));
   for (const arg of ["", "list", "clear", "export", "remove 2"]) assert.ok(accepts("results", arg), arg);
   for (const arg of ["remove", "export csv", "sort"]) assert.ok(!accepts("results", arg), arg);
   assert.equal(MEASURE_KEY, "CmdOrCtrl+Shift+M");
   const file = plotMenus(STATES[0]).find((menu) => menu.label === "File")!.submenu!.map((node) => node.id);
-  assert.equal(file.indexOf("file.exportResults"), file.indexOf("file.export") + 1);
+  assert.equal(file.indexOf("file.exportResults"), file.indexOf("file.import") + 1);
   const documentMenu = plotMenus({ ...STATES[0], canMeasure: false, hasResults: false }).find((menu) => menu.label === "Document")!.submenu!;
   assert.equal(documentMenu.find((node) => node.id === "document.measure")!.enabled, false);
   assert.equal(documentMenu.find((node) => node.id === "document.results.clear")!.enabled, false);

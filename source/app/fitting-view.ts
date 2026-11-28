@@ -11,7 +11,7 @@ import { createPartLine, createPartList } from "forge-shell/app/properties";
 import { createDataColourControl } from "forge-shell/app/data-colour";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { setTip } from "forge-shell/app/tips";
-import type { ConsoleListItem } from "forge-shell/app/terminal";
+import type { ConsoleRow } from "forge-shell/app/terminal";
 import {
   DASH_NAMES, FIT_FORMATS, FIT_GROUPS, FIT_LABEL_BACKS, FIT_LABEL_PLACES, FIT_NAMES, FIT_WEIGHT_NAMES, FIT_WEIGHTS, FIT_WINDOWS, LINE_DASHES,
   DEFAULT_EXPRESSION, fitNumber, fitParameterNames, hasOrder, isSmoothing, refit, resolvePlot,
@@ -61,9 +61,9 @@ const r2Text = (value: number | null | undefined) => (value === null || value ==
 const rangeText = (fit: SeriesFit) => (fit.from == null && fit.to == null ? "All points" : `${fit.from == null ? "the first x" : fitNumber(fit.from)} to ${fit.to == null ? "the last x" : fitNumber(fit.to)}`);
 
 /** A fit's parameters and statistics as the Terminal lists them (`fit info`). */
-export function fitInfoLines(entry: FitEntry): (string | ConsoleListItem)[] {
-  const row = (label: string, comment: string): ConsoleListItem => ({ label, comment, labelWidth: 18, subdued: true });
-  const lines: (string | ConsoleListItem)[] = [row("Model", modelName(entry.fit))];
+export function fitInfoLines(entry: FitEntry): (string | ConsoleRow)[] {
+  const row = (label: string, comment: string): ConsoleRow => ({ type: "entry" as const, label, comment });
+  const lines: (string | ConsoleRow)[] = [row("Model", modelName(entry.fit))];
   if (typeof entry.result === "string") return [...lines, row("Fit", entry.result)];
   const { parameters = [], statistics } = entry.result;
   if (entry.result.equation) lines.push(row("Equation", entry.result.equation));

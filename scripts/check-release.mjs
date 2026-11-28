@@ -3,25 +3,17 @@
 // Run after npm run build; add --mac or --win after electron-builder has packaged the app.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { checkReleaseSource } from "forge-shell/scripts/check-release";
+import { checkReleaseSource, shellPin } from "forge-shell/scripts/check-release";
 
 const require = createRequire(import.meta.url);
+// The shell is pinned to one published package; its source is offered in writing (About, Licenses), not shipped.
+shellPin();
 const shellSpec = JSON.parse(readFileSync("package.json", "utf8")).dependencies?.["forge-shell"];
-const archive = /^file:(source\/forge-shell-(\d+\.\d+\.\d+)\.tgz)$/.exec(shellSpec ?? "");
-assert.ok(archive, "forge-shell must be pinned to a versioned package archive");
-const shellLock = JSON.parse(readFileSync("package-lock.json", "utf8")).packages?.["node_modules/forge-shell"];
-assert.equal(shellLock?.resolved, shellSpec, "forge-shell lockfile does not match the package archive");
-assert.equal(shellLock?.version, archive[2], "forge-shell lockfile version differs from its pinned archive");
-const integrity = `sha512-${createHash("sha512").update(readFileSync(archive[1])).digest("base64")}`;
-assert.equal(shellLock?.integrity, integrity, "forge-shell package archive differs from the lockfile integrity");
-assert.equal(readFileSync("node_modules/forge-shell/VERSION", "utf8").trim(), archive[2], "installed shell version differs from its pinned archive");
 const { paths, copies, web, same } = checkReleaseSource({
-  roots: ["source", "public", "scripts", "documentation"],
+  roots: ["source", "public", "assets", "scripts", "documentation"],
   files: ["LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md", "VERSION", "forge.config.json", "package.json", "package-lock.json", "tsconfig.json"],
-  releaseCopies: [{ from: "node_modules/forge-shell", to: "vendor/forge-shell" }],
   expectedDependencies: { "forge-shell": shellSpec },
 });
 

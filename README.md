@@ -24,7 +24,7 @@ The Terminal takes the operations of the menus and the inspector, so that work c
 
 | Command | Purpose |
 |---|---|
-| `data`, `plot`, `image`, `step`, `roi`, `phase`, `label` | List, inspect, select, rename, move, resize and remove items, plus each one's own subcommands (`plot new scatter`, `plot series 1 kind column`, `step add crop`) |
+| `data`, `plot`, `image`, `step`, `roi`, `phase`, `text` | List, inspect, select, rename, move, resize and remove items, plus each one's own subcommands (`plot new scatter`, `plot series 1 kind column`, `step add crop`) |
 | `fit` | Add fits, list models, set starting values, hold or free parameters, weights, ranges, residuals and the equation on the plot |
 | `calibrate`, `threshold`, `measure`, `density`, `results` | Calibration, thresholds, measurements, optical density and the results table |
 | `histogram`, `profile`, `peaks`, `peak`, `pixel`, `xy`, `display` | Look into an image's values and how it is drawn |

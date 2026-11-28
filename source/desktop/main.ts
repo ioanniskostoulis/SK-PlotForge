@@ -141,7 +141,8 @@ registerShellMainIpc(ipcMain, {
 const { repository }: { repository?: string } = config.identity;
 if (repository && app.isPackaged) registerUpdater(ipcMain, { repository, executable: process.execPath, platform: process.platform, quit: () => app.quit(), hasUnsavedWork: () => windows.hasEdited(), openPath: (path) => shell.openPath(path) });
 // The colours of the Windows window controls follow the page's appearance.
-registerTitleBarIpc(ipcMain, (event) => BrowserWindow.fromWebContents(event.sender as Electron.WebContents));
+// The page sends its appearance, so the native menus, tooltips and dialogs follow the app's, not the system's.
+registerTitleBarIpc(ipcMain, (event) => BrowserWindow.fromWebContents(event.sender as Electron.WebContents), nativeTheme);
 ipcMain.handle("openFileDialog", async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender)!;
   const result = await dialog.showOpenDialog(win, {

@@ -30,9 +30,6 @@ body.no-docs .work-surface { display: none; }
 .results-table tbody tr { cursor: default; outline: none; }
 .results-table tbody tr:hover { background: var(--control); }
 .results-table tbody tr:focus-visible { box-shadow: inset 0 0 0 var(--line-thin) var(--accent-light); }
-/* The Results tab's actions sit together at the right of the tab bar, only while Results is selected. */
-#bottom-tabs[data-active="results"] .results-action { display: block; }
-#bottom-tabs .results-action + .results-action { margin-left: 0; }
 
 /* MARK: settings layers */
 

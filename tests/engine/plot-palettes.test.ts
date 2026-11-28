@@ -3,7 +3,7 @@
 // worked out when drawn: changing the palette recolours every plot at once. Only a colour picked for a series is kept.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_DATA_PALETTE, dataColour, dataPaletteOf } from "forge-shell/app/data-palettes";
+import { DEFAULT_DATA_PALETTE, dataColour, dataPaletteOf } from "forge-shell/app/colour-palettes";
 import { addSeries, newPlot, parsePlots, plotRecord, seriesColour, setDataPalette, type CellRange } from "../../source/engine";
 import { CATALOG, COMMANDS } from "../../source/app/commands";
 

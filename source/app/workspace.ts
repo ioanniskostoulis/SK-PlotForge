@@ -563,7 +563,7 @@ export class Workspace {
       const [W, H] = this.resultSize(image);
       const size = labelSize(Math.min(W, H)) * (image.width / W) * this.viewport().scale;
       const left = Math.min(...view.map(([x]) => x)), top = Math.min(...view.map(([, y]) => y));
-      drawRegionLabel(this.ctx, name, left, top - size * 0.3, colour, size, roleFont("ui", size).replace(/^[\d.]+px\s*/, ""));
+      drawRegionLabel(this.ctx, name, left, top - size * 0.3, colour, size, { font: "ui", selected: state === "selected", surface });
     }
     // A polygon being drawn marks its first point, where a click closes it.
     if (state === "drawing" && type === "polygon") drawCloseMark(this.ctx, { x: view[0][0], y: view[0][1] }, colour);

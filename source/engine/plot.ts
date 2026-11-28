@@ -9,7 +9,7 @@
 // is drawn against the left Y axis or the right one, its points joined straight, by a curve (spline, B-spline or Bezier,
 // as Origin's Connect offers) or in steps. Axis titles read "Name (unit)" from named ranges unless one is written.
 import type { DataTable } from "./table";
-import { DEFAULT_DATA_PALETTE, dataColour } from "forge-shell/app/data-palettes";
+import { DEFAULT_DATA_PALETTE, dataColour } from "forge-shell/app/colour-palettes";
 import { fitRecord, parseFits, type SeriesFit } from "./fits";
 import { fontFamily } from "forge-shell/app/font-choice";
 import type { MeasureText, TextInk } from "forge-shell/app/text-math";
