@@ -5,6 +5,7 @@
 import type { HelpCatalog, HelpDetails } from "forge-shell/app/command-help";
 import { defineCommand, type CommandDefinition, type CommandOptionDefinition, type DefinedCommand } from "forge-shell/app/command-definition";
 import type { CommandSpec } from "forge-shell/app/command-spec";
+import type { ForgeAppHooks } from "forge-shell/app/create-app";
 import { createHelpCatalog, sharedCommands, type StandardAction } from "forge-shell/app/shared-commands";
 import { workspaceCommands } from "forge-shell/app/workspace-commands";
 import { ITEM_SUBCOMMANDS, itemCommand, type ItemCommand, type ItemSubcommand, type MaybePromise } from "forge-shell/app/item-command";
@@ -534,3 +535,17 @@ export function completions(line: string, welcome: boolean): string[] {
   const options = entry.subcommands ? [...new Set(entry.subcommands.flatMap((form) => (form.syntax.split(" ")[1] ?? "").split("|")).filter((word) => word && !/^[<[]/.test(word)))] : entry.choices ?? [];
   return options.filter((option) => option.startsWith(typed)).map((option) => `${command} ${option}`);
 }
+
+/** The words `completions` offers after a command, without the command. */
+const wordsAfter = (name: string) => completions(`${name} `, false).map((line) => line.slice(name.length + 1));
+/**
+ * The registry as createApp takes it. The frame completes a list-and-edit verb through its item command, and any other
+ * command through its choices, so PlotForge's own words are added to each.
+ */
+export const FRAME_COMMANDS: ForgeAppHooks<never>["commands"] = {
+  catalog: { ...CATALOG, commands: COMMANDS.map((spec) => (spec.name !== "panel" && (spec.choices || spec.name in ITEM_VERBS || SHARED.some((shared) => shared.spec.name === spec.name)) ? spec : { ...spec, choices: wordsAfter(spec.name) })) },
+  actions: ACTIONS,
+  items: ITEMS.map((item) => ({ ...item, complete: (arg: string) => [...new Set([...item.complete(arg), ...completions(`${item.noun} ${arg}`, false)])] })),
+  shared: SHARED,
+  workspace: WORKSPACE,
+};

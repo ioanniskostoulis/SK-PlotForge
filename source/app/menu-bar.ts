@@ -1,21 +1,20 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// The menus of PlotForge, one definition for the native menu bar, the drawn menu bar and Keyboard shortcuts…, and the
-// shortcut registry that the tests check against the shell's tiers. Every standard item comes from the shell
-// (`standardItem`, `zoomItems`), with its label and key; PlotForge writes only its own items.
-import { helpMenu } from "forge-shell/app/about";
+// The menus of PlotForge as one `defineMenuBar` definition, which createApp draws as the native menu bar, the drawn menu
+// bar and Keyboard shortcuts…, and the shortcut registry that the tests check against the shell's tiers. Every standard
+// item comes from the shell; PlotForge writes only its own items, and says in `itemEnabled` when each can be used.
+import { defineMenuBar, menuBarMenus, type DefinedMenuBar, type MenuItemDefinition } from "forge-shell/app/menu-bar";
 import type { MenuNode } from "forge-shell/app/menus";
 import type { Appearance } from "forge-shell/app/shell-preferences";
 import type { AutosaveChoice } from "forge-shell/app/saving";
-import { blockMenuItems } from "forge-shell/app/block-menus";
 import type { ShortcutEntry } from "forge-shell/app/shortcuts";
-import { standardItem, zoomItems } from "forge-shell/app/standard-items";
+import { standardItem } from "forge-shell/app/standard-items";
 import config from "../../forge.config.json";
 import { STEP_GROUPS, stepGroupItems } from "./step-wording";
 import { CROP_LABEL, ROI_LABELS, ROI_TOOLS } from "./roi-view";
 import { THRESHOLD_LABELS, type ThresholdChoice } from "./threshold-view";
 import { MEASURE_KEY } from "./results-view";
 import { PLOT_KIND_NAMES, PLOT_KINDS, THRESHOLD_METHODS } from "../engine";
-import { BLOCKS } from "./commands";
+import { APP_DEFINED, BLOCKS, ENVIRONMENT } from "./commands";
 
 /** The state the menus depend on: the active document, the preferences and the platform. */
 export interface MenuState {
@@ -78,117 +77,171 @@ export const DESELECT_KEY = "CmdOrCtrl+Shift+A";
 
 // MARK: menus
 
+/** A menu id is lowercase words joined by dots or dashes, so `maxEntropy` is `max-entropy` in one. */
+export const menuWord = (word: string): string => word.replace(/[A-Z]+/g, (capitals) => `-${capitals.toLowerCase()}`);
+
+/** A step's name in Add step: Close is a standard item's label, which the shell refuses on an application's item. */
+export const stepMenuLabel = (label: string): string => (label === "Close" ? "Close mask" : label);
+
+/** The state the items' ticks read, set before each build of the menus. */
+let current: MenuState | null = null;
+
+type Requires = "none" | "document" | "selection";
+const action = (id: string, name: string, requires: Requires = "document", shortcut: string | null = null): MenuItemDefinition =>
+  ({ type: "action", id, name, command: null, shortcut, requires });
+const toggle = (id: string, name: string, checked: (state: MenuState) => boolean): MenuItemDefinition =>
+  ({ type: "toggle", id, name, command: null, shortcut: null, requires: "document", checked: () => !!current && checked(current) });
+const submenu = (id: string, name: string, items: readonly MenuItemDefinition[]): MenuItemDefinition => ({ type: "submenu", id, name, requires: "document", items });
+const separator: MenuItemDefinition = { type: "separator" };
+
+const toolItem = (tool: string, name: string) => toggle(`document.tool.${menuWord(tool)}`, name, (state) => state.tool === tool);
+const THRESHOLD_CHOICES: readonly ThresholdChoice[] = ["none", "manual", ...THRESHOLD_METHODS, "colour"];
+const SHOW_AS = [["colours", "Phase colours"], ["bw", "B&W"], ["overUnder", "Over/Under"]] as const;
+
 /** The Document menu: steps for the selected image. Added steps start with the defaults the inspector then edits. */
-function documentMenu(state: MenuState): MenuNode {
-  const { step } = state;
-  return { label: "Document", submenu: [
-    { id: "document.measure", label: "Measure", key: MEASURE_KEY, enabled: state.canMeasure },
-    { id: "document.results.clear", label: "Clear results", enabled: state.hasResults },
-    { separator: true },
-    { label: "New plot", enabled: !!state.canPlot, submenu: PLOT_KINDS.map((kind) => ({ id: `document.plot.${kind}`, label: PLOT_KIND_NAMES[kind], enabled: !!state.canPlot })) },
-    { separator: true },
-    { label: "Add step", enabled: state.canAddStep, submenu: STEP_GROUPS.map((group) => ({
-      label: group, enabled: state.canAddStep,
-      submenu: stepGroupItems(group).map((item) => ({
-        id: `document.step.add.${item.id}`, label: item.label,
-        enabled: state.canAddStep && (item.type === "threshold" ? !state.hasThresholdStep : item.type === "mask" ? state.hasThresholdStep : true),
-      })),
-    })) },
-    { id: "document.step.repeat", label: "Repeat last step", enabled: state.canAddStep && state.canRepeat },
-    { separator: true },
-    { id: "document.step.enabled", label: "Step enabled", checked: !!step?.enabled, enabled: !!step },
-    { id: "document.step.up", label: "Move step up", enabled: !!step && !step.first },
-    { id: "document.step.down", label: "Move step down", enabled: !!step && !step.last },
-    { separator: true },
-    { id: "document.step.remove", label: "Remove step", enabled: !!step },
-    { separator: true },
-    // The tools' bare keys work on the work surface (the shell's Tool tier); a menu shows no bare key.
-    { label: "Tool", enabled: state.hasDocument, submenu: [
-      // In the toolbar's order: the pointer, the canvas tools, then a tool per plot kind.
-      { id: "document.tool.select", label: "Select", checked: state.tool === "select", enabled: state.hasDocument },
-      { separator: true },
-      { id: "document.tool.crop", label: CROP_LABEL, checked: state.tool === "crop", enabled: state.hasDocument },
-      ...ROI_TOOLS.map((tool) => ({ id: `document.tool.${tool.type}`, label: ROI_LABELS[tool.type], checked: state.tool === tool.type, enabled: state.hasDocument })),
-      { separator: true },
-      ...PLOT_KINDS.map((kind) => ({ id: `document.tool.plot-${kind}`, label: `${PLOT_KIND_NAMES[kind]} plot`, checked: state.tool === `plot-${kind}`, enabled: state.hasDocument })),
-    ] },
-    { id: "document.roi.crop", label: "Crop to region", enabled: state.hasRoi },
-    { id: "document.roi.hull", label: "Convex hull", enabled: state.hasRoi },
-    { id: "document.roi.fill", label: "Fill region", enabled: state.hasRoi },
-    { id: "document.roi.clear", label: "Clear outside region", enabled: state.hasRoi },
-    { id: "document.roi.remove", label: "Remove region", enabled: state.hasRoi },
-    { id: "document.label.add", label: "Add label", enabled: state.canMeasure },
-    { separator: true },
-    { label: "Threshold", enabled: state.threshold !== null, submenu: [
-      { id: "document.phase.add", label: "Add phase", enabled: state.threshold !== null },
-      { id: "document.phase.remove", label: "Remove phase", enabled: state.phases > 0 },
-      { separator: true },
-      { id: "document.threshold.default", label: "Default method", enabled: state.threshold !== null },
-      { separator: true },
-      ...(state.colourThreshold ? (["none", "colour"] as const) : (["none", "manual", ...THRESHOLD_METHODS] as const)).map((choice) => ({
-        id: `document.threshold.${choice}`, label: THRESHOLD_LABELS[choice], checked: state.threshold === choice, enabled: state.threshold !== null,
-      })),
-      ...(state.colourThreshold ? [{ separator: true }, { id: "document.threshold.pick", label: "Pick colour", enabled: state.threshold !== null }] : []),
-      { separator: true },
-      { label: "Show as", enabled: state.phases > 0, submenu: (["colours", "bw", "overUnder"] as const).map((mode) => ({
-        id: `document.show.${mode}`, label: mode === "colours" ? "Phase colours" : mode === "bw" ? "B&W" : "Over/Under", checked: state.maskDisplay === mode, enabled: state.phases > 0,
-      })) },
-    ] },
-  ] };
+const documentItems = (): MenuItemDefinition[] => [
+  action("document.measure", "Measure", "document", MEASURE_KEY),
+  action("document.results.clear", "Clear results"),
+  separator,
+  submenu("document.plots", "New plot", PLOT_KINDS.map((kind) => action(`document.plot.${menuWord(kind)}`, PLOT_KIND_NAMES[kind]))),
+  separator,
+  submenu("document.steps", "Add step", STEP_GROUPS.map((group) =>
+    submenu(`document.steps.${group.toLowerCase()}`, group, stepGroupItems(group).map((item) => action(`document.step.add.${menuWord(item.id)}`, stepMenuLabel(item.label)))))),
+  action("document.step.repeat", "Repeat last step"),
+  separator,
+  toggle("document.step.enabled", "Step enabled", (state) => !!state.step?.enabled),
+  action("document.step.up", "Move step up"),
+  action("document.step.down", "Move step down"),
+  separator,
+  action("document.step.remove", "Remove step"),
+  separator,
+  // The tools' bare keys work on the work surface (the shell's Tool tier); a menu shows no bare key. In the toolbar's
+  // order: the pointer, the canvas tools, then a tool per plot kind.
+  submenu("document.tools", "Tool", [
+    toolItem("select", "Select"),
+    separator,
+    toolItem("crop", CROP_LABEL),
+    ...ROI_TOOLS.map((tool) => toolItem(tool.type, ROI_LABELS[tool.type])),
+    separator,
+    ...PLOT_KINDS.map((kind) => toolItem(`plot-${kind}`, `${PLOT_KIND_NAMES[kind]} plot`)),
+  ]),
+  action("document.roi.crop", "Crop to region"),
+  action("document.roi.hull", "Convex hull"),
+  action("document.roi.fill", "Fill region"),
+  action("document.roi.clear", "Clear outside region"),
+  action("document.roi.remove", "Remove region"),
+  action("document.label.add", "Add label"),
+  separator,
+  // A menu definition is fixed, so the grey and the colour methods are both listed; the ones the image can't take are off.
+  submenu("document.thresholds", "Threshold", [
+    action("document.phase.add", "Add phase"),
+    action("document.phase.remove", "Remove phase"),
+    separator,
+    action("document.threshold.default", "Default method"),
+    separator,
+    ...THRESHOLD_CHOICES.map((choice) => toggle(`document.threshold.${menuWord(choice)}`, THRESHOLD_LABELS[choice], (state) => state.threshold === choice)),
+    action("document.threshold.pick", "Pick colour"),
+    separator,
+    submenu("document.show-as", "Show as", SHOW_AS.map(([mode, name]) => toggle(`document.show.${menuWord(mode)}`, name, (state) => state.maskDisplay === mode))),
+  ]),
+];
+
+/** File › Import… comes first among PlotForge's File items. */
+const fileItems = (): MenuItemDefinition[] => [action("file.export-results", "Export results…"), action("file.export-xy", "Export XY coordinates…")];
+
+const editItems = (): MenuItemDefinition[] => [
+  action("edit.copy-image", "Copy as image", "document", COPY_IMAGE_KEY),
+  action("edit.paste-into", "Paste into selection"),
+  action("edit.deselect", "Deselect all", "selection", DESELECT_KEY),
+];
+
+const BASE_MENU_BAR = defineMenuBar({
+  environment: ENVIRONMENT, blocks: BLOCKS, product: config.identity.name, noun: config.document.noun,
+  items: {
+    file: fileItems(),
+    edit: editItems(),
+    view: [
+      toggle("view.snap", "Snap to grid", (state) => state.snap),
+      toggle("view.mask", "Show mask", (state) => state.showMask),
+      toggle("view.scale-bar", "Show calibration bar", (state) => state.showScaleBar),
+    ],
+    help: [],
+  },
+  menus: [{ id: "document", name: "Document", items: documentItems() }],
+  // PlotForge's own Select all takes its place (below).
+  hide: ["edit.selectAll"], commands: APP_DEFINED,
+});
+
+/** A standard item as PlotForge's own, with the shell's label and key, and no native role. */
+const shellItem = (id: "file.import" | "edit.selectAll", requires: Requires): MenuItemDefinition => {
+  const { label, key } = standardItem(id);
+  return action(id, label!, requires, key!);
+};
+
+/**
+ * The checked definition with two standard items added as PlotForge's own, which forge-shell 2.7.10 refuses to take:
+ * File › Import…, which it places in no workspace menu; and Edit › Select all, whose native role would select the page
+ * in the drawn menus rather than the work surface's objects.
+ */
+export const MENU_BAR: DefinedMenuBar = {
+  ...BASE_MENU_BAR,
+  definition: {
+    ...BASE_MENU_BAR.definition,
+    items: {
+      ...BASE_MENU_BAR.definition.items,
+      file: [shellItem("file.import", "document"), ...fileItems()],
+      edit: [shellItem("edit.selectAll", "none"), ...editItems()],
+    },
+  },
+};
+
+/** Whether the document and selection allow an item; the shell adds each item's own need of a document or a selection. */
+export function itemEnabled(state: MenuState, id: string): boolean | undefined {
+  const { step, threshold } = state;
+  if (id.startsWith("document.step.add.")) {
+    const type = STEP_GROUPS.flatMap((group) => stepGroupItems(group)).find((item) => `document.step.add.${menuWord(item.id)}` === id)!.type;
+    return state.canAddStep && (type === "threshold" ? !state.hasThresholdStep : type === "mask" ? state.hasThresholdStep : true);
+  }
+  if (id === "document.plots" || id.startsWith("document.plot.")) return !!state.canPlot;
+  if (id === "document.steps" || id.startsWith("document.steps.")) return state.canAddStep;
+  if (id === "document.show-as" || id.startsWith("document.show.") || id === "document.phase.remove") return state.phases > 0;
+  if (id.startsWith("document.roi.")) return state.hasRoi;
+  if (id === "document.thresholds" || id === "document.phase.add" || id === "document.threshold.default") return threshold !== null;
+  if (id.startsWith("document.threshold.")) {
+    const choice = id.slice("document.threshold.".length);
+    return threshold !== null && (choice === "none" || (choice === "colour" || choice === "pick") === state.colourThreshold);
+  }
+  switch (id) {
+    case "file.export": return state.canExport;
+    case "file.export-results": case "document.results.clear": return state.hasResults;
+    case "file.export-xy": case "document.measure": case "document.label.add": return state.canMeasure;
+    case "edit.undo": return state.canUndo;
+    case "edit.redo": return state.canRedo;
+    case "edit.delete": return state.hasSelection;
+    case "edit.copy-image": return state.canCopyImage;
+    case "edit.paste-into": return state.canPasteInto;
+    case "document.step.repeat": return state.canAddStep && state.canRepeat;
+    case "document.step.enabled": case "document.step.remove": return !!step;
+    case "document.step.up": return !!step && !step.first;
+    case "document.step.down": return !!step && !step.last;
+    default: return undefined;
+  }
 }
 
+/** Set the state the ticks read, and give createApp's `menuState` hook its answer. */
+export function menuHookState(state: MenuState): { hasSelection: boolean; enabled(id: string): boolean | undefined } {
+  current = state;
+  return { hasSelection: state.hasSelection, enabled: (id) => itemEnabled(state, id) };
+}
+
+/** The menus in a state, as createApp builds them. */
 export function plotMenus(state: MenuState): MenuNode[] {
-  const { hasDocument, mac } = state;
-  const profile = { noun: config.document.noun, product: config.identity.name };
-  const item = (action: Parameters<typeof standardItem>[0], extra: Partial<MenuNode> = {}) => standardItem(action, profile, extra, mac);
-  return [
-    { label: "File", submenu: [
-      // The documents and export blocks bring New, Open, Open recent, Save, Save as, Autosave, Export… and Close, in
-      // the shell's order and with their keys; PlotForge's own items follow.
-      // Export… is enabled only while something selected can be exported.
-      ...blockMenuItems(BLOCKS, "File", { noun: config.document.noun, hasDocument, recent: state.recent, autosave: state.autosave })
-        .map((node) => (node.id === "file.export" ? { ...node, enabled: state.canExport } : node)),
-      { separator: true },
-      item("file.import", { enabled: hasDocument }),
-      { id: "file.exportResults", label: "Export results…", enabled: state.hasResults },
-      { id: "file.exportXY", label: "Export XY coordinates…", enabled: state.canMeasure },
-      // On macOS the native menu moves Settings… to the app menu, after About.
-      { separator: true },
-      item("app.settings"),
-    ] },
-    { label: "Edit", submenu: [
-      item("edit.undo", { enabled: state.canUndo }),
-      item("edit.redo", { enabled: state.canRedo }),
-      { separator: true },
-      // Copy is PlotForge's own (no role): a text field's selection, or else the selected image as it is shown.
-      // Cut, Copy and Paste take the selected objects (images, worksheets, plots), text in a field, or chosen cells.
-      item("edit.cut"), item("edit.copy", { role: undefined }), item("edit.paste"),
-      { id: "edit.copyImage", label: "Copy as image", key: COPY_IMAGE_KEY, enabled: state.canCopyImage },
-      { id: "edit.pasteInto", label: "Paste into selection", enabled: state.canPasteInto },
-      item("edit.duplicate", { enabled: state.hasSelection }),
-      item("edit.delete", { enabled: state.hasSelection }),
-      { label: "Arrange", submenu: (["arrange.bringToFront", "arrange.bringForward", "arrange.sendBackward", "arrange.sendToBack"] as const).map((id) => item(id, { enabled: state.hasSelection })) },
-      { separator: true },
-      // Select all is PlotForge's own on the work surface (it selects every object), so the role is left out.
-      item("edit.selectAll", { role: undefined }),
-      { id: "edit.deselect", label: "Deselect all", key: DESELECT_KEY, enabled: state.hasSelection },
-    ] },
-    { label: "View", submenu: [
-      ...zoomItems(hasDocument),
-      { separator: true },
-      item("view.inspector", { checked: state.showInspector }),
-      item("view.bottomPanel", { checked: state.showBottomPanel }),
-      { separator: true },
-      { id: "view.snap", label: "Snap to grid", checked: hasDocument && state.snap, enabled: hasDocument },
-      { id: "view.mask", label: "Show mask", checked: state.showMask, enabled: hasDocument },
-      { id: "view.scaleBar", label: "Show calibration bar", checked: state.showScaleBar, enabled: hasDocument },
-      { separator: true },
-      { label: "Appearance", submenu: (["system", "dark", "light"] as const).map((value) => ({ id: `view.theme.${value}`, label: { system: "System", dark: "Dark", light: "Light" }[value], checked: state.appearance === value })) },
-      ...(state.desktop ? [{ separator: true }, item("view.fullScreen"), { role: "toggleDevTools", label: "Developer tools" }] : []),
-    ] },
-    documentMenu(state),
-    helpMenu(config.identity.name, state.nativeAppMenu),
-  ];
+  const own = menuHookState(state);
+  return menuBarMenus(MENU_BAR, {
+    hasDocument: state.hasDocument, hasSelection: own.hasSelection, enabled: own.enabled, recent: state.recent, autosave: state.autosave,
+    appearance: state.appearance, showInspector: state.showInspector, showBottomPanel: state.showBottomPanel,
+    desktop: state.desktop, nativeAppMenu: state.nativeAppMenu, mac: state.mac,
+  });
 }
 
 // MARK: shortcut registry

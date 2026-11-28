@@ -46,10 +46,6 @@
       "accentHover": "#186742"
     }
   },
-  "html": {
-    "center": "public/center.html",
-    "panes": "public/panes.html"
-  },
   "desktop": {
     "iconColour": "#27a56a",
     "appId": "com.plotforge.app",

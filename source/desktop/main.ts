@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import type { OpenedFile } from "forge-shell/desktop/bridge";
 import type { MenuNode } from "forge-shell/app/menus";
 import { createNativeMenuTemplate } from "forge-shell/desktop/native-menu";
+import { withOwnEditItems } from "./menu-roles";
 import { DesktopWindowState } from "forge-shell/desktop/window-state";
 import { forwardFullScreen } from "forge-shell/desktop/full-screen";
 import { DARK_WINDOW_BACKGROUND, registerTitleBarIpc, usesNativeMenu, windowChrome } from "forge-shell/desktop/title-bar";
@@ -118,7 +119,7 @@ function openWindow(files: OpenedFile[] = []): void {
 function installMenu(nodes: MenuNode[]): void {
   // Windows draws the menus in the page; no native menu bar is installed.
   if (!usesNativeMenu(process.platform)) { Menu.setApplicationMenu(null); return; }
-  const template = createNativeMenuTemplate(nodes, {
+  const template = createNativeMenuTemplate(withOwnEditItems(nodes), {
     productName: config.identity.productName, isMac, isPackaged: app.isPackaged,
     onCommand: (id, win) => (win as BrowserWindow | undefined)?.webContents.send("command", id),
   });

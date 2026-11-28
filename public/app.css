@@ -7,7 +7,7 @@
 /* MARK: work surface */
 
 /* The canvas draws the shell's welcome surface (sheet, dots and major lines) under the document's images. */
-.work-surface { flex: 1; min-height: 120px; position: relative; overflow: hidden; background: var(--well); }
+.work-surface { position: absolute; inset: 0; overflow: hidden; background: var(--well); }
 body.no-docs .work-surface { display: none; }
 .work-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: default; touch-action: none; }
 .work-canvas.panning { cursor: grab; }

@@ -26,7 +26,8 @@ import type { ResultRow } from "../../source/engine";
 import { shortcutTier } from "forge-shell/app/shortcuts";
 import { calibrationSummary, parsePositive, parseUnit, pixelSizeText, startCalibration } from "../../source/app/calibration-view";
 import { ADD_STEP_ITEMS, conversionText, kernelText, parseKernel, parseNumber, STEP_NAMES, stepSummary } from "../../source/app/step-wording";
-import { EXPORT_KEY, IMPORT_KEY, plotMenus, shortcutRegistry, type MenuState } from "../../source/app/menu-bar";
+import { EXPORT_KEY, IMPORT_KEY, itemEnabled, plotMenus, shortcutRegistry, stepMenuLabel, type MenuState } from "../../source/app/menu-bar";
+import { withOwnEditItems } from "../../source/desktop/menu-roles";
 import { fileSize } from "../../source/app/inspector";
 import { PlotDocument, UNDO_LIMIT } from "../../source/app/plot-document";
 
@@ -139,20 +140,23 @@ test("the Document menu adds each step type and acts on the current step, enable
   // One submenu per group, in the order of the work, each with its steps in order.
   assert.deepEqual(add.map((node) => node.label), ["Convert", "Geometry", "Adjust", "Filters", "Combine", "Threshold"]);
   // An image has one Threshold step, and the mask steps after it need it.
-  const thresholdItems = (state: MenuState) => items(state).find((node) => node.label === "Add step")!.submenu!.find((node) => node.label === "Threshold")!.submenu!.map((node) => node.enabled);
+  const thresholdItems = (state: MenuState) => items(state).find((node) => node.label === "Add step")!.submenu!.find((node) => node.label === "Threshold")!.submenu!.map((node) => node.enabled !== false);
   assert.deepEqual(thresholdItems(STATES[0]), [true, false, false, false, false, false, false, false]);
   assert.deepEqual(thresholdItems({ ...STATES[0], hasThresholdStep: true }), [false, true, true, true, true, true, true, true]);
-  for (const group of add) assert.deepEqual(group.submenu!.map((node) => node.label), ADD_STEP_ITEMS.filter((item) => item.group === group.label).map((item) => item.label), group.label);
+  for (const group of add) assert.deepEqual(group.submenu!.map((node) => node.label), ADD_STEP_ITEMS.filter((item) => item.group === group.label).map((item) => stepMenuLabel(item.label)), group.label);
   assert.deepEqual(add.find((node) => node.label === "Filters")!.submenu!.map((node) => node.label), ["Gaussian blur", "Mean", "Median", "Minimum", "Maximum", "Variance", "Unsharp mask", "Smooth", "Sharpen", "Find edges", "Despeckle", "Remove bright outliers", "Remove dark outliers", "Convolve"]);
   // Fill needs a region, so it is added from the region (Fill region, Clear outside region), not from Add step.
   // Fill comes from a region, and Paste into selection from Edit; every other step type is in Add step.
   assert.deepEqual([...new Set(ADD_STEP_ITEMS.map((item) => item.type))].sort(), Object.keys(STEP_NAMES).filter((type) => type !== "fill" && type !== "paste").sort());
   const ids = ["document.step.enabled", "document.step.up", "document.step.down", "document.step.remove"];
-  const enabled = (state: MenuState) => ids.map((id) => items(state).find((node) => node.id === id)!.enabled);
+  const enabled = (state: MenuState) => ids.map((id) => items(state).find((node) => node.id === id)!.enabled !== false);
   assert.deepEqual(enabled({ ...STATES[0], step: { enabled: true, first: false, last: false } }), [true, true, true, true]);
   assert.deepEqual(enabled({ ...STATES[0], step: { enabled: false, first: true, last: true } }), [true, false, false, true]);
   assert.deepEqual(enabled({ ...STATES[0], step: null }), [false, false, false, false]);
   assert.equal(items({ ...STATES[0], step: { enabled: false, first: true, last: true } }).find((node) => node.id === "document.step.enabled")!.checked, false);
+  // Undo and Redo follow the history.
+  const history = plotMenus({ ...STATES[0], canUndo: false }).find((menu) => menu.label === "Edit")!.submenu!;
+  assert.deepEqual(["edit.undo", "edit.redo"].map((id) => history.find((node) => node.id === id)!.enabled !== false), [false, true]);
   assert.equal(items({ ...STATES[0], canAddStep: false }).find((node) => node.label === "Add step")!.enabled, false);
   // Measure is the Document menu's only key, on the App tier; the step items bind none.
   const keyed: string[] = [];
@@ -177,7 +181,9 @@ test("a step's summary names its parameters", () => {
 });
 
 test("Select all and Copy are PlotForge's own on the work surface, while Cut and Paste keep their roles for text fields", () => {
-  const edit = plotMenus(STATES[0]).find((menu) => menu.label === "Edit")!.submenu!;
+  // Select all has no role in any menu; the native menu on macOS also gets Copy without its role, which never reaches the page.
+  assert.equal(plotMenus(STATES[0]).find((menu) => menu.label === "Edit")!.submenu!.find((node) => node.id === "edit.selectAll")!.role, undefined);
+  const edit = withOwnEditItems(plotMenus(STATES[0])).find((menu) => menu.label === "Edit")!.submenu!;
   for (const id of ["edit.selectAll", "edit.copy"]) assert.equal(edit.find((node) => node.id === id)?.role, undefined, id);
   for (const id of ["edit.cut", "edit.paste"]) assert.ok(edit.find((node) => node.id === id)?.role, id);
   assert.equal(edit.find((node) => node.id === "edit.copy")?.key, "CmdOrCtrl+C");
@@ -190,7 +196,9 @@ test("Export… is the export block's, before Close in File, on Shift+Cmd+E, ena
   assert.ok(ids.indexOf("file.export") > ids.indexOf("file.saveAs") && ids.indexOf("file.export") < ids.indexOf("file.close"));
   assert.equal(file(STATES[0]).find((node) => node.id === "file.export")!.key, EXPORT_KEY);
   assert.equal(EXPORT_KEY, "CmdOrCtrl+Shift+E");
-  assert.equal(file({ ...STATES[0], canExport: false }).find((node) => node.id === "file.export")!.enabled, false);
+  // forge-shell 2.7.10 asks menuState().enabled about no item a block brings, so createApp cannot grey Export… yet: with
+  // nothing to export it says what to select. PlotForge's answer is ready for when it does.
+  assert.equal(itemEnabled({ ...STATES[0], canExport: false }, "file.export"), false);
 });
 
 test("Settings… ends File, and Help has no Check for updates…: updates are in Settings › Updates", () => {
@@ -496,9 +504,11 @@ test("the Threshold submenu checks the selected image's choice and needs a grey 
   const menus = (state: MenuState) => plotMenus(state);
   const submenu = (state: MenuState) => menus(state).find((menu) => menu.label === "Document")!.submenu!.find((node) => node.label === "Threshold")!;
   assert.deepEqual(submenu({ ...STATES[0], threshold: "li" }).submenu!.filter((node) => node.checked).map((node) => node.label), ["Li"]);
-  assert.deepEqual(submenu(STATES[0]).submenu!.map((node) => node.label ?? "—"), ["Add phase", "Remove phase", "—", "Default method", "—", "None", "Manual", "Otsu", "Mean", "Li", "IsoData", "Percentile", "Triangle", "Intermodes", "Minimum", "Moments", "MaxEntropy", "Yen", "IJ IsoData", "Huang", "MinError", "RenyiEntropy", "Shanbhag", "—", "Show as"]);
-  // A colour image's choices are None and Colour, then Pick colour.
-  assert.deepEqual(submenu({ ...STATES[0], colourThreshold: true }).submenu!.slice(5, 9).map((node) => node.label ?? "—"), ["None", "Colour", "—", "Pick colour"]);
+  assert.deepEqual(submenu(STATES[0]).submenu!.map((node) => node.label ?? "—"), ["Add phase", "Remove phase", "—", "Default method", "—", "None", "Manual", "Otsu", "Mean", "Li", "IsoData", "Percentile", "Triangle", "Intermodes", "Minimum", "Moments", "MaxEntropy", "Yen", "IJ IsoData", "Huang", "MinError", "RenyiEntropy", "Shanbhag", "Colour", "Pick colour", "—", "Show as"]);
+  // A grey image can't take Colour or Pick colour; a colour image takes only None, Colour and Pick colour.
+  const choices = (state: MenuState) => submenu(state).submenu!.filter((node) => node.id?.startsWith("document.threshold.") && node.id !== "document.threshold.default" && node.enabled !== false).map((node) => node.label);
+  assert.ok(!choices(STATES[0]).includes("Colour") && !choices(STATES[0]).includes("Pick colour"));
+  assert.deepEqual(choices({ ...STATES[0], colourThreshold: true }), ["None", "Colour", "Pick colour"]);
   assert.equal(submenu({ ...STATES[0], phases: 2, maskDisplay: "bw" }).submenu!.at(-1)!.submenu!.find((node) => node.checked)!.label, "B&W");
   assert.equal(submenu({ ...STATES[0], threshold: null }).enabled, false);
   const view = menus({ ...STATES[0], showMask: false }).find((menu) => menu.label === "View")!.submenu!;
@@ -533,7 +543,7 @@ test("measure and results accept their forms; Measure is on Shift+Cmd+M and Expo
   for (const arg of ["remove", "export csv", "sort"]) assert.ok(!accepts("results", arg), arg);
   assert.equal(MEASURE_KEY, "CmdOrCtrl+Shift+M");
   const file = plotMenus(STATES[0]).find((menu) => menu.label === "File")!.submenu!.map((node) => node.id);
-  assert.equal(file.indexOf("file.exportResults"), file.indexOf("file.import") + 1);
+  assert.equal(file.indexOf("file.export-results"), file.indexOf("file.import") + 1);
   const documentMenu = plotMenus({ ...STATES[0], canMeasure: false, hasResults: false }).find((menu) => menu.label === "Document")!.submenu!;
   assert.equal(documentMenu.find((node) => node.id === "document.measure")!.enabled, false);
   assert.equal(documentMenu.find((node) => node.id === "document.results.clear")!.enabled, false);
@@ -605,9 +615,9 @@ test("the document's objects are listed and chosen with the shell's workspace ve
 test("Edit has Copy as image, Arrange and Deselect all, on keys of the app's own tier", () => {
   const edit = plotMenus(STATES[0]).find((menu) => menu.label === "Edit")!.submenu!;
   const ids = edit.flatMap((node) => [node.id, ...(node.submenu ?? []).map((child) => child.id)]);
-  for (const id of ["edit.copyImage", "edit.deselect", "arrange.bringToFront", "arrange.bringForward", "arrange.sendBackward", "arrange.sendToBack"]) assert.ok(ids.includes(id), id);
+  for (const id of ["edit.copy-image", "edit.deselect", "arrange.bringToFront", "arrange.bringForward", "arrange.sendBackward", "arrange.sendToBack"]) assert.ok(ids.includes(id), id);
   const keys = shortcutRegistry(plotMenus(STATES[0]));
-  assert.equal(keys.find((entry) => entry.id === "edit.copyImage")?.key, "CmdOrCtrl+Shift+C");
+  assert.equal(keys.find((entry) => entry.id === "edit.copy-image")?.key, "CmdOrCtrl+Shift+C");
   assert.equal(keys.find((entry) => entry.id === "edit.deselect")?.key, "CmdOrCtrl+Shift+A");
   assert.equal(keys.find((entry) => entry.id === "arrange.bringForward")?.key, "CmdOrCtrl+]");
 });

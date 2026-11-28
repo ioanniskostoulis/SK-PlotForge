@@ -5,55 +5,42 @@
 // `stepAction`). Original images are only read.
 import config from "../../forge.config.json";
 import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
-import { appInfo, menuShortcutGroups, showShortcuts, showWhatsNew, type InfoOptions } from "forge-shell/app/about";
-import { showAbout, showLicenses } from "./about";
-import { createBottomTabs } from "forge-shell/app/bottom-tabs";
+import { createApp, frameStore, type ForgeApp, type FrameSettings } from "forge-shell/app/create-app";
+import type { PaneAction } from "forge-shell/app/bottom-tabs";
+import { ABOUT_SECTIONS } from "./about";
 import { consoleTabCommand } from "forge-shell/app/console-tabs";
 import { createTextInputState } from "forge-shell/app/text-input";
 import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
 import { existsRow, formatRow, qualityRow, resolutionRow } from "forge-shell/app/export-settings";
-import { showSettings, visiblePages, type SettingRow, type SettingsPage } from "forge-shell/app/settings-dialog";
-import { defineSettings, settingsPages as definedSettingsPages, type SettingItemDefinition, type SettingsSectionDefinition } from "forge-shell/app/settings-block";
-import { commandHelp, generalHelp, helpAlias, invalidUsage } from "forge-shell/app/command-help";
-import { moveItem } from "forge-shell/app/content-selection";
-import { applyDesktopClasses } from "forge-shell/app/desktop-classes";
+import type { SettingRow } from "forge-shell/app/settings-dialog";
+import { defineSettings, type SettingItemDefinition, type SettingsSectionDefinition } from "forge-shell/app/settings-block";
 import { askToSave, askToSaveAll } from "forge-shell/app/dialogs";
-import { closeDocumentTab, confirmWindowClose, hasUnsavedWork, insertDocument, untitledName } from "forge-shell/app/documents";
-import { createEmptyState } from "forge-shell/app/empty-state";
-import { showUpdateNotice } from "forge-shell/app/updates";
+import { closeDocumentTab, confirmWindowClose, hasUnsavedWork, untitledName } from "forge-shell/app/documents";
 import { openBrowserFiles } from "forge-shell/app/file-open";
 import { attachFileDrop } from "forge-shell/app/file-drop";
 import { saveDocument } from "forge-shell/app/file-save";
 import { listNumber, numberedItem } from "forge-shell/app/listing";
 import { setReply, stateReply, takesReply } from "forge-shell/app/replies";
-import { MESSAGES_CLEAR, MessageLog, MessagesPanel, type MessageKind } from "forge-shell/app/messages";
-import { drawsMenubar, renderMenubar, shortcutText, titleBarColors, collectShortcuts, type MenuNode } from "forge-shell/app/menus";
-import { createPanelLayout } from "forge-shell/app/panel-layout";
-import { settingsStorageKey, terminalHistoryStorageKey, terminalPreferencesStorageKey } from "forge-shell/app/profile";
+import { MessageLog, type MessageKind } from "forge-shell/app/messages";
+import { drawsMenubar } from "forge-shell/app/menus";
+import { settingsStorageKey } from "forge-shell/app/profile";
 import { blockStorageKey, migrateBlockStorage } from "forge-shell/app/block-storage";
-import { installScrollbars } from "forge-shell/app/scrollbars";
-import { installTextCaret } from "forge-shell/app/text-caret";
-import { createTerminalPreferences } from "forge-shell/app/terminal-preferences";
-import { askToRecover, createAutosave, createRecentFiles, createRecovery, parseAutosave, type AutosaveChoice } from "forge-shell/app/saving";
-import { createSettingsStore } from "forge-shell/app/settings";
+import { askToRecover, createAutosave, createRecentFiles, createRecovery } from "forge-shell/app/saving";
 import { DEFAULT_DATA_PALETTE, dataPaletteOf } from "forge-shell/app/colour-palettes";
 import { fontSettingRow } from "forge-shell/app/font-choice";
 import { createHealthTracker, healthCommand } from "forge-shell/app/health";
+import { moveItem } from "forge-shell/app/content-selection";
 import { setWindowBusy } from "forge-shell/app/busy-cursor";
 import { askExternalChange, externalAction } from "forge-shell/app/external-change";
 import { runSharedCommand } from "forge-shell/app/shared-commands";
-import { applyAppearance, APPEARANCES, shellPreferenceCommand, type Appearance } from "forge-shell/app/shell-preferences";
-import { shareSettings } from "forge-shell/app/shared-settings";
 import { dataColourFromWord, dataColourWords } from "forge-shell/app/data-colour";
-import { StatusBar } from "forge-shell/app/status-bar";
-import { DocumentTabs } from "forge-shell/app/tabs";
-import { TerminalPanel, type ConsoleRow, type ConsoleResult } from "forge-shell/app/terminal";
+import { type ConsoleRow, type ConsoleResult } from "forge-shell/app/terminal";
 import { numberFormatFromWords, numberFormatWords, NUMBER_FORMAT_WORDS } from "forge-shell/app/number-format";
 import { validateName } from "forge-shell/app/rename";
 import { showContextMenu, showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
-import { createToolbar, runDefaultTool } from "forge-shell/app/toolbar";
 import type { ToolButtonOptions } from "forge-shell/app/tool-button";
+import type { ToolbarOptions } from "forge-shell/app/toolbar";
 import { createToolModes } from "forge-shell/app/tool-modes";
 import { createEyedropper, EYEDROPPER_ID } from "forge-shell/app/eyedropper";
 import { installWorkspaceKeys } from "forge-shell/app/workspace-keys";
@@ -71,6 +58,7 @@ import {
   scaleBarFor, isScaleBarLength, scaleBarNumber, MATH_OPERATIONS, mathProblem, type MathOperation, DEFAULT_DISPLAY, autoRange, displayProblem, type DisplaySettings, type LutName,
   FILTER_DEFAULTS, FILTER_KINDS, FILTER_VALUES, filterProblem, type FilterKind, maskOperationProblem, type MaskOperationKind, MASK_OPERATION_KINDS, type MaskStep,
   insertIndex, rangeOnly, stepPhases, thresholdStep, type Raster,
+  MASK_DISPLAYS, THRESHOLD_METHODS,
   objectAt, newPhase, phaseNameProblem, type MaskDisplay, type Phase, rangesAround, sampleColour, newLabelId, labelProblem, roiBounds, measureRegion, labelledPeaks, dependencyCycle, CALCULATOR_OPERATIONS, COLOUR_MODELS, MODEL_LIMITS,
   newSheetSize, sheetAxes, SHEET, DATA_FORMAT_LABELS, DEFAULT_READ, DELIMITER_NAMES, describeData, isDataPath, newProjectData, parseRangeInput, readData, ROLE_NAMES, PLOTTED_ROLES, type ColumnRole, type DataReadOptions, type Delimiter, type ProjectData,
   PLOT_KINDS, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, selectionPlan, type RangeRole,
@@ -83,13 +71,13 @@ import {
   normalAngle, keepTurnedPlace,
 } from "../engine";
 import { calibrationSummary, parseUnit, pixelSizeText, startCalibration } from "./calibration-view";
-import { ACTIONS, APP_DEFINED, BLOCKS, ENVIRONMENT, bindItems, WORKSPACE, CATALOG, COMMANDS, completions, ITEM_VERBS, PANES, PROFILE, REPOSITORY, runItemVerb, STEP_ADD_FORMS, STEP_PARAMETERS, valueProblem } from "./commands";
+import { ACTIONS, APP_DEFINED, BLOCKS, ENVIRONMENT, bindItems, WORKSPACE, CATALOG, COMMANDS, FRAME_COMMANDS, ITEM_VERBS, PROFILE, runItemVerb, STEP_ADD_FORMS, STEP_PARAMETERS, valueProblem } from "./commands";
 import { setObjectShadows } from "./crisp";
 import { decode, exportPicture, exportPng, loadImage, processed, shownPng, type ScaleBarDrawing } from "./images";
 import { ADD_STEP_ITEMS, conversionText, FILTER_LABELS, GREY_METHOD_LABELS, phaseNameIn, STEP_NAMES, stepName, stepSummary } from "./step-wording";
 import { addStepMenu, COLOUR_LABELS, fileSize, FORMAT_LABELS, Inspector } from "./inspector";
 import { partMenu, workspaceMenu } from "forge-shell/app/properties";
-import { EXPORT_KEY, IMPORT_KEY, plotMenus } from "./menu-bar";
+import { EXPORT_KEY, IMPORT_KEY, MENU_BAR, menuHookState, menuWord, type MenuState } from "./menu-bar";
 import { PlotDocument, type ImageState, type SurfaceObject } from "./plot-document";
 import { isPlotTool, Workspace, ZOOM_STEP, type CropEdit, type DrawnRoi, type Tool } from "./workspace";
 import { CROP_MODE_OBJECT, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_MODE_OBJECTS, ROI_TOOLS } from "./roi-view";
@@ -113,18 +101,14 @@ const files = window.plotforge ?? null;
 const platform = desktop?.platform ?? (navigator.platform.includes("Mac") ? "darwin" : "browser");
 const mac = platform === "darwin";
 const $ = (id: string) => document.getElementById(id)!;
-const info: InfoOptions = appInfo(config.identity, { logo: __APP_LOGO__.trimEnd(), version: __FORGE_VERSION__ });
 const EXT = PROJECT_EXTENSION;
 const OPEN_ACCEPT = [EXT, ...IMAGE_EXTENSIONS].map((extension) => `.${extension}`).join(",") + `,${DATA_ACCEPT}`;
 const IMPORT_ACCEPT = IMAGE_EXTENSIONS.map((extension) => `.${extension}`).join(",") + `,${DATA_ACCEPT}`;
 
 // MARK: settings
 
-interface Settings {
-  appearance: Appearance;
-  showInspector: boolean; inspectorSide: "left" | "right"; inspectorWidth: number;
-  showBottomPanel: boolean; bottomPanelHeight: number; terminalFontSize: number;
-  autosave: AutosaveChoice;
+/** PlotForge's own settings, kept beside the frame's under the one key (createApp's `appSettings` hook). */
+interface PlotSettings {
   /** The app layer of the export settings (format, JPEG quality, overlays, if the file exists); a key it leaves out takes the built-in value. */
   exportOptions: Partial<ExportOptions>;
   /** The app layer of the image settings (IMAGE-ANALYSIS.md, Settings layers); a key it leaves out takes the built-in value. */
@@ -137,8 +121,6 @@ interface Settings {
   plotTemplates: unknown[];
   /** The template new plots take, by name; null: the default look. */
   newPlotTemplate: string | null;
-  /** The data palette series are coloured from (the shell's data-palettes; Settings › General › Data colours). */
-  dataPalette: string;
   /** Plots' text and size (Settings › Plots): sizes, whether a plot's look scales with it, and fonts a person changed; the rest are built in (plot-text.ts). */
   plotText: Partial<PlotText>;
   /** How plots export (Settings › Export › Plots): format and resolution a person changed; the rest are PNG at 300 dpi. */
@@ -147,8 +129,6 @@ interface Settings {
   objectShadows: boolean;
   /** Whether the item under the pointer is described in a card beside it (shell hover details; Settings › General › Show hover card). */
   hoverCard: boolean;
-  /** Whether the shell's caret in text fields fades as it blinks (forge-shell text-caret; Settings › General). */
-  smoothFieldCaret: boolean;
 }
 interface PlotExport { format: PlotExportFormat; dpi: number }
 /** The plot export settings a person changed, keeping only values that can be used. */
@@ -159,36 +139,55 @@ function cleanPlotExport(raw: unknown): Partial<PlotExport> {
     ...(typeof item.dpi === "number" && Number.isInteger(item.dpi) && item.dpi >= 72 && item.dpi <= 1200 ? { dpi: item.dpi } : {}),
   };
 }
-const DEFAULTS: Settings = { appearance: "dark", showInspector: true, inspectorSide: "right", inspectorWidth: 246, showBottomPanel: true, bottomPanelHeight: 246, terminalFontSize: 12, autosave: "off", exportOptions: {}, imageSettings: {}, appCalibration: null, inspectorFolds: {}, plotTemplates: [], newPlotTemplate: null, dataPalette: DEFAULT_DATA_PALETTE, plotText: {}, plotExport: {}, objectShadows: true, hoverCard: true, smoothFieldCaret: true };
+/** The frame's settings and PlotForge's, as `app.store.settings` reads them. */
+type Settings = FrameSettings & PlotSettings;
 /** A stored object of string keys, keeping only values of the expected kind. */
 function stringRecord<T>(raw: unknown, ok: (value: unknown) => value is T): Record<string, T> {
   return raw && typeof raw === "object" ? Object.fromEntries(Object.entries(raw).filter(([, value]) => ok(value))) as Record<string, T> : {};
 }
-const number = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
+const APP_SETTINGS = {
+  defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, inspectorFolds: {}, plotTemplates: [], newPlotTemplate: null, plotText: {}, plotExport: {}, objectShadows: true, hoverCard: true } as PlotSettings,
+  parse: (stored: Record<string, unknown>): PlotSettings => ({
+    exportOptions: cleanExportSettings(stored.exportOptions),
+    imageSettings: cleanImageSettings(stored.imageSettings),
+    appCalibration: (() => { try { return stored.appCalibration ? parseCalibration(stored.appCalibration) : null; } catch { return null; } })(),
+    inspectorFolds: stringRecord(stored.inspectorFolds, (value): value is boolean => typeof value === "boolean"),
+    plotTemplates: Array.isArray(stored.plotTemplates) ? stored.plotTemplates.filter((item: unknown) => parseTemplate(item) !== null) : [],
+    newPlotTemplate: typeof stored.newPlotTemplate === "string" ? stored.newPlotTemplate : null,
+    plotText: cleanPlotText(stored.plotText),
+    plotExport: cleanPlotExport(stored.plotExport),
+    objectShadows: stored.objectShadows !== false,
+    // Before 4.12.0 the card was PlotForge's own point tip (pointTips); a tip turned off stays off.
+    hoverCard: typeof stored.hoverCard === "boolean" ? stored.hoverCard : stored.pointTips !== false,
+  }),
+};
+/** General's Data colours row, which has the frame keep the palette chosen (`settings.dataPalette`). */
+const DATA_PALETTE_ROW = {};
 // Recent files and update preferences moved under their blocks in forge-shell 5.0.0; move them once, before any store.
 migrateBlockStorage(PROFILE);
-const store = createSettingsStore<Settings>(settingsStorageKey(PROFILE), DEFAULTS, (stored) => ({
-  appearance: (APPEARANCES as readonly unknown[]).includes(stored.appearance) ? stored.appearance as Appearance : "dark",
-  showInspector: stored.showInspector !== false, inspectorSide: stored.inspectorSide === "left" ? "left" : "right",
-  inspectorWidth: number(stored.inspectorWidth, DEFAULTS.inspectorWidth), showBottomPanel: stored.showBottomPanel !== false,
-  bottomPanelHeight: number(stored.bottomPanelHeight, DEFAULTS.bottomPanelHeight), terminalFontSize: number(stored.terminalFontSize, 12),
-  autosave: parseAutosave(stored.autosave) ?? "off",
-  exportOptions: cleanExportSettings(stored.exportOptions),
-  imageSettings: cleanImageSettings(stored.imageSettings),
-  appCalibration: (() => { try { return stored.appCalibration ? parseCalibration(stored.appCalibration) : null; } catch { return null; } })(),
-  inspectorFolds: stringRecord(stored.inspectorFolds, (value): value is boolean => typeof value === "boolean"),
-  plotTemplates: Array.isArray(stored.plotTemplates) ? stored.plotTemplates.filter((item: unknown) => parseTemplate(item) !== null) : [],
-  newPlotTemplate: typeof stored.newPlotTemplate === "string" ? stored.newPlotTemplate : null,
-  // The palette was PlotForge's own until forge-shell 4.7.0 (`plotPalette`, for new plots); its former ids still open theirs.
-  dataPalette: dataPaletteOf(typeof stored.dataPalette === "string" ? stored.dataPalette : typeof stored.plotPalette === "string" ? stored.plotPalette : undefined).id,
-  plotText: cleanPlotText(stored.plotText),
-  plotExport: cleanPlotExport(stored.plotExport),
-  objectShadows: stored.objectShadows !== false,
-  // Before 4.12.0 the card was PlotForge's own point tip (pointTips); a tip turned off stays off.
-  hoverCard: typeof stored.hoverCard === "boolean" ? stored.hoverCard : stored.pointTips !== false,
-  smoothFieldCaret: stored.smoothFieldCaret !== false,
-}));
-const { settings } = store;
+/**
+ * The stored settings as createApp will read them, for the Settings definition made before the frame; from then on this
+ * is the frame store's own record. The palette was PlotForge's own until forge-shell 4.7.0 (`plotPalette`): it is moved
+ * to the frame's key once, and a former palette id is stored as the id that replaced it.
+ */
+function storedSettings(): Settings {
+  const key = settingsStorageKey(PROFILE);
+  let stored: Record<string, unknown> = {};
+  try { stored = JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}; } catch { /* a damaged record reads as new */ }
+  const palette = typeof stored.dataPalette === "string" ? stored.dataPalette : typeof stored.plotPalette === "string" ? stored.plotPalette : undefined;
+  if (palette !== undefined && dataPaletteOf(palette).id !== stored.dataPalette) {
+    stored = { ...stored, dataPalette: dataPaletteOf(palette).id };
+    try { localStorage.setItem(key, JSON.stringify(stored)); } catch { /* storage full or closed */ }
+  }
+  return frameStore(DATA_PALETTE_ROW, APP_SETTINGS).parse(stored);
+}
+let settings: Settings = storedSettings();
+/** The frame (createApp), made at the end of this module; `ready` once every view it draws exists. */
+let app: ForgeApp<PlotDocument, PlotSettings>;
+let store: ForgeApp<PlotDocument, PlotSettings>["store"];
+let ready = false;
+/** The data palette chosen (General's Data colours row). */
+const chosenPalette = () => settings.dataPalette ?? DEFAULT_DATA_PALETTE;
 const recent = createRecentFiles(blockStorageKey(PROFILE, "documents", "recent"));
 /** Drafts of unsaved edits, offered again after a crash. */
 const recovery = createRecovery(blockStorageKey(PROFILE, "documents", "drafts"));
@@ -210,27 +209,26 @@ async function busy<T>(work: () => Promise<T>): Promise<T> {
 
 const documents: PlotDocument[] = [];
 let active: PlotDocument | null = null;
-/** Messages belong to the active document; this log is used while none is open. */
-const welcomeLog = new MessageLog();
+/** Messages belong to the active document; the frame's own log is used while none is open. */
 const logs = new WeakMap<PlotDocument, MessageLog>();
-const logOf = (doc: PlotDocument | null) => (doc ? logs.get(doc) ?? logs.set(doc, new MessageLog()).get(doc)! : welcomeLog);
+const logOf = (doc: PlotDocument | null) => (doc ? logs.get(doc) ?? logs.set(doc, new MessageLog()).get(doc)! : app.messages);
 /** The name the first Save offers, for a document made from an image. */
 const suggestedNames = new WeakMap<PlotDocument, string>();
 
+/**
+ * Show an open document. forge-shell 2.7.10 gives an application no call that activates a tab, so its tab is chosen as
+ * from the keyboard.
+ */
 function activate(doc: PlotDocument | null): void {
-  if (doc !== active) { active = doc; selectBottom("terminal"); }
-  refresh();
+  if (doc && doc !== app.active()) $("doc-tabs").querySelectorAll('[role="tab"]')[app.documents().indexOf(doc)]?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  else refresh();
 }
 
-/** Add a document as the last tab (`insertDocument`); a pristine blank Untitled tab is replaced by an opened file. */
+/** Add a document after the active tab and show it; a pristine blank Untitled tab alone is replaced by an opened file. */
 function addDocument(doc: PlotDocument, replaceBlank: boolean): void {
-  if (!active) documents.push(doc);
-  else insertDocument(documents, active, doc, replaceBlank && !active.path && !active.dirty && !active.project.images.length);
-  activate(doc);
-}
-
-function createDocument(): void {
-  addDocument(new PlotDocument(untitledName(documents)), false);
+  const blank = replaceBlank && documents.length === 1 && active && !active.path && !active.dirty && !active.project.images.length ? active : null;
+  app.addDocument(doc);
+  if (blank) app.removeDocument(blank);
 }
 
 /** File › Open: documents and images. An image opens as a new document that links to it. */
@@ -374,6 +372,13 @@ document.addEventListener("cut", (event) => {
   if (typing() || window.getSelection()?.toString() || !active?.selection.size) return;
   event.preventDefault();
   void cut();
+});
+
+// Copy from a menu's native role or the browser's own key reaches the page as this event.
+document.addEventListener("copy", (event) => {
+  if (typing() || window.getSelection()?.toString() || !(cellsChosen() || active?.selection.size)) return;
+  event.preventDefault();
+  void copy();
 });
 
 /**
@@ -1377,13 +1382,23 @@ const START_TEXT = new PlotDocument("").snapshot();
 /** Unsaved work (`hasUnsavedWork`): a saved file while dirty, an untitled one only while it differs from an empty project. */
 const hasWork = (doc: PlotDocument): boolean => hasUnsavedWork({ path: doc.path, dirty: doc.dirty, text: doc.snapshot(), startText: START_TEXT });
 
-async function close(doc: PlotDocument | null = active): Promise<boolean> {
-  if (!doc || !active) return false;
+/**
+ * Whether a tab may close: its unsaved work is saved or discarded first, with its tab shown while asked. The frame takes
+ * the tab away afterwards; when it was the active one, the tab on its left is shown (`closeDocumentTab`).
+ */
+async function allowClose(doc: PlotDocument): Promise<boolean> {
+  if (!active) return false;
   return closeDocumentTab({
-    documents, active, closing: doc, needsPrompt: hasWork, askToSave, save: (current) => save(current),
+    documents: [...documents], active, closing: doc, needsPrompt: hasWork, askToSave, save: (current) => save(current),
     activate: (current) => activate(current), dispose: (current) => { autosave.forget(current); recovery.clear(current.draftKey); current.images.clear(); },
-    emptyDocument: () => null as unknown as PlotDocument, renderTabs: refresh, afterClose: refresh,
-  }).then((closed) => { if (!documents.length) activate(null); return closed; });
+    emptyDocument: () => null as unknown as PlotDocument, renderTabs: () => {}, afterClose: () => {},
+  });
+}
+
+async function close(doc: PlotDocument | null = active): Promise<boolean> {
+  if (!doc || !await allowClose(doc)) return false;
+  app.removeDocument(doc);
+  return true;
 }
 
 desktop?.onCloseRequest(() => void confirmWindowClose({
@@ -1854,7 +1869,7 @@ function measureSelection(): string {
     rows.push({ id: "", ...record, ...measureRecord(ready.decoded.raster, record, doc.others(image.id)) });
   }
   editActive((current) => { for (const row of rows) current.project.results.push({ ...row, id: newResultId(current.project.results) }); });
-  selectBottom("results");
+  app.selectPane("results");
   const coverage = doc.coverage(image.id);
   if (coverage?.overlap) report(`${coverage.overlap} px of ${image.name} lie in more than one phase and are counted in each, so its phase fractions add up to more than 100%.`, "warning");
   const what = `${regions.length === 1 ? regions[0]?.name ?? "the whole image" : `${regions.length} regions`}${imagePhases.length ? `, ${imagePhases.length} phase${imagePhases.length === 1 ? "" : "s"}` : ""}`;
@@ -2235,7 +2250,7 @@ function undoDocument(redo: boolean): void {
 
 function selectAll(): void {
   if (typing()) { (document.activeElement as HTMLInputElement).select(); return; }
-  if ($("terminal-pane").contains(document.activeElement)) { terminal.selectAll(); return; }
+  if ($("terminal-pane").contains(document.activeElement)) { app.terminal.selectAll(); return; }
   if (!active) return;
   // With a series or point of a plot chosen, Select All chooses every point of that series.
   if (workspace.selectAllPoints()) { refreshStatus(); return; }
@@ -2271,7 +2286,7 @@ function arrange(how: Arrangement): void {
 
 function report(text: string, kind: "info" | "error" | "warning", doc: PlotDocument | null = active): void {
   logOf(doc).add(kind as MessageKind, text);
-  if (doc === active) { if (kind === "info") hint = text; refreshStatus(); messagesPanel.refresh(true); }
+  if (doc === active) { if (kind === "info") hint = text; updatePointDetails(); startHintTimer(); refreshMenus(); }
 }
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
@@ -2293,8 +2308,20 @@ function pixelReadout(pixel: PixelValue, scale: Scale | null): string[] {
 let hint: string | null = null;
 let hintTimer = 0;
 const HINT_MS = 4000;
-function refreshStatus(): void {
+/** A chosen point is described in the status bar while the pointer is on no other point. */
+function updatePointDetails(): void {
+  if (ready && !pointHovering) pointDetails.show(chosenPointLines());
+}
+/** A hint leaves the status bar after a while. */
+function startHintTimer(): void {
+  if (!hint) return;
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(() => { hint = null; refreshStatus(); }, HINT_MS);
+}
+/** The status bar's own part: the readouts, the hint, and the detail that names what is selected. */
+function statusState() {
   const doc = active;
+  if (!ready) return {};
   const selected = doc?.selection.size ?? 0;
   const one = selected === 1 ? doc!.selectedObjects()[0] : undefined;
   const cells = one && doc!.selectedColumn?.id === one.id && !selectionEmpty(doc!.selectedColumn.cells) ? ` ${selectionText(doc!.selectedColumn.cells, columnLetters)}` : "";
@@ -2302,22 +2329,24 @@ function refreshStatus(): void {
   const part = doc?.selectedPart(), plot = doc?.selectedPlot();
   const partText = part && plot && part.kind !== "plot" ? ` › ${partName(part, plot.series)}` : "";
   const detail = !doc ? "" : selected === 1 ? `${one?.name ?? doc.name}${cells}${partText}` : selected > 1 ? `${selected} objects selected` : doc.name;
-  // A chosen point is described in the status bar while the pointer is on no other point.
-  if (!pointHovering) pointDetails.show(chosenPointLines());
-  if (hint) { clearTimeout(hintTimer); hintTimer = window.setTimeout(() => { hint = null; refreshStatus(); }, HINT_MS); }
-  const log = logOf(doc);
-  status.render({
-    stateLabel: "Ready", stateColor: "var(--text3)", summary: "", detail, hint, unseenProblems: log.unseen,
+  return {
+    summary: "", detail, hint,
     readouts: doc ? [...(pointer ? pixelReadout(pointer.pixel, imageScale(doc, pointer.image)) : []), doc.project.grid.snap ? `Grid ${doc.project.grid.spacing} px` : "Snap off", `${workspace.zoomPercent()}%`] : [],
-  });
+  };
+}
+function refreshStatus(): void {
+  if (!ready) return;
+  updatePointDetails();
+  startHintTimer();
+  app.refreshStatus();
 }
 
 // MARK: menus and actions
 
 const nativeAppMenu = !!desktop && mac;
-function menus(): MenuNode[] {
+function menuState(): MenuState {
   const doc = active, image = stepImage(doc), step = currentStep(doc);
-  return plotMenus({
+  return {
     hasDocument: !!doc, canUndo: !!doc?.canUndo, canRedo: !!doc?.canRedo, hasSelection: !!doc?.selection.size, snap: doc?.project.grid.snap ?? false,
     canAddStep: !!image && !!doc?.ready(image.id), canRepeat: !!lastAdded,
     tool: workspace.currentTool, hasRoi: !!doc?.currentRoi(), threshold: thresholdChoice(doc), showMask,
@@ -2331,7 +2360,7 @@ function menus(): MenuNode[] {
     step: image && step ? { enabled: step.enabled, first: image.steps[0] === step, last: image.steps.at(-1) === step } : null,
     showInspector: settings.showInspector, showBottomPanel: settings.showBottomPanel, appearance: settings.appearance, autosave: settings.autosave,
     recent: files ? recent.list() : [], nativeAppMenu, desktop: !!desktop, mac,
-  });
+  };
 }
 
 /** Snap to grid is a document option: saved and marking the document dirty, outside Undo. */
@@ -2342,13 +2371,13 @@ function setSnap(on: boolean): void {
   refresh();
 }
 
-function run(id: string): void {
-  if (id === "file.new") createDocument();
-  else if (id === "file.open") void open();
-  else if (id === "file.import") void importImages();
+/** PlotForge's own menu and toolbar actions; false leaves the id to the frame. */
+function run(picked: string): boolean {
+  const id = TOOL_RUNS[picked] ?? picked;
+  if (id === "file.import") void importImages();
   else if (id === "file.export") runExport();
-  else if (id === "file.exportResults") runExportResults();
-  else if (id === "file.exportXY") runExportCoordinates();
+  else if (id === "file.export-results") runExportResults();
+  else if (id === "file.export-xy") runExportCoordinates();
   else if (id === "document.measure") report(measureSelection(), "info");
   else if (id.startsWith("document.plot.")) { const result = insertPlot(id.slice(14) as PlotKind); report(result.text, result.ok ? "info" : "error"); }
   else if (id === "document.results.clear") { const result = clearResults(); if (result) report(result, "info"); }
@@ -2357,33 +2386,27 @@ function run(id: string): void {
   else if (id === "document.threshold.pick") pickColour();
   else if (id === "document.phase.add") report(addPhase(), "info");
   else if (id === "document.phase.remove" && active && stepImage()) { const phase = active.phase(stepImage()!); if (phase) report(removePhase(phase.id), "info"); }
-  else if (id.startsWith("document.show.")) setMaskDisplay(id.slice(14) as MaskDisplay);
+  else if (id.startsWith("document.show.")) setMaskDisplay(MASK_DISPLAYS.find((mode) => menuWord(mode) === id.slice(14))!);
   else if (id.startsWith("document.threshold.") && active) {
     const image = stepImage(), working = image ? active.ready(image.id)?.working : null;
     // "default" starts the image's threshold mode in effect; the others name their method.
-    const choice = id.slice(19) === "default" && image ? imageSettingsOf(image).thresholdMode : id.slice(19) as ThresholdChoice;
+    const choice = id.slice(19) === "default" && image ? imageSettingsOf(image).thresholdMode : (["none", "manual", ...THRESHOLD_METHODS, "colour"] as const).find((item) => menuWord(item) === id.slice(19))!;
     if (image && working) { const result = setThreshold(startThreshold(choice, active.phase(image)?.threshold ?? null, active.mask(image.id), working.bitDepth === 16 ? 65535 : 255)); if (result) report(result, "info"); }
   }
   else if (id === "view.mask") { showMask = !showMask; refresh(); }
-  else if (id === "view.scaleBar") { showScaleBar = !showScaleBar; refresh(); }
-  else if (id === "edit.pasteInto") void pasteIntoSelection();
+  else if (id === "view.scale-bar") { showScaleBar = !showScaleBar; refresh(); }
+  else if (id === "edit.paste-into") void pasteIntoSelection();
   else if (id === "document.label.add") report(addLabel(), "info");
   else if (id === "document.roi.crop" && active?.currentRoi()) report(cropToRegion(active.currentRoi()!.roi.id), "info");
   else if (id === "document.roi.hull" && active?.currentRoi()) report(regionHull(active.currentRoi()!.roi.id), "info");
   else if ((id === "document.roi.fill" || id === "document.roi.clear") && active?.currentRoi()) report(fillRegion(active.currentRoi()!.roi.id, id === "document.roi.clear"), "info");
   else if (id === "document.roi.remove" && active?.currentRoi()) { const { image, roi } = active.currentRoi()!; report(removeRoi(image.id, roi.id), "info"); }
-  else if (id === "file.save" && active) void save(active);
-  else if (id === "file.saveAs" && active) void save(active, true);
-  else if (id === "file.close") void close();
-  else if (id === "file.recent.clear") { recent.clear(); refreshMenus(); }
-  else if (id.startsWith("file.recent.")) { const path = recent.list()[Number(id.slice(12))]; if (path) void openRecent(path); }
-  else if (id.startsWith("file.autosave.")) { const choice = parseAutosave(id.slice(14)); if (choice) store.updateSettings({ autosave: choice }); }
   else if (id === "edit.undo") undo();
   else if (id === "edit.redo") undo(true);
   else if (id === "edit.cut") void cut();
   else if (id === "edit.paste") { if (typing()) document.execCommand("paste"); else void pasteFromClipboard(); }
   else if (id === "edit.duplicate") duplicateImages();
-  else if (id === "edit.copyImage") void copyAsImage();
+  else if (id === "edit.copy-image") void copyAsImage();
   else if (id === "edit.deselect") { if (active?.selection.size) { active.selection = new Set(); active.plotPart = null; refresh(); } }
   else if (id.startsWith("arrange.")) arrange(id.slice(8) as Arrangement);
   else if (id === "edit.delete" && active?.selection.size) removeSelection(active);
@@ -2393,23 +2416,13 @@ function run(id: string): void {
   else if (id === "view.fit") workspace.fit();
   else if (id === "view.actualSize") workspace.actualSize();
   else if (id === "view.snap" && active) setSnap(!active.project.grid.snap);
-  else if (id === "view.inspector") store.updateSettings({ showInspector: !settings.showInspector });
-  else if (id === "view.bottomPanel") store.updateSettings({ showBottomPanel: !settings.showBottomPanel });
-  else if (id.startsWith("view.theme.")) store.updateSettings({ appearance: id.slice(11) as Settings["appearance"] });
   else if (id.startsWith("document.step.")) { const result = stepAction(id); if (result) report(result, "info"); }
-  else if (id === "about") showAbout(info);
-  else if (id === "about.whatsNew") void showWhatsNew(info);
-  else if (id === "about.shortcuts") showShortcuts(info, menuShortcutGroups(menus(), (key) => shortcutText(key)));
-  else if (id === "about.licenses") void showLicenses(info);
-  else if (id === "app.settings") openSettings();
+  else return false;
+  return true;
 }
 
-// MARK: frame
+// MARK: tools on the toolbar
 
-applyDesktopClasses(desktop ?? undefined);
-installScrollbars();
-// The shell's caret in every text field and textarea, fading as it blinks unless Settings › General turns it off.
-installTextCaret({ smoothBlink: () => settings.smoothFieldCaret });
 /** A tool button of PlotForge's own: one click runs it, or (`mode`) it becomes the tool in use. */
 const ownTool = (id: string, label: string, icon: string, shortcut: string | null, use: "mode" | "action" = "action"): ToolButtonOptions =>
   ({ id, label, icon, iconWidth: null, shortcut, disabled: false, use, active: false });
@@ -2422,13 +2435,12 @@ const toolOf = (id: string | null): Tool | null =>
 /** The shell's default tools, as the menu actions they run (its view tools send theirs, `TOOL_ACTIONS`). */
 const TOOL_RUNS: Record<string, string> = { undo: "edit.undo", redo: "edit.redo", cut: "edit.cut", copy: "edit.copy", paste: "edit.paste", duplicate: "edit.duplicate", delete: "edit.delete" };
 /**
- * The shell's toolbar: its history, clipboard and view groups, then Select, Crop, Duplicate and Delete, then PlotForge's
- * own: the Region and Plot families (as Excel's Insert › Chart, the kind chosen places its plot where the work surface
- * is clicked), Rotate (a step on the selected image), then Import and Export. Each has a bare key (the Tool tier).
+ * PlotForge's own groups on the shell's toolbar (after history, clipboard, view, then Select, Crop, Duplicate and
+ * Delete): the Region and Plot families (as Excel's Insert › Chart, the kind chosen places its plot where the work
+ * surface is clicked), Rotate (a step on the selected image), then Import and Export. Each has a bare key (the Tool tier).
  */
-const toolbar = createToolbar($("toolstrip"), {
-  environment: ENVIRONMENT, workspaceTools: { crop: true, duplicate: true, delete: true }, search: null,
-  run: (id) => runDefaultTool(id, (action) => { run(action); return true; }, (tool) => { if (!toolOf(tool)) run(TOOL_RUNS[tool] ?? tool); }),
+const TOOLBAR: Partial<Pick<ToolbarOptions, "groups" | "search" | "onToolChange" | "workspaceTools">> = {
+  workspaceTools: { crop: true, duplicate: true, delete: true }, search: null,
   onToolChange: (id) => { const tool = toolOf(id); if (tool) setTool(tool); },
   groups: [
     [
@@ -2438,42 +2450,15 @@ const toolbar = createToolbar($("toolstrip"), {
     [{ type: "tool", ...ownTool("document.step.add.rotate-cw", rotateItem.label, UI_ICONS.rotate, null) }],
     [{ type: "tool", ...ownTool("file.import", "Import…", UI_ICONS.import, IMPORT_KEY) }, { type: "tool", ...ownTool("file.export", "Export…", UI_ICONS.export, EXPORT_KEY) }],
   ],
-});
+};
 /** The tool in use, one at a time (forge-shell tool-modes) with its mode label; the eyedropper has no button of its own. */
 const toolModes = createToolModes({
-  setActive: (id, on) => { if (id !== EYEDROPPER_ID) toolbar.setActive(id, on); else if (on && toolbar.active) toolbar.setActive(toolbar.active, false); },
-  setMode: (label) => toolbar.setMode(label),
+  setActive: (id, on) => { if (id !== EYEDROPPER_ID) app.toolbar.setActive(id, on); else if (on && app.toolbar.active) app.toolbar.setActive(app.toolbar.active, false); },
+  setMode: (label) => app.toolbar.setMode(label),
 }, (id) => {
   workspace.setTool(toolOf(id) ?? "select");
   refreshMenus();
 });
-/**
- * The shell's eyedropper (4.1.0) over the work surface: it owns the mode, the crosshair and the averaging square; a
- * click on an image reads the colour of its result there, averaged over the square, for the colour threshold.
- */
-const eyedropper = createEyedropper(toolModes, {
-  surface: $("work-surface"), size: picker.size, onSize: (n) => { picker.size = n; inspector.render(active); },
-  scale: () => workspace.viewport().scale,
-  toContent: (clientX, clientY) => {
-    if (!active) return null;
-    const rect = workspace.canvas.getBoundingClientRect();
-    const [x, y] = workspace.viewport().toWorld(clientX - rect.left, clientY - rect.top);
-    return objectAt(active.project.images, x, y) ? { x, y } : null;
-  },
-  onPick: (x, y) => {
-    // The shell floors the content point; the pixel's centre is used to find the image and its pixel.
-    const image = active ? objectAt(active.project.images, x + 0.5, y + 0.5) : null;
-    const ready = image ? active!.ready(image.id) : null;
-    if (!image || !ready) return;
-    colourPicked(image, ((x + 0.5 - image.x) * ready.working.widthPx) / image.width, ((y + 0.5 - image.y) * ready.working.heightPx) / image.height);
-  },
-});
-const status = new StatusBar($("statusbar"), () => selectBottom("messages"));
-/**
- * The plot point under the pointer, or the one chosen, described once (forge-shell hover details): its series' name, then
- * X, Y, its error and label, in the status bar and, while the pointer is on it, in the shell's hover card.
- */
-const pointDetails = createHoverDetails({ empty: "Hover or click a point.", statusBar: status, card: () => settings.hoverCard });
 /** Whether the pointer is on a point; while it is, the status bar describes that point rather than the chosen one. */
 let pointHovering = false;
 /** The chosen point's lines, when one point of the selected plot is chosen; null otherwise. */
@@ -2481,18 +2466,12 @@ function chosenPointLines(): string[] | null {
   const doc = active, plot = doc?.selectedPlot(), part = doc?.selectedPart();
   return doc && plot && part?.kind === "point" ? pointLines(pointInfo(plot, part.series, part.index, doc.plotSources())) : null;
 }
-const applyLayout = createPanelLayout({ center: $("center"), inspector: $("inspector"), inspectorSplit: $("inspector-split"), bottom: $("bottom"), bottomSplit: $("bottom-split"),
-  settings, defaults: { inspectorWidth: DEFAULTS.inspectorWidth, bottomPanelHeight: DEFAULTS.bottomPanelHeight }, save: (change) => store.updateSettings(change),
-  afterApply: () => {
-    // applyAppearance resolves System to light or dark and follows the system while it is chosen.
-    applyAppearance(settings.appearance, document.body, () => { desktop?.setTitleBar(titleBarColors()); requestAnimationFrame(() => workspace.draw()); });
-    document.body.dataset.inspectorSide = settings.inspectorSide; requestAnimationFrame(() => workspace.draw()); } });
 /**
  * The Results pane's measurement set, as a menu of checked items under its Pane bar button: what Measure takes, for the
  * selected image (or every image, with none selected).
  */
 function showMeasurementMenu(): void {
-  const button = selectBottom.action("results", "measurements");
+  const button = app.selectPane.action("results", "measurements");
   if (!button) return;
   const rect = button.getBoundingClientRect();
   const image = stepImage();
@@ -2501,24 +2480,12 @@ function showMeasurementMenu(): void {
     if (image) setMeasurements(next); else store.updateSettings({ imageSettings: setOverride(BUILT_IN_IMAGE, {}, settings.imageSettings, "measurements", next) });
   }), rect.top);
 }
-// The bottom panes, each with its Pane bar actions, shown at the right of the tab row only while it is selected.
-const selectBottom = createBottomTabs<"terminal" | "measure" | "results" | "charts" | "messages">($("bottom-tabs"), [
-  { name: "terminal", kind: "stream", element: $("terminal-pane"), onSelect: () => terminal.show() },
-  // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
-  { name: "measure", kind: "custom", element: $("measure-pane"), onSelect: () => inspector.renderMeasure() },
-  { name: "results", kind: "custom", element: $("results-pane"), onSelect: () => resultsPanel.render(), actions: [
-    { id: "measurements", label: "Measurements", tip: "Choose what Measure takes, for the selected image (or every image, with none selected).", run: showMeasurementMenu },
-    { id: "export", label: "Export CSV…", tip: "Write the results table as a CSV file.", run: () => runExportResults() },
-    { id: "clear", label: "Clear", tip: "Remove every row of the results table.", run: () => { const result = clearResults(); if (result) report(result, "info"); } },
-  ] },
-  // The Fits tab is off for now (an open item): its pane stays hidden and is not offered.
-  { name: "charts", kind: "custom", element: $("charts-pane"), onSelect: () => inspector.renderCharts() },
-  { name: "messages", kind: "stream", element: $("messages-pane"), actions: [{ ...MESSAGES_CLEAR, run: () => messagesPanel.clearLog() }],
-    onSelect: () => { logOf(active).markSeen(); messagesPanel.refresh(true); refreshStatus(); } },
-]);
-const messagesPanel = new MessagesPanel($("messages-pane"), {
-  subjectName: () => null, selectSubject: () => {},
-}, selectBottom.action("messages", MESSAGES_CLEAR.id)!);
+/** The Results pane's Pane bar actions. */
+const RESULT_ACTIONS: readonly PaneAction[] = [
+  { id: "measurements", label: "Measurements", tip: "Choose what Measure takes, for the selected image (or every image, with none selected).", run: showMeasurementMenu },
+  { id: "export", label: "Export CSV…", tip: "Write the results table as a CSV file.", run: () => runExportResults() },
+  { id: "clear", label: "Clear", tip: "Remove every row of the results table.", run: () => { const result = clearResults(); if (result) report(result, "info"); } },
+];
 /** The document's fits, computed from their series' cells as they are now. */
 function currentFits(): FitEntry[] {
   return active ? documentFits(active.project.plots, active.plotSources()) : [];
@@ -2566,65 +2533,6 @@ function addFit(plotId: string, seriesId: string, kind: FitKind): string | null 
   inspector.revealPart(doc);
   return id;
 }
-const resultsPanel = new ResultsPanel($("results-pane"), { rows: () => active?.project.results ?? [], select: selectResult, decimals: () => effective(BUILT_IN_IMAGE, settings.imageSettings, {}).decimals });
-
-const documentTabs = new DocumentTabs<PlotDocument>($("doc-tabs"), {
-  newTitle: `${config.document.tabs.newTitle} (${shortcutText("CmdOrCtrl+N")})`, closeTitle: `${config.document.tabs.closeTitle} (${shortcutText("CmdOrCtrl+W")})`,
-  onNew: createDocument, onActivate: (doc) => activate(doc), onClose: (doc) => void close(doc),
-  // Tabs are dragged to rearrange them; the tab order is the order of `documents`.
-  onReorder: (from, to) => { documents.splice(0, documents.length, ...moveItem(documents, from, to)); refresh(); },
-});
-// With no document open, the welcome screen takes the work surface's place and the document controls are dimmed.
-const emptyState = createEmptyState($("center"), { ...config.document.welcome, newShortcut: shortcutText("CmdOrCtrl+N"), openShortcut: shortcutText("CmdOrCtrl+O"), onNew: createDocument, onOpen: () => void open() });
-
-const workspace = new Workspace($("work-surface"), {
-  document: () => active, mac,
-  cellsChosen: (id, cells) => finishPick(id, cells),
-  dropCells: (plotId, at) => {
-    const link = active?.selectedColumn ? active.dataLink(active.selectedColumn.id) : null;
-    const result = plotId ? addChosenToPlot(plotId) : link ? createPlot("scatter", link.id, at) : { ok: false, text: "Choose cells first." };
-    if (plotId && result.ok && active) { active.selection = new Set([plotId]); active.selectedColumn = null; refresh(); }
-    report(result.text, result.ok ? "info" : "error");
-  },
-  plotPartChosen: () => { inspector.revealPart(active); refreshStatus(); },
-  selectionChanged: () => { if (active?.selectedColumn && !active.selection.has(active.selectedColumn.id)) active.selectedColumn = null; inspector.render(active); refreshStatus(); refreshMenus(); },
-  selectCells: (id, cells, key) => {
-    if (!active) return;
-    active.selectedColumn = cells || key ? { id, column: key, cells } : null;
-    // The cells stay the last chosen while a plot is selected, so that a series can take them.
-    if (active.selectedColumn && !selectionEmpty(cells)) active.lastCells = active.selectedColumn;
-    inspector.render(active); refreshStatus(); workspace.draw();
-  },
-  chooseSheet: (id, sheet) => { const link = active?.dataLink(id); if (link && link.read.sheet !== sheet) { const result = setDataRead(id, { sheet, range: null }); if (result) report(result, "info"); } },
-  reloadData: (id) => void reloadData(id),
-  contextMenu: (target, x, y) => {
-    const entries = target.kind === "cells" ? cellsMenu(target.dataId, target.column, x, y)
-      : target.kind === "workspace" ? surfaceMenu() : target.kind === "object" ? objectMenu(target.id)
-      : plotPartMenu(target.plotId, active?.selectedPart() ?? { kind: "plot" });
-    if (entries.length) showContextMenu(x, y, entries);
-  },
-  edited: (before) => { if (active) edited(active, before); },
-  viewChanged: refreshStatus,
-  roiDrawn: (imageId, roi) => report(addRoi(imageId, roi), "info"),
-  cropDrawn: (imageId, box) => report(addCrop(imageId, box), "info"),
-  cropEdit,
-  previewCrop: (edit, box) => { Object.assign(edit.step, box); Object.assign(edit.image, resultSize(edit.image)); refreshStatus(); },
-  cropEdited,
-  scaleBar: surfaceScaleBar,
-  roiSelected: (imageId, roiId) => selectRoi(imageId, roiId),
-  leaveTool: () => setTool("select"),
-  placePlot: (kind, x, y) => { const result = insertPlot(kind, { x, y }); report(result.text, result.ok ? "info" : "error"); setTool("select"); },
-  hint: (text) => { hint = text; refreshStatus(); },
-  showMask: () => showMask,
-  pointHovered: (lines, pointer) => { pointHovering = !!lines; pointDetails.show(lines ?? chosenPointLines(), lines ? pointer : undefined); },
-
-  pointerMoved: (image, pixel) => {
-    const next = image && pixel ? { image, pixel } : null;
-    if (JSON.stringify(next?.pixel) === JSON.stringify(pointer?.pixel)) return;
-    pointer = next;
-    refreshStatus();
-  },
-});
 /** `name` and the Document section's Name: only an unsaved document is renamed; the name is the one its first Save offers. */
 function renameDocument(name: string): string {
   if (!active) return "Open or create a document first.";
@@ -2647,105 +2555,37 @@ function turnImage(id: string, degrees: number): void {
   editActive((doc) => { const image = doc.image(id); if (!image) return; const angle = normalAngle(degrees); if (angle) image.angle = angle; else delete image.angle; });
 }
 
-const inspector = new Inspector($("inspector"), {
-  renameDocument: (name) => { const result = renameDocument(name); if (!result.startsWith("Renamed")) report(result, "error"); },
-  renameImage: (id, name) => editActive((doc) => { const image = doc.image(id); if (image) image.name = name; }),
-  setSnap,
-  moveImage: (id, x, y) => moveImage(id, x, y),
-  turnImage: (id, degrees) => turnImage(id, degrees),
-  addStep: (item) => { const result = stepAction(`document.step.add.${item}`); if (result) report(result, "info"); },
-  removeStep: (id) => report(removeStep(id), "info"),
-  setStepEnabled: (id, enabled) => { setStepEnabled(id, enabled); },
-  moveStep: (from, to) => { moveStep(from, to); },
-  selectStep: (id) => { const image = stepImage(); if (active && image) { active.currentStep.set(image.id, id); refresh(); } },
-  changeStep,
-  beginPreview: () => active?.snapshot() ?? "",
-  // While a slider moves, the result is drawn without a new undo step; its release records one.
-  previewStep: (id, change) => { const step = stepImage()?.steps.find((item) => item.id === id); if (step) { Object.assign(step, change); workspace.draw(); refreshStatus(); } },
-  endPreview: (before) => { if (active) edited(active, before); },
-  importImages: () => void importImages(),
-  setDataRead: (id, patch) => { const result = setDataRead(id, patch); if (result) report(result, "info"); },
-  selectName,
-  nameChosen: (text) => { const result = nameChosen(text); if (result.text) report(result.text, result.ok ? "info" : "error"); },
-  setNameUnit: (id, text) => { const result = setNameUnit(id, text); report(result.text, result.ok ? "info" : "error"); },
-  removeName,
-  nameFromFirstRow: () => { const result = nameFromFirstRow(); report(result.text, result.ok ? "info" : "error"); },
-  pick: startPick,
-  templates: () => plotTemplates().map((item) => item.name),
-  dataPalette: () => settings.dataPalette,
-  saveTemplate: (id) => { const result = saveTemplate(id); report(result.text, result.ok ? "info" : "error"); },
-  applyTemplate: (id, name) => { const result = applyTemplateTo(id, name); report(result.text, result.ok ? "info" : "error"); },
-  batchPlot: (id, sheets) => { const result = batchPlot(id, sheets); report(result.text, result.ok ? "info" : "error"); },
-  setCellRole: (cells, role) => { active?.cellRoles.set(cellsKey(cells), role); inspector.render(active); refreshMenus(); },
-  addChosenToPlot: (id) => { const result = addChosenToPlot(id); report(result.text, result.ok ? "info" : "error"); },
-  renameData,
-  placeData,
-  editPlot,
-  exportSelection: runExport,
-  appImageSettings: () => settings.imageSettings,
-  appCalibration: () => settings.appCalibration,
-  foldOpen: (key) => settings.inspectorFolds[key],
-  // A fold is remembered without redrawing the inspector, which animates the section itself.
-  setFold: (key, open) => { foldOnly = true; store.updateSettings({ inspectorFolds: { ...settings.inspectorFolds, [key]: open } }); foldOnly = false; },
-  setImageSetting: (key, value) => setImageSetting(key, value),
-  resetImageSetting: (key) => setImageSetting(key),
-  setThreshold: (next) => { const result = setThreshold(next); if (result) report(result, "info"); },
-  // While a slider moves, the mask is drawn without a new undo step; its release records one.
-  setDisplay: (next) => { const image = stepImage(); if (image) editActive((doc) => { const target = doc.image(image.id)!; if (next) target.display = next; else delete target.display; }); },
-  previewDisplay: (next) => { const image = stepImage(); if (image) { image.display = next; workspace.draw(); } },
-  // Drawn live from the Threshold step's own phase (the phases `doc.phase` gives are copies with the mask steps folded in).
-  previewThreshold: (next) => {
-    const image = stepImage(), phase = image && active ? active.phase(image) : null;
-    const target = phase ? thresholdStep(image!.steps)?.phases.find((item) => item.id === phase.id) : undefined;
-    if (target) { target.threshold = rangeOnly(next); workspace.draw(); }
-  },
-  addPhase: () => report(addPhase(), "info"),
-  removePhase: (id) => report(removePhase(id), "info"),
-  selectPhase,
-  changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
-  setMaskDisplay,
-  showMeasurementSet: () => { selectBottom("results"); showMeasurementMenu(); },
-  setMeasurements,
-  measure: () => report(measureSelection(), "info"),
-  addGreyStep: () => { const result = stepAction("document.step.add.grey"); if (result) report(result, "info"); },
-  selectRoi: (roiId) => { const image = stepImage(); if (image) selectRoi(image.id, roiId); },
-  addFit: (plotId, seriesId, kind) => { addFit(plotId, seriesId, kind); },
-  choosePart, markPart: (plotId, part) => workspace.markPart(plotId, part), partMenu: plotPartMenu,
-  copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
-  editCrop: () => setTool("crop"),
-  cropToRegion: (roiId) => report(cropToRegion(roiId), "info"),
-  calibrateFromLine: (roiId) => { const result = calibrateFromLine(roiId); if (result) report(result, "info"); },
-  removeRoi: (roiId) => { const image = stepImage(); if (image) report(removeRoi(image.id, roiId), "info"); },
-  renameRoi: (roiId, name) => changeRoi(roiId, { name }),
-  changeRoi,
-  setCalibration: (target, next) => { const result = setCalibration(target, next); if (result) report(result, "info"); },
-  report: (text, kind) => report(text, kind),
-  pickColour, pickFrom,
-  eyedropperSizeSelect: () => eyedropper.sizeSelect(),
-  setDensity: (next) => { const result = setDensity(next); if (result) report(result, densityProblem(next ?? { fit: "linear", points: [{ grey: 0, od: 0 }, { grey: 1, od: 0 }] }) ? "warning" : "info"); },
-  addDensityPoint: () => { const result = addDensityPoint(); if (result) report(result, "info"); },
-  addLabel: () => report(addLabel(), "info"),
-  changeLabel,
-  removeLabel: (id) => report(removeLabel(id), "info"),
-});
-inspector.attachCharts($("charts-pane"));
-inspector.attachMeasure($("measure-pane"));
-
 /** Bring every view up to date with the documents, the active one and its selection. */
 function refresh(): void {
-  documentTabs.render(documents, active);
-  emptyState.hidden = documents.length > 0;
-  document.body.classList.toggle("no-docs", documents.length === 0);
+  if (ready) app.refresh();
+}
+
+/** Set while the frame draws only its own parts again, so PlotForge's views are left as they are. */
+let frameOnly = false;
+/** Draw the menus, toolbar, tabs, Messages and status bar again, without the work surface or the inspector. */
+function refreshMenus(): void {
+  if (!ready) return;
+  refreshTools();
+  const before = frameOnly;
+  frameOnly = true;
+  try { app.refresh(); } finally { frameOnly = before; }
+}
+
+/** The frame shows a document, or the welcome screen (createApp's `documents.show`, at every change of tab and refresh). */
+function showDocument(doc: PlotDocument | null): void {
+  if (!ready) return;
+  documents.splice(0, documents.length, ...app.documents());
+  if (doc !== active) { active = doc; app.selectPane("terminal"); }
+  if (frameOnly) return;
   if (active) reportStepProblems(active);
   inspector.render(active);
   resultsPanel.render();
   if (active) void syncTables(active);
-  messagesPanel.setLog(logOf(active));
-  messagesPanel.refresh(true);
   workspace.draw();
-  refreshStatus();
-  refreshMenus();
-  desktop?.setEdited(documents.some((doc) => doc.dirty));
+  refreshTools();
+  updatePointDetails();
+  startHintTimer();
+  desktop?.setEdited(documents.some((item) => item.dirty));
   document.title = active ? `${active.dirty ? "• " : ""}${active.name}: ${config.identity.name}` : config.identity.name;
 }
 
@@ -3819,18 +3659,18 @@ bindItems<FitEntry>("fit", {
   run: (words) => fitCommand(words),
 });
 
-async function execute(line: string, signal?: AbortSignal): Promise<ConsoleResult> {
-  const text = helpAlias(line) ?? line.trim();
-  const [command = "", ...rest] = text.split(/\s+/);
-  const arg = rest.join(" ");
+/** PlotForge's Terminal commands (createApp's `command` hook, after the shape of the arguments); null leaves one to the shell. */
+function execute(command: string, arg: string, signal?: AbortSignal): ConsoleResult | null | Promise<ConsoleResult | null> {
   const entry = COMMANDS.find((item) => item.name === command);
-  if (!entry) return { lines: [`Unknown command: ${command}. Type help to list commands.`] };
-  if (command === "help") return arg ? commandHelp(arg, welcome(), CATALOG) : generalHelp(welcome(), CATALOG);
+  if (!entry) return null;
   if (welcome() && !CATALOG.availableOnWelcome.has(command)) return { lines: [CATALOG.noDocumentMessage] };
-  if (!entry.args.test(arg)) return invalidUsage(entry);
   const valueRefused = valueProblem(entry, arg);
   if (valueRefused) return { lines: [valueRefused] };
-  if (command === "clear") return { clear: true };
+  return appCommand(command, arg, signal);
+}
+
+async function appCommand(command: string, arg: string, signal?: AbortSignal): Promise<ConsoleResult | null> {
+  const rest = arg ? arg.split(/\s+/) : [];
   // The shell's tabs and tab verbs (`consoleTabCommand`); close stays the shared File › Close command.
   if (command === "tabs" || command === "tab") {
     try { return (await consoleTabCommand<PlotDocument>(command, arg, { documents: () => documents, activeDocument: () => active!, activate, close: async (doc) => { await close(doc); }, documentNoun: config.document.noun }))!; }
@@ -3895,27 +3735,12 @@ async function execute(line: string, signal?: AbortSignal): Promise<ConsoleResul
   }
   if (doc && command === "xy") { try { return { lines: [await exportCoordinates() ?? "Export cancelled."] }; } catch (error) { return { lines: [`Couldn't export the coordinates: ${reason(error)}`] }; } }
   if (doc && command === "pixel") return pixelCommand(doc, Number(rest[0]), Number(rest[1]));
-  // The shared commands run the menu actions; Terminal's undo and redo are the document's, not the prompt's own text.
-  return runSharedCommand(command, arg, {
-    run: (action) => (action === "edit.undo" || action === "edit.redo" ? undoDocument(action === "edit.redo") : run(action)),
-    actions: ACTIONS, hasDocument: !!doc, noun: config.document.noun, productName: config.identity.name, version: info.version,
-    recent: () => (files ? recent.list() : []), openPath: (path) => void openRecent(path),
-    openSettings, settingsPages: () => visiblePages(settingsPages()),
-    fontSize: () => settings.terminalFontSize, setFontSize: (size) => store.updateSettings({ terminalFontSize: size }),
-  }) ?? shellPreferenceCommand(command, arg, { settings, update: (change) => store.updateSettings(change), panes: [...PANES], selectPane: selectBottom }) ?? invalidUsage(entry);
+  // Terminal's undo and redo are the document's, not the prompt's own text; the shell runs the other shared commands.
+  if (command === "undo" || command === "redo") {
+    return runSharedCommand(command, arg, { run: () => undoDocument(command === "redo"), actions: ACTIONS, hasDocument: !!doc, noun: config.document.noun, productName: config.identity.name, version: app.info.version });
+  }
+  return null;
 }
-
-// The Terminal's history limit, banner, caret, spacing and wrap, shared by the Terminal and its Settings page.
-const terminalPreferences = createTerminalPreferences(terminalPreferencesStorageKey(PROFILE));
-const terminal = new TerminalPanel($("terminal-pane"), __APP_LOGO__, __FORGE_VERSION__, { execute, complete: (line) => completions(line, welcome()) }, {
-  appName: config.identity.name, tagline: config.identity.purpose, historyStorageKey: terminalHistoryStorageKey(PROFILE),
-  fontSize: () => settings.terminalFontSize, setFontSize: (size) => store.updateSettings({ terminalFontSize: size }), onFontSizeChange: (listener) => store.onSettingsChange(listener),
-  preferences: terminalPreferences,
-});
-selectBottom("terminal");
-// The shell's shared settings (Appearance, the data palette, the hover card, autosave, the Terminal's preferences and
-// the break reminder) follow every installed child app, live (forge-shell shared-settings).
-shareSettings(desktop?.sharedSettings, { settings: store, terminal: terminalPreferences, health });
 
 // MARK: menus on screen, and keys
 
@@ -3928,17 +3753,11 @@ function refreshTools(): void {
     duplicate: !!doc?.selection.size, "document.step.add.rotate-cw": !!image && !!doc?.ready(image.id), delete: !!doc?.selection.size || !!doc?.selectedData(),
     fit: !!doc, zoomIn: !!doc, zoomOut: !!doc, "file.import": !!doc, "file.export": exportable(doc).length > 0,
   };
-  for (const [id, on] of Object.entries(enabled)) toolbar.setEnabled(id, on);
+  for (const [id, on] of Object.entries(enabled)) app.toolbar.setEnabled(id, on);
 }
 
-function refreshMenus(): void {
-  refreshTools();
-  if (desktop && !drawn) desktop.setMenu(menus());
-  else { renderMenubar($("menubar"), menus(), run, { titleBar: !!desktop }); desktop?.setTitleBar(titleBarColors()); }
-}
 /** Set while only a fold is saved: the section animates itself, so the inspector is not rebuilt under it. */
 let foldOnly = false;
-store.onSettingsChange(() => { applyLayout(); refreshMenus(); applyPlotText(); applyDataPalette(); applyObjectShadows(); if (!foldOnly) inspector.render(active); });
 
 /**
  * Draw plots with the app's text settings: once their fonts have loaded (a canvas draws in a fallback face until then,
@@ -3946,11 +3765,10 @@ store.onSettingsChange(() => { applyLayout(); refreshMenus(); applyPlotText(); a
  */
 /** Draw every plot's series in the data palette now chosen: a series without a colour of its own follows it at once. */
 function applyDataPalette(): void {
-  if (currentDataPalette() === settings.dataPalette) return;
-  setDataPalette(settings.dataPalette);
+  if (currentDataPalette() === chosenPalette()) return;
+  setDataPalette(chosenPalette());
   workspace.draw();
 }
-applyDataPalette();
 
 let plotTextShown = "";
 function applyPlotText(): void {
@@ -3963,7 +3781,6 @@ function applyPlotText(): void {
     .then(() => { workspace.draw(); inspector.render(active); });
   workspace.draw();
 }
-applyPlotText();
 
 /** Draw the work surface again when Object shadows changes. */
 let shadowsShown: boolean | null = null;
@@ -3973,8 +3790,6 @@ function applyObjectShadows(): void {
   setObjectShadows(settings.objectShadows);
   workspace.draw();
 }
-applyObjectShadows();
-desktop?.onCommand(run);
 
 /** Backspace or Delete on the work surface: removes the selected region, else the selected images. True when used. */
 function deleteKey(doc: PlotDocument, event: KeyboardEvent): boolean {
@@ -4003,7 +3818,8 @@ window.addEventListener("keydown", (event) => {
 }, true);
 installWorkspaceKeys({
   desktop: !!desktop && !drawn, hasDocuments: () => documents.length > 0, typingInField: textInput.typingInField,
-  shortcuts: () => collectShortcuts(menus()), run,
+  // createApp runs the menus' own keys; here are the canvas's.
+  shortcuts: () => [], run,
   escape: () => { if (active?.selection.size) { active.selection = new Set(); refresh(); } },
   domainKeyDown: (event) => {
     if (!active || event.target instanceof HTMLElement && event.target.closest("#terminal-pane")) return false;
@@ -4024,13 +3840,6 @@ desktop?.onOpenFiles((opened) => { for (const file of opened) openDocumentText(f
 void desktop?.initialFiles().then((opened) => { for (const file of opened) openDocumentText(file.path, file.text); });
 
 // MARK: Settings
-
-/** The update options of Settings › Updates: Update and restart on the desktop, its download followed by the progress bar. */
-const updateOptions = { platform: desktop ? platform : null, install: desktop ? (asset: Parameters<NonNullable<typeof desktop>["installUpdate"]>[0]) => desktop.installUpdate(asset) : null,
-  // Unsaved work stops an update with a message, as before forge-shell 2.7 (no prepare step).
-  prepare: null,
-  onProgress: desktop ? (listener: (progress: { done: number; total: number }) => void) => desktop.onUpdateProgress(listener) : null, request: null,
-  storageKey: blockStorageKey(PROFILE, "updates", "preferences") };
 
 // The defaults of new work and of export (the app layer): Settings › Images, Plots and Export show them, each row keyed
 // by its word, so that the shell's `settings <key> <value>` sets it and `settings list` lists it.
@@ -4077,7 +3886,7 @@ const DEFAULT_SETTINGS: DefaultSetting[] = [
   { word: "overlays", section: "Export › Images", label: "Include overlays", tip: "Draw the phases, region outlines and labels into the picture; a picture with overlays is 8-bit RGB.", choices: () => [["on", "On"], ["off", "Off"]],
     value: () => (exportDefaults().includeOverlays ? "on" : "off"), set: (next) => setExportDefault({ includeOverlays: next === "on" }), fallback: BUILT_IN_EXPORT.includeOverlays ? "on" : "off" },
   { word: "shadows", section: "General › Work surface", label: "Object shadows", tip: "Images, worksheets and plots cast a soft shadow on the work surface, as a menu does. Never drawn into an export.", choices: () => [["on", "On"], ["off", "Off"]],
-    value: () => (settings.objectShadows ? "on" : "off"), set: (next) => store.updateSettings({ objectShadows: next === "on" }), fallback: DEFAULTS.objectShadows ? "on" : "off" },
+    value: () => (settings.objectShadows ? "on" : "off"), set: (next) => store.updateSettings({ objectShadows: next === "on" }), fallback: APP_SETTINGS.defaults.objectShadows ? "on" : "off" },
 ];
 
 const defaultSetting = (word: string) => DEFAULT_SETTINGS.find((item) => item.word === word)!;
@@ -4101,8 +3910,6 @@ function defaultItem(word: string): SettingItemDefinition {
 }
 /** A row a shell row builder made (formatRow, fontSettingRow…), as a Settings item. */
 const shellItem = (row: SettingRow): SettingItemDefinition => ({ type: "shell", row });
-
-const subscribe = (listener: () => void) => store.onSettingsChange(listener);
 
 /** Images: the defaults new work starts from in every document (the app layer of the image settings), and the default calibration. */
 const DECIMALS: { id: string; name: string }[] = [{ id: "auto", name: "Automatic" }, ...Array.from({ length: 10 }, (_, n) => ({ id: String(n), name: String(n) }))];
@@ -4228,23 +4035,204 @@ const SETTINGS = defineSettings({
   hide: [], commands: APP_DEFINED,
 });
 
-function settingsPages(): SettingsPage[] {
-  return definedSettingsPages(SETTINGS, {
-    subscribe,
-    general: { settings, update: (change) => store.updateSettings(change), dataPalette: null },
-    terminal: { fontSize: () => settings.terminalFontSize, setFontSize: (size) => store.updateSettings({ terminalFontSize: size }), preferences: terminalPreferences },
-    editor: null, health,
-    updates: REPOSITORY ? { info, ...updateOptions } : null,
-  });
-}
+// MARK: the frame
 
-function openSettings(page?: string): void {
-  showSettings({ pages: settingsPages(), page });
-}
+app = createApp<PlotDocument, PlotSettings>(PROFILE, {
+  menuBar: MENU_BAR, settings: SETTINGS, commands: FRAME_COMMANDS, logo: __APP_LOGO__.trimEnd(), version: __FORGE_VERSION__,
+  appSettings: APP_SETTINGS, dataPalette: DATA_PALETTE_ROW, about: { sections: ABOUT_SECTIONS }, settingsHosts: { health },
+  documents: {
+    create: () => new PlotDocument(untitledName(documents)),
+    open: async (path) => { await (path ? openRecent(path) : open()); return null; },
+    save: async (doc, as) => { await save(doc, as); },
+    close: allowClose,
+    show: showDocument,
+  },
+  // The work surface; the welcome screen covers it while no document is open.
+  stage: (host) => { host.append(Object.assign(document.createElement("div"), { id: "work-surface", className: "work-surface" })); },
+  consolePanes: [
+    // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
+    { name: "measure", kind: "custom", mount: (host) => host.classList.add("charts-pane"), onSelect: () => inspector.renderMeasure() },
+    { name: "results", kind: "custom", mount: () => {}, onSelect: () => resultsPanel.render(), actions: RESULT_ACTIONS },
+    // The Fits tab is off for now (an open item): its pane stays hidden and is not offered.
+    { name: "charts", kind: "custom", mount: (host) => host.classList.add("charts-pane"), onSelect: () => inspector.renderCharts() },
+  ],
+  run, command: execute, toolbar: TOOLBAR,
+  status: statusState,
+  menuState: () => (ready ? menuHookState(menuState()) : { hasSelection: false }),
+  messages: logOf,
+});
+({ store } = app);
+settings = store.settings;
 
-applyLayout();
-refresh();
+/**
+ * The shell's eyedropper (4.1.0) over the work surface: it owns the mode, the crosshair and the averaging square; a
+ * click on an image reads the colour of its result there, averaged over the square, for the colour threshold.
+ */
+const eyedropper = createEyedropper(toolModes, {
+  surface: $("work-surface"), size: picker.size, onSize: (n) => { picker.size = n; inspector.render(active); },
+  scale: () => workspace.viewport().scale,
+  toContent: (clientX, clientY) => {
+    if (!active) return null;
+    const rect = workspace.canvas.getBoundingClientRect();
+    const [x, y] = workspace.viewport().toWorld(clientX - rect.left, clientY - rect.top);
+    return objectAt(active.project.images, x, y) ? { x, y } : null;
+  },
+  onPick: (x, y) => {
+    // The shell floors the content point; the pixel's centre is used to find the image and its pixel.
+    const image = active ? objectAt(active.project.images, x + 0.5, y + 0.5) : null;
+    const ready = image ? active!.ready(image.id) : null;
+    if (!image || !ready) return;
+    colourPicked(image, ((x + 0.5 - image.x) * ready.working.widthPx) / image.width, ((y + 0.5 - image.y) * ready.working.heightPx) / image.height);
+  },
+});
+/**
+ * The plot point under the pointer, or the one chosen, described once (forge-shell hover details): its series' name, then
+ * X, Y, its error and label, in the status bar and, while the pointer is on it, in the shell's hover card.
+ */
+const pointDetails = createHoverDetails({ empty: "Hover or click a point.", statusBar: app.status, card: () => settings.hoverCard });
+const resultsPanel = new ResultsPanel($("results-pane"), { rows: () => active?.project.results ?? [], select: selectResult, decimals: () => effective(BUILT_IN_IMAGE, settings.imageSettings, {}).decimals });
+
+const workspace = new Workspace($("work-surface"), {
+  document: () => active, mac,
+  cellsChosen: (id, cells) => finishPick(id, cells),
+  dropCells: (plotId, at) => {
+    const link = active?.selectedColumn ? active.dataLink(active.selectedColumn.id) : null;
+    const result = plotId ? addChosenToPlot(plotId) : link ? createPlot("scatter", link.id, at) : { ok: false, text: "Choose cells first." };
+    if (plotId && result.ok && active) { active.selection = new Set([plotId]); active.selectedColumn = null; refresh(); }
+    report(result.text, result.ok ? "info" : "error");
+  },
+  plotPartChosen: () => { inspector.revealPart(active); refreshStatus(); },
+  selectionChanged: () => { if (active?.selectedColumn && !active.selection.has(active.selectedColumn.id)) active.selectedColumn = null; inspector.render(active); refreshStatus(); refreshMenus(); },
+  selectCells: (id, cells, key) => {
+    if (!active) return;
+    active.selectedColumn = cells || key ? { id, column: key, cells } : null;
+    // The cells stay the last chosen while a plot is selected, so that a series can take them.
+    if (active.selectedColumn && !selectionEmpty(cells)) active.lastCells = active.selectedColumn;
+    inspector.render(active); refreshStatus(); workspace.draw();
+  },
+  chooseSheet: (id, sheet) => { const link = active?.dataLink(id); if (link && link.read.sheet !== sheet) { const result = setDataRead(id, { sheet, range: null }); if (result) report(result, "info"); } },
+  reloadData: (id) => void reloadData(id),
+  contextMenu: (target, x, y) => {
+    const entries = target.kind === "cells" ? cellsMenu(target.dataId, target.column, x, y)
+      : target.kind === "workspace" ? surfaceMenu() : target.kind === "object" ? objectMenu(target.id)
+      : plotPartMenu(target.plotId, active?.selectedPart() ?? { kind: "plot" });
+    if (entries.length) showContextMenu(x, y, entries);
+  },
+  edited: (before) => { if (active) edited(active, before); },
+  viewChanged: refreshStatus,
+  roiDrawn: (imageId, roi) => report(addRoi(imageId, roi), "info"),
+  cropDrawn: (imageId, box) => report(addCrop(imageId, box), "info"),
+  cropEdit,
+  previewCrop: (edit, box) => { Object.assign(edit.step, box); Object.assign(edit.image, resultSize(edit.image)); refreshStatus(); },
+  cropEdited,
+  scaleBar: surfaceScaleBar,
+  roiSelected: (imageId, roiId) => selectRoi(imageId, roiId),
+  leaveTool: () => setTool("select"),
+  placePlot: (kind, x, y) => { const result = insertPlot(kind, { x, y }); report(result.text, result.ok ? "info" : "error"); setTool("select"); },
+  hint: (text) => { hint = text; refreshStatus(); },
+  showMask: () => showMask,
+  pointHovered: (lines, pointer) => { pointHovering = !!lines; pointDetails.show(lines ?? chosenPointLines(), lines ? pointer : undefined); },
+
+  pointerMoved: (image, pixel) => {
+    const next = image && pixel ? { image, pixel } : null;
+    if (JSON.stringify(next?.pixel) === JSON.stringify(pointer?.pixel)) return;
+    pointer = next;
+    refreshStatus();
+  },
+});
+const inspector = new Inspector($("inspector"), {
+  renameDocument: (name) => { const result = renameDocument(name); if (!result.startsWith("Renamed")) report(result, "error"); },
+  renameImage: (id, name) => editActive((doc) => { const image = doc.image(id); if (image) image.name = name; }),
+  setSnap,
+  moveImage: (id, x, y) => moveImage(id, x, y),
+  turnImage: (id, degrees) => turnImage(id, degrees),
+  addStep: (item) => { const result = stepAction(`document.step.add.${item}`); if (result) report(result, "info"); },
+  removeStep: (id) => report(removeStep(id), "info"),
+  setStepEnabled: (id, enabled) => { setStepEnabled(id, enabled); },
+  moveStep: (from, to) => { moveStep(from, to); },
+  selectStep: (id) => { const image = stepImage(); if (active && image) { active.currentStep.set(image.id, id); refresh(); } },
+  changeStep,
+  beginPreview: () => active?.snapshot() ?? "",
+  // While a slider moves, the result is drawn without a new undo step; its release records one.
+  previewStep: (id, change) => { const step = stepImage()?.steps.find((item) => item.id === id); if (step) { Object.assign(step, change); workspace.draw(); refreshStatus(); } },
+  endPreview: (before) => { if (active) edited(active, before); },
+  importImages: () => void importImages(),
+  setDataRead: (id, patch) => { const result = setDataRead(id, patch); if (result) report(result, "info"); },
+  selectName,
+  nameChosen: (text) => { const result = nameChosen(text); if (result.text) report(result.text, result.ok ? "info" : "error"); },
+  setNameUnit: (id, text) => { const result = setNameUnit(id, text); report(result.text, result.ok ? "info" : "error"); },
+  removeName,
+  nameFromFirstRow: () => { const result = nameFromFirstRow(); report(result.text, result.ok ? "info" : "error"); },
+  pick: startPick,
+  templates: () => plotTemplates().map((item) => item.name),
+  dataPalette: chosenPalette,
+  saveTemplate: (id) => { const result = saveTemplate(id); report(result.text, result.ok ? "info" : "error"); },
+  applyTemplate: (id, name) => { const result = applyTemplateTo(id, name); report(result.text, result.ok ? "info" : "error"); },
+  batchPlot: (id, sheets) => { const result = batchPlot(id, sheets); report(result.text, result.ok ? "info" : "error"); },
+  setCellRole: (cells, role) => { active?.cellRoles.set(cellsKey(cells), role); inspector.render(active); refreshMenus(); },
+  addChosenToPlot: (id) => { const result = addChosenToPlot(id); report(result.text, result.ok ? "info" : "error"); },
+  renameData,
+  placeData,
+  editPlot,
+  exportSelection: runExport,
+  appImageSettings: () => settings.imageSettings,
+  appCalibration: () => settings.appCalibration,
+  foldOpen: (key) => settings.inspectorFolds[key],
+  // A fold is remembered without redrawing the inspector, which animates the section itself.
+  setFold: (key, open) => { foldOnly = true; store.updateSettings({ inspectorFolds: { ...settings.inspectorFolds, [key]: open } }); foldOnly = false; },
+  setImageSetting: (key, value) => setImageSetting(key, value),
+  resetImageSetting: (key) => setImageSetting(key),
+  setThreshold: (next) => { const result = setThreshold(next); if (result) report(result, "info"); },
+  // While a slider moves, the mask is drawn without a new undo step; its release records one.
+  setDisplay: (next) => { const image = stepImage(); if (image) editActive((doc) => { const target = doc.image(image.id)!; if (next) target.display = next; else delete target.display; }); },
+  previewDisplay: (next) => { const image = stepImage(); if (image) { image.display = next; workspace.draw(); } },
+  // Drawn live from the Threshold step's own phase (the phases `doc.phase` gives are copies with the mask steps folded in).
+  previewThreshold: (next) => {
+    const image = stepImage(), phase = image && active ? active.phase(image) : null;
+    const target = phase ? thresholdStep(image!.steps)?.phases.find((item) => item.id === phase.id) : undefined;
+    if (target) { target.threshold = rangeOnly(next); workspace.draw(); }
+  },
+  addPhase: () => report(addPhase(), "info"),
+  removePhase: (id) => report(removePhase(id), "info"),
+  selectPhase,
+  changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
+  setMaskDisplay,
+  showMeasurementSet: () => { app.selectPane("results"); showMeasurementMenu(); },
+  setMeasurements,
+  measure: () => report(measureSelection(), "info"),
+  addGreyStep: () => { const result = stepAction("document.step.add.grey"); if (result) report(result, "info"); },
+  selectRoi: (roiId) => { const image = stepImage(); if (image) selectRoi(image.id, roiId); },
+  addFit: (plotId, seriesId, kind) => { addFit(plotId, seriesId, kind); },
+  choosePart, markPart: (plotId, part) => workspace.markPart(plotId, part), partMenu: plotPartMenu,
+  copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
+  editCrop: () => setTool("crop"),
+  cropToRegion: (roiId) => report(cropToRegion(roiId), "info"),
+  calibrateFromLine: (roiId) => { const result = calibrateFromLine(roiId); if (result) report(result, "info"); },
+  removeRoi: (roiId) => { const image = stepImage(); if (image) report(removeRoi(image.id, roiId), "info"); },
+  renameRoi: (roiId, name) => changeRoi(roiId, { name }),
+  changeRoi,
+  setCalibration: (target, next) => { const result = setCalibration(target, next); if (result) report(result, "info"); },
+  report: (text, kind) => report(text, kind),
+  pickColour, pickFrom,
+  eyedropperSizeSelect: () => eyedropper.sizeSelect(),
+  setDensity: (next) => { const result = setDensity(next); if (result) report(result, densityProblem(next ?? { fit: "linear", points: [{ grey: 0, od: 0 }, { grey: 1, od: 0 }] }) ? "warning" : "info"); },
+  addDensityPoint: () => { const result = addDensityPoint(); if (result) report(result, "info"); },
+  addLabel: () => report(addLabel(), "info"),
+  changeLabel,
+  removeLabel: (id) => report(removeLabel(id), "info"),
+});
+inspector.attachCharts($("charts-pane"));
+inspector.attachMeasure($("measure-pane"));
+
+inspector.attachCharts($("charts-pane"));
+inspector.attachMeasure($("measure-pane"));
+ready = true;
+
+// The work surface is a canvas: it is drawn again when the theme changes (System follows the system's) or a panel moves.
+new MutationObserver(() => requestAnimationFrame(() => workspace.draw())).observe(document.body, { attributes: true, attributeFilter: ["data-theme", "data-inspector-side"] });
+store.onSettingsChange(() => { applyPlotText(); applyDataPalette(); applyObjectShadows(); requestAnimationFrame(() => workspace.draw()); if (!foldOnly) inspector.render(active); });
+applyDataPalette();
+applyPlotText();
+applyObjectShadows();
+app.refresh();
 void offerRecovery();
-// A newer release is offered on the welcome screen at launch (unless Check at launch is off); Update… opens Settings › Updates.
-if (REPOSITORY) void showUpdateNotice(emptyState, info, { ...updateOptions, openSettings });
-
