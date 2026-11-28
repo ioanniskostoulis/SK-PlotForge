@@ -215,12 +215,9 @@ const logOf = (doc: PlotDocument | null) => (doc ? logs.get(doc) ?? logs.set(doc
 /** The name the first Save offers, for a document made from an image. */
 const suggestedNames = new WeakMap<PlotDocument, string>();
 
-/**
- * Show an open document. forge-shell 2.7.10 gives an application no call that activates a tab, so its tab is chosen as
- * from the keyboard.
- */
+/** Show an open document, as a click on its tab does; the active one is only drawn again. */
 function activate(doc: PlotDocument | null): void {
-  if (doc && doc !== app.active()) $("doc-tabs").querySelectorAll('[role="tab"]')[app.documents().indexOf(doc)]?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  if (doc && doc !== app.active()) app.activate(doc);
   else refresh();
 }
 
@@ -372,13 +369,6 @@ document.addEventListener("cut", (event) => {
   if (typing() || window.getSelection()?.toString() || !active?.selection.size) return;
   event.preventDefault();
   void cut();
-});
-
-// Copy from a menu's native role or the browser's own key reaches the page as this event.
-document.addEventListener("copy", (event) => {
-  if (typing() || window.getSelection()?.toString() || !(cellsChosen() || active?.selection.size)) return;
-  event.preventDefault();
-  void copy();
 });
 
 /**

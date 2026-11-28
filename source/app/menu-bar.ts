@@ -146,7 +146,6 @@ const documentItems = (): MenuItemDefinition[] => [
   ]),
 ];
 
-/** File › Import… comes first among PlotForge's File items. */
 const fileItems = (): MenuItemDefinition[] => [action("file.export-results", "Export results…"), action("file.export-xy", "Export XY coordinates…")];
 
 const editItems = (): MenuItemDefinition[] => [
@@ -155,7 +154,7 @@ const editItems = (): MenuItemDefinition[] => [
   action("edit.deselect", "Deselect all", "selection", DESELECT_KEY),
 ];
 
-const BASE_MENU_BAR = defineMenuBar({
+export const MENU_BAR: DefinedMenuBar = defineMenuBar({
   environment: ENVIRONMENT, blocks: BLOCKS, product: config.identity.name, noun: config.document.noun,
   items: {
     file: fileItems(),
@@ -168,32 +167,8 @@ const BASE_MENU_BAR = defineMenuBar({
     help: [],
   },
   menus: [{ id: "document", name: "Document", items: documentItems() }],
-  // PlotForge's own Select all takes its place (below).
-  hide: ["edit.selectAll"], commands: APP_DEFINED,
+  import: true, hide: [], commands: APP_DEFINED,
 });
-
-/** A standard item as PlotForge's own, with the shell's label and key, and no native role. */
-const shellItem = (id: "file.import" | "edit.selectAll", requires: Requires): MenuItemDefinition => {
-  const { label, key } = standardItem(id);
-  return action(id, label!, requires, key!);
-};
-
-/**
- * The checked definition with two standard items added as PlotForge's own, which forge-shell 2.7.10 refuses to take:
- * File › Import…, which it places in no workspace menu; and Edit › Select all, whose native role would select the page
- * in the drawn menus rather than the work surface's objects.
- */
-export const MENU_BAR: DefinedMenuBar = {
-  ...BASE_MENU_BAR,
-  definition: {
-    ...BASE_MENU_BAR.definition,
-    items: {
-      ...BASE_MENU_BAR.definition.items,
-      file: [shellItem("file.import", "document"), ...fileItems()],
-      edit: [shellItem("edit.selectAll", "none"), ...editItems()],
-    },
-  },
-};
 
 /** Whether the document and selection allow an item; the shell adds each item's own need of a document or a selection. */
 export function itemEnabled(state: MenuState, id: string): boolean | undefined {
@@ -212,6 +187,7 @@ export function itemEnabled(state: MenuState, id: string): boolean | undefined {
     return threshold !== null && (choice === "none" || (choice === "colour" || choice === "pick") === state.colourThreshold);
   }
   switch (id) {
+    case "file.import": return state.hasDocument;
     case "file.export": return state.canExport;
     case "file.export-results": case "document.results.clear": return state.hasResults;
     case "file.export-xy": case "document.measure": case "document.label.add": return state.canMeasure;
@@ -228,17 +204,20 @@ export function itemEnabled(state: MenuState, id: string): boolean | undefined {
   }
 }
 
+/** Select all and Copy act on the work surface's objects, so PlotForge takes them from the native roles. */
+const CLAIMED = ["edit.selectAll", "edit.copy"] as const;
+
 /** Set the state the ticks read, and give createApp's `menuState` hook its answer. */
-export function menuHookState(state: MenuState): { hasSelection: boolean; enabled(id: string): boolean | undefined } {
+export function menuHookState(state: MenuState): { hasSelection: boolean; enabled(id: string): boolean | undefined; claim: typeof CLAIMED } {
   current = state;
-  return { hasSelection: state.hasSelection, enabled: (id) => itemEnabled(state, id) };
+  return { hasSelection: state.hasSelection, enabled: (id) => itemEnabled(state, id), claim: CLAIMED };
 }
 
 /** The menus in a state, as createApp builds them. */
 export function plotMenus(state: MenuState): MenuNode[] {
   const own = menuHookState(state);
   return menuBarMenus(MENU_BAR, {
-    hasDocument: state.hasDocument, hasSelection: own.hasSelection, enabled: own.enabled, recent: state.recent, autosave: state.autosave,
+    hasDocument: state.hasDocument, hasSelection: own.hasSelection, enabled: own.enabled, claim: own.claim, recent: state.recent, autosave: state.autosave,
     appearance: state.appearance, showInspector: state.showInspector, showBottomPanel: state.showBottomPanel,
     desktop: state.desktop, nativeAppMenu: state.nativeAppMenu, mac: state.mac,
   });
