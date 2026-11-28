@@ -2,7 +2,8 @@
 // The inspector's Display section: the lookup table of a grey image, Custom's colours, and the display range
 // (brightness and contrast) as two sliders with a live preview, Auto (0.35% saturated) and Reset. Display only:
 // values, measurements and data exports never change.
-import { createButton, createButtonGroup, createField, createRow } from "forge-shell/app/builders";
+import { createTextField } from "forge-shell/app/controls";
+import { createButton, createButtonGroup, createRow } from "forge-shell/app/builders";
 import { editableValue, sliderRow } from "forge-shell/app/inspector-widgets";
 import { setTip } from "forge-shell/app/tips";
 import { autoRange, DEFAULT_DISPLAY, displayProblem, histogram, maxValue, type DisplaySettings, type LutName, type Raster } from "../engine";
@@ -53,13 +54,11 @@ export function renderDisplay(section: HTMLElement, options: DisplayViewOptions)
     setTip(row, "The colours grey values are drawn in; display only.");
     section.append(row);
     if (display.lut === "custom") {
-      const input = Object.assign(document.createElement("input"), { type: "text", value: display.stops.join(" "), spellcheck: false });
-      input.addEventListener("change", () => {
-        const stops = parseStops(input.value);
-        if (!stops) { options.report("Invalid colours. Enter two to five colours written #rrggbb, separated by spaces."); input.value = display.stops.join(" "); return; }
-        apply({ ...display, stops });
-      });
-      const colours = createField("Colours", input);
+      // The field's border is red while the text is not two to five colours; only valid text is applied.
+      const colours = createTextField({
+        label: "Colours", type: "text", value: display.stops.join(" "), width: "fill", disabled: false,
+        validate: (text) => !!parseStops(text), onCommit: (text) => apply({ ...display, stops: parseStops(String(text))! }),
+      }).element;
       setTip(colours, "From the lowest value to the highest, spread evenly; two to five, written #rrggbb.");
       section.append(colours);
     }
