@@ -14,13 +14,13 @@ const colours = (plot: ReturnType<typeof plotOf>) => plot.series.map((series) =>
 test("series follow the palette chosen, at once, for plots made before the change too", () => {
   const plot = plotOf(2);
   assert.deepEqual(colours(plot), [dataColour(DEFAULT_DATA_PALETTE, 0, 2), dataColour(DEFAULT_DATA_PALETTE, 1, 2)]);
-  setDataPalette("colour-blind-safe");
-  try { assert.deepEqual(colours(plot), dataPaletteOf("colour-blind-safe").colours.slice(0, 2)); }
+  setDataPalette("okabe-ito");
+  try { assert.deepEqual(colours(plot), dataPaletteOf("okabe-ito").colours.slice(0, 2)); }
   finally { setDataPalette(DEFAULT_DATA_PALETTE); }
 });
 
 test("a spectrum spreads from its first stop to its last over the series, and again when a series is added", () => {
-  const spectrum = dataPaletteOf("magenta-to-blue"), last = spectrum.colours[spectrum.colours.length - 1];
+  const spectrum = dataPaletteOf("plasma"), last = spectrum.colours[spectrum.colours.length - 1];
   setDataPalette(spectrum.id);
   try {
     const plot = plotOf(3);
@@ -34,13 +34,13 @@ test("a spectrum spreads from its first stop to its last over the series, and ag
 test("a picked colour stays; only it is stored, and an earlier document's stored colours follow the palette", () => {
   const plot = plotOf(2);
   plot.series[1].colour = "#123456";
-  setDataPalette("ocean");
-  try { assert.deepEqual(colours(plot), [dataPaletteOf("ocean").colours[0], "#123456"]); }
+  setDataPalette("tol-bright");
+  try { assert.deepEqual(colours(plot), [dataPaletteOf("tol-bright").colours[0], "#123456"]); }
   finally { setDataPalette(DEFAULT_DATA_PALETTE); }
   const record = JSON.parse(JSON.stringify(plotRecord(plot)));
   assert.deepEqual(record.series.map((series: Record<string, unknown>) => series.ownColour), [undefined, "#123456"]);
   assert.deepEqual(parsePlots([record])[0].series.map((series) => series.colour), [null, "#123456"]);
-  const earlier = { ...record, palette: "orchid", series: record.series.map((series: Record<string, unknown>) => ({ ...series, ownColour: undefined, colour: "#C0504D" })) };
+  const earlier = { ...record, palette: "set-1", series: record.series.map((series: Record<string, unknown>) => ({ ...series, ownColour: undefined, colour: "#C0504D" })) };
   assert.deepEqual(parsePlots([earlier])[0].series.map((series) => series.colour), [null, null]);
 });
 
