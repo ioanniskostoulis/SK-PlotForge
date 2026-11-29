@@ -14,7 +14,10 @@ import type { PlotDocument } from "./plot-document";
 
 // MARK: the graphs' data
 
-/** The histogram as bars (x = a bin's start, `xEnd` its end, y its count), with its statistics in the trace's note. */
+/**
+ * The histogram as bars (x = a bin's start, `xEnd` its end, y its count), with its statistics in the trace's note. With
+ * `log` the counts stay as they are on a logarithmic side (`ranges`, from 1 to the decade above the highest count).
+ */
 export function histogramGraph(result: HistogramResult, log: boolean, colour: string): GraphData {
   const { counts, binWidth } = result;
   const stat = (value: number | null) => (value === null ? "None" : formatMeasure(value));
@@ -24,11 +27,8 @@ export function histogramGraph(result: HistogramResult, log: boolean, colour: st
   ].join("  ");
   return {
     x: { lo: 0, hi: counts.length * binWidth, unit: "grey", name: "grey value" },
-    traces: [{
-      // app-owned: OPEN-101
-      name: "Histogram", unit: log ? "log10(1 + count)" : "count", colour, note,
-      x: counts.map((_, k) => k * binWidth), xEnd: counts.map((_, k) => (k + 1) * binWidth), y: counts.map((n) => (log ? Math.log10(1 + n) : n)),
-    }],
+    traces: [{ name: "Histogram", unit: "count", colour, note, x: counts.map((_, k) => k * binWidth), xEnd: counts.map((_, k) => (k + 1) * binWidth), y: counts }],
+    ...(log ? { ranges: new Map([["count", { lo: 1, hi: 10 ** Math.ceil(Math.log10(counts.reduce((most, n) => Math.max(most, n), 10))), log: true }]]) } : {}),
   };
 }
 
@@ -85,8 +85,7 @@ export class ChartsPane {
   private readonly copies: [(() => void) | null, (() => void) | null] = [null, null];
   private readonly names = [document.createElement("span"), document.createElement("span")] as const;
   private pane: MenuPane | null = null;
-  // app-owned: OPEN-101
-  private readonly log = createCheckbox({ label: "On", checked: false, disabled: false, tip: "Draw the counts as log10(1 + count).", onChange: (on) => { this.histogramLog = on; this.render(); } });
+  private readonly log = createCheckbox({ label: "On", checked: false, disabled: false, tip: "Draw the counts on a logarithmic axis.", onChange: (on) => { this.histogramLog = on; this.render(); } });
   // app-owned: DEF-072
   private readonly prominence = createValueRow({
     label: "", type: "number", value: 0, unit: null, editable: "step", step: 1, width: "fill", disabled: false,

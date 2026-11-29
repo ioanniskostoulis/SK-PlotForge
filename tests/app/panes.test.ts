@@ -15,7 +15,9 @@ test("the histogram's graph data can be drawn, with and without a log scale", ()
     const data = histogramGraph(counted, log, "#0072B2");
     assert.deepEqual(graphDataProblems(data), []);
     assert.equal(data.traces[0].x.length, 16);
-    assert.equal(data.traces[0].unit, log ? "log10(1 + count)" : "count");
+    assert.equal(data.traces[0].unit, "count");
+    assert.deepEqual(Array.from(data.traces[0].y), counted.counts, "the counts are drawn as they are");
+    assert.equal(data.ranges?.get("count")?.log, log || undefined, "a log scale is the graph's own log axis");
   }
 });
 
