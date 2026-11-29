@@ -85,10 +85,9 @@ export class ChartsPane {
   private readonly copies: [(() => void) | null, (() => void) | null] = [null, null];
   private readonly names = [document.createElement("span"), document.createElement("span")] as const;
   private pane: MenuPane | null = null;
-  private readonly log = createCheckbox({ label: "On", checked: false, disabled: false, tip: "Draw the counts on a logarithmic axis.", onChange: (on) => { this.histogramLog = on; this.render(); } });
-  // app-owned: DEF-072
+  private readonly log = createCheckbox({ label: "Log scale", checked: false, disabled: false, tip: "Draw the counts on a logarithmic axis.", onChange: (on) => { this.histogramLog = on; this.render(); } });
   private readonly prominence = createValueRow({
-    label: "", type: "number", value: 0, unit: null, editable: "step", step: 1, width: "fill", disabled: false,
+    label: "Prominence", type: "number", value: 0, unit: null, editable: "step", step: 1, width: "fill", disabled: false,
     tip: "A peak is labelled when its top stands at least this far above the higher of its two valleys. Click to change it.",
     onCommit: (value) => {
       const next = Number(value);
@@ -98,7 +97,7 @@ export class ChartsPane {
       return true;
     },
   });
-  private readonly kind = createValueRow({ label: "", type: "text", value: "None", unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null }); // app-owned: DEF-072
+  private readonly kind = createValueRow({ label: "Profile", type: "text", value: "None", unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null });
   private readonly rows: { log: MenuRow; prominence: MenuRow; kind: MenuRow };
 
   /** The pane's spec for createApp: its rows are made once, and `render` updates them in place. */

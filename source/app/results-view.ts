@@ -73,7 +73,7 @@ export class ResultsPanel {
         this.host.setMeasurements(MEASURE_KEYS.filter((item) => (item === key ? on : takes.includes(item))));
       } });
       this.checks.set(key, check);
-      return { label: "", control: check.element, disabled: false }; // app-owned: DEF-072
+      return { label: MEASURE_LABELS[key], control: check.element, disabled: false };
     });
     this.spec = { menu: [{ title: "Measurements", rows }], subpanes: [{ kind: "preview", title: "Results", note: "No results. Measure an image to add rows.", readout: this.count, fit: "width" }] };
   }

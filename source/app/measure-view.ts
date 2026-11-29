@@ -32,8 +32,8 @@ export interface MeasureHost {
   report(text: string, kind: "info" | "error"): void;
 }
 
-/** A read-only value; the menu row names it, so the value row has no label of its own. */
-const readValue = () => createValueRow({ label: "", type: "text", value: "None", unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null }); // app-owned: DEF-072
+/** A read-only value with its own label (a control that has one spans the menu's row). */
+const readValue = (label: string) => createValueRow({ label, type: "text", value: "None", unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null });
 
 /** One of a button row's buttons, made once; its state and tip are set as the selection changes. */
 const button = (label: string, kind: "button" | "primary", position: readonly [1 | 2, 1 | 2], onClick: () => void) =>
@@ -56,8 +56,8 @@ export class MeasurePane {
 
   private readonly measure = button("Measure", "primary", [1, 1], () => this.host.measure());
   private readonly odStandard = button("OD standard", "button", [1, 1], () => this.host.addDensityPoint());
-  private readonly takes = readValue();
-  private readonly phases = readValue();
+  private readonly takes = readValue("Takes");
+  private readonly phases = readValue("Rows");
   private readonly limit = createCheckbox({ label: "Limit to threshold", checked: false, disabled: false,
     tip: "Take the grey statistics over the phase's pixels of the region only, not all of its pixels.", onChange: (on) => this.host.setImageSetting("limitToThreshold", on) });
   private readonly addPoint = button("Add point", "button", [2, 1], () => this.host.addDensityPoint());
@@ -65,21 +65,21 @@ export class MeasurePane {
     const standard = this.image?.density;
     if (standard) this.host.setDensity(standard.points.length > 1 ? { ...standard, points: standard.points.slice(0, -1) } : undefined);
   });
-  private readonly equation = readValue();
-  private readonly rSquared = readValue();
-  private readonly greyRange = readValue();
+  private readonly equation = readValue("OD");
+  private readonly rSquared = readValue("R²");
+  private readonly greyRange = readValue("Grey range");
   private readonly fit = createDropDown({
     label: "Fit", value: "linear", disabled: false,
     choices: DENSITY_FITS.map((item) => ({ type: "choice" as const, value: item, label: item === "linear" ? "Linear" : "Quadratic", colours: [] })),
     onChange: (item) => { const standard = this.image?.density; if (standard && item !== standard.fit) this.host.setDensity({ ...standard, fit: item as DensityStandard["fit"] }); },
   });
   private readonly rows = {
-    measure: { label: "", control: createButtonRow([this.measure]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
-    odStandard: { label: "", control: createButtonRow([this.odStandard]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
+    measure: { label: "", control: createButtonRow([this.measure]), disabled: true } satisfies MenuRow,
+    odStandard: { label: "", control: createButtonRow([this.odStandard]), disabled: true } satisfies MenuRow,
     takes: { label: "Takes", control: this.takes.element, disabled: true } satisfies MenuRow,
     phases: { label: "Rows", control: this.phases.element, disabled: true } satisfies MenuRow,
-    limit: { label: "", control: this.limit.element, disabled: true } satisfies MenuRow, // app-owned: DEF-072
-    actions: { label: "", control: createButtonRow([this.addPoint, this.removePoint]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
+    limit: { label: "", control: this.limit.element, disabled: true } satisfies MenuRow,
+    actions: { label: "", control: createButtonRow([this.addPoint, this.removePoint]), disabled: true } satisfies MenuRow,
     equation: { label: "OD", control: this.equation.element, disabled: true } satisfies MenuRow,
     rSquared: { label: "R²", control: this.rSquared.element, disabled: true } satisfies MenuRow,
     greyRange: { label: "Grey range", control: this.greyRange.element, disabled: true } satisfies MenuRow,
