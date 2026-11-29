@@ -2,13 +2,11 @@
 // The inspector's Calibration section, for the selected image or for the document's default: how the scale is
 // given (a known length, units per pixel, the document's default, or pixels), its fields, and what it gives (the size
 // of one pixel and of the image after its steps). Fields come from the shell's kit.
-import { createButton, createButtonGroup, createField, createRow } from "forge-shell/app/builders";
 import { setTip } from "forge-shell/app/tips";
-import { createUnitField } from "forge-shell/app/unit-field";
 import {
   calibrationProblem, directScale, formatLength, formatMeasure, knownLength, LENGTH_UNITS, type Calibration, type ImageCalibration, type LengthUnit, type Scale,
 } from "../engine";
-import { selectField } from "./settings-view";
+import { buttonRow, readRow, selectRow, unitRow } from "./fields";
 import { actionsFirst } from "./section-actions";
 
 // MARK: wording
@@ -71,7 +69,7 @@ export function renderCalibration(section: HTMLElement, options: CalibrationView
   const { own, target } = options;
   const choice: CalibrationChoice = own === "pixels" ? "pixels" : own ? own.mode : target === "image" ? "document" : "pixels";
   const choices: CalibrationChoice[] = target === "image" ? ["document", "known", "scale", "pixels"] : ["pixels", "known", "scale"];
-  const choiceRow = selectField("Calibration", choices.map((value): [CalibrationChoice, string] => [value, CHOICE_LABELS[value]]), choice, (next) => {
+  const choiceRow = selectRow("Calibration", choices.map((value): [CalibrationChoice, string] => [value, CHOICE_LABELS[value]]), choice, (next) => {
     const current = own && own !== "pixels" ? own : options.documentDefault;
     options.apply(next === "document" ? null : next === "pixels" ? (target === "image" ? "pixels" : null) : startCalibration(next, current));
   });
@@ -80,21 +78,19 @@ export function renderCalibration(section: HTMLElement, options: CalibrationView
 
   if (own && own !== "pixels") renderFields(section, own, options);
   else if (choice === "document") {
-    const row = createRow("Default", calibrationSummary(options.documentDefault));
+    const row = readRow("Default", calibrationSummary(options.documentDefault));
     setTip(row, "Set the default with nothing selected.");
     section.append(row);
   }
   // Use selected line is the section's action only while a line is selected; drawing one is the Line tool's.
   if (target === "image" && options.useLine && options.selectedLine) {
     const line = options.selectedLine;
-    const use = createButton({ label: "Use selected line", disabled: !line, onClick: () => { if (line) options.useLine!(line.id); } });
-    setTip(use, line ? `Take the pixel length from ${line.name}, then enter its real length; the scale follows the line.` : "Draw a line over a scale bar with the Line tool and select it.");
-    actionsFirst(section, createButtonGroup([use]));
+    actionsFirst(section, buttonRow([{ label: "Use selected line", tip: `Take the pixel length from ${line.name}, then enter its real length; the scale follows the line.`, onClick: () => options.useLine!(line.id) }]));
   }
   if (options.result) {
     const { scale, widthPx, heightPx } = options.result;
-    section.append(createRow("Pixel size", pixelSizeText(scale)));
-    section.append(createRow("Size", `${formatMeasure(widthPx * scale.x)} × ${formatLength(heightPx * scale.y, scale.unit)}`));
+    section.append(readRow("Pixel size", pixelSizeText(scale)));
+    section.append(readRow("Size", `${formatMeasure(widthPx * scale.x)} × ${formatLength(heightPx * scale.y, scale.unit)}`));
   }
 }
 
@@ -107,19 +103,14 @@ function renderFields(section: HTMLElement, calibration: Calibration, options: C
     options.apply(next);
   };
   const field = (label: string, key: "pixelLength" | "realLength" | "aspect", unit: string, tip: string) => {
-    const row = createUnitField({
-      label, unit, value: calibration[key],
-      format: (value, u) => (u ? formatLength(value, u) : formatMeasure(value)), parse: parsePositive,
-      apply: (value) => change({ [key]: value }, label.toLowerCase()), reportError: options.report,
-      invalidMessage: `Invalid ${label.toLowerCase()}. Enter a number above 0.`,
-    }).row;
+    const row = unitRow(label, calibration[key], unit, (value, u) => (u ? formatLength(value, u) : formatMeasure(value)), parsePositive, (value) => change({ [key]: value }, label.toLowerCase()));
     setTip(row, tip);
     section.append(row);
   };
   if (calibration.mode === "known" && calibration.line !== undefined) {
-    const row = createRow("Pixel length", `${formatMeasure(calibration.pixelLength)} px`);
+    const row = readRow("Pixel length", `${formatMeasure(calibration.pixelLength)} px`);
     setTip(row, "The length of the line, in pixels along x of the original image; it follows the line.");
-    section.append(row, createRow("From line", options.followedLine ?? "Removed"));
+    section.append(row, readRow("From line", options.followedLine ?? "Removed"));
     field("Real length", "realLength", calibration.unit, "The real length of the line, such as the length printed on a scale bar.");
   } else if (calibration.mode === "known") {
     field("Pixel length", "pixelLength", "px", "A distance on the original image, in pixels along x, such as a scale bar.");
@@ -127,6 +118,6 @@ function renderFields(section: HTMLElement, calibration: Calibration, options: C
   } else {
     field("Per pixel", "realLength", calibration.unit, "The real width of one pixel.");
   }
-  section.append(selectField("Unit", LENGTH_UNITS.map((value): [LengthUnit, string] => [value, value]), calibration.unit, (unit) => change({ unit }, "unit")));
+  section.append(selectRow("Unit", LENGTH_UNITS.map((value): [LengthUnit, string] => [value, value]), calibration.unit, (unit) => change({ unit }, "unit")));
   field("Aspect ratio", "aspect", "", "The height of a pixel over its width; 1 for square pixels.");
 }

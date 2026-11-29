@@ -6,7 +6,7 @@
 // SSE, RMSE and the points, with Copy and the residual plot). A fit belongs to its series and is computed from the
 // series' cells on every change, so what is shown is always the fit as it is now. It replaces the Fits pane of
 // 2026-11-18, which stood beside Results.
-import { createButton, createButtonGroup, createCheckRow, createEmptyNote, createField, createRow } from "forge-shell/app/builders";
+import { createRow } from "forge-shell/app/builders";
 import { createPartLine, createPartList } from "forge-shell/app/properties";
 import { createDataColourControl } from "forge-shell/app/data-colour";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
@@ -17,7 +17,7 @@ import {
   DEFAULT_EXPRESSION, fitNumber, fitParameterNames, hasOrder, isSmoothing, refit, resolvePlot,
   seriesColour, type DrawnSeries, type FitFormat, type FitKind, type FitLabelBack, type FitLabelPlace, type FitResult, type FitWeights, type LineDash, type PlotSeries, type PlotSources, type ProjectPlot, type SeriesFit,
 } from "../engine";
-import { selectField } from "./settings-view";
+import { buttonRow, checkRow, controlRow, emptyNote, readRow, selectRow } from "./fields";
 
 // MARK: wording
 
@@ -154,13 +154,11 @@ function seriesHost(given: FittingHost, plot: ProjectPlot, series: PlotSeries): 
 export function renderSeriesFits(given: FittingHost, body: HTMLElement, plot: ProjectPlot, series: PlotSeries, drawn: readonly DrawnSeries[], lineOf: (fit: SeriesFit) => FitLine): void {
   const host = seriesHost(given, plot, series);
   const fits = drawn.find((item) => item.series === series)?.fits ?? null;
-  const add = createButton({ label: "Add fit", onClick: () => {
-    const rect = add.getBoundingClientRect();
+  body.append(buttonRow([{ label: "Add fit", tip: "Fit a model to the series' points, or smooth them; a series may have several fits.", onClick: (button) => {
+    const rect = button.getBoundingClientRect();
     showContextMenu(rect.left, rect.bottom + 2, addFitMenu((kind) => host.addFit(series.id, kind)), rect.top);
-  } });
-  setTip(add, "Fit a model to the series' points, or smooth them; a series may have several fits.");
-  body.append(createButtonGroup([add]));
-  if (!series.fits.length) { body.append(createEmptyNote("No fits")); return; }
+  } }], "group"));
+  if (!series.fits.length) { body.append(emptyNote("No fits")); return; }
   body.append(createPartList("Fits", series.fits.map((fit, index) => {
     const result = fits?.find((item) => item.fit === fit)?.result ?? null;
     const actions = lineOf(fit);
@@ -178,11 +176,10 @@ export function renderFit(given: FittingHost, body: HTMLElement, plot: ProjectPl
   const host = seriesHost(given, plot, series);
   const key = `${plot.id}/fitting`;
   chooseFit(series.id, chosen.id);
-  const remove = createButton({ label: "Remove", onClick: () => { host.editSeries((target) => { target.fits = target.fits.filter((fit) => fit.id !== chosen.id); }); removed(); } });
-  setTip(remove, "Remove this fit; the data are unchanged.");
-  const shown = createCheckRow("Draw fit", chosen.enabled, (on) => host.editSeries((target) => { const found = target.fits.find((item) => item.id === chosen.id); if (found) found.enabled = on; }));
+  const remove = buttonRow([{ label: "Remove", tip: "Remove this fit; the data are unchanged.", onClick: () => { host.editSeries((target) => { target.fits = target.fits.filter((fit) => fit.id !== chosen.id); }); removed(); } }]);
+  const shown = checkRow("Draw fit", chosen.enabled, (on) => host.editSeries((target) => { const found = target.fits.find((item) => item.id === chosen.id); if (found) found.enabled = on; }));
   setTip(shown, "Draw this fit on the plot; clear it to hide the fit and its label.");
-  body.append(createButtonGroup([remove]), shown);
+  body.append(remove, shown);
   const result = drawn.find((item) => item.series === series)?.fits.find((item) => item.fit === chosen)?.result ?? "The series cannot be drawn.";
   const set = (patch: Partial<SeriesFit>) => edit((fit) => ({ ...fit, ...patch }));
   const edit = (change: (fit: SeriesFit) => SeriesFit) => host.editSeries((target) => { target.fits = target.fits.map((fit) => (fit.id === chosen.id ? change(fit) : fit)); });
@@ -199,17 +196,17 @@ function textRow(host: FittingHost, label: string, shown: string, current: strin
 
 function modelGroup(host: FittingHost, body: HTMLElement, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void, edit: (change: (fit: SeriesFit) => SeriesFit) => void): void {
   const kinds = FIT_GROUPS.flatMap(([, items]) => items).map((kind) => [kind, FIT_NAMES[kind]] as const);
-  const model = selectField<FitKind>("Model", kinds, fit.kind, (kind) => edit((current) => refit(current, kind)));
+  const model = selectRow<FitKind>("Model", kinds, fit.kind, (kind) => edit((current) => refit(current, kind)));
   setTip(model, "A smoothing follows the data; the other models are fitted to the points by least squares.");
   body.append(model);
   if (isSmoothing(fit.kind)) {
-    const window = selectField("Window", FIT_WINDOWS.map((value) => [String(value), `${value} points`] as const), String(fit.window), (next) => set({ window: Number(next) }));
+    const window = selectRow("Window", FIT_WINDOWS.map((value) => [String(value), `${value} points`] as const), String(fit.window), (next) => set({ window: Number(next) }));
     setTip(window, "How many points each smoothed point is taken from, centred on it; more smooths more.");
     body.append(window);
   }
   if (hasOrder(fit.kind)) {
     const orders = fit.kind === "savitzky-golay" ? [1, 2, 3, 4] : [2, 3, 4, 5, 6];
-    const order = selectField(fit.kind === "gaussians" ? "Peaks" : "Order", orders.map((value) => [String(value), String(value)] as const), String(fit.order), (next) => set({ order: Number(next), start: undefined, fixed: undefined }));
+    const order = selectRow(fit.kind === "gaussians" ? "Peaks" : "Order", orders.map((value) => [String(value), String(value)] as const), String(fit.order), (next) => set({ order: Number(next), start: undefined, fixed: undefined }));
     setTip(order, fit.kind === "polynomial" ? "The polynomial's highest power: 2 is a parabola." : fit.kind === "gaussians" ? "How many Gaussian peaks are fitted together, on one baseline." : "The power of the polynomial fitted in each window; 2 or 3 keeps peaks better than a moving average.");
     body.append(order);
   }
@@ -221,7 +218,7 @@ function modelGroup(host: FittingHost, body: HTMLElement, fit: SeriesFit, result
     body.append(formula);
   }
   if (isSmoothing(fit.kind)) return;
-  const weights = selectField<FitWeights>("Weights", FIT_WEIGHTS.map((value) => [value, FIT_WEIGHT_NAMES[value]] as const), fit.weights ?? "none", (next) => set({ weights: next === "none" ? undefined : next }));
+  const weights = selectRow<FitWeights>("Weights", FIT_WEIGHTS.map((value) => [value, FIT_WEIGHT_NAMES[value]] as const), fit.weights ?? "none", (next) => set({ weights: next === "none" ? undefined : next }));
   setTip(weights, "How much each point counts: all alike, by 1/y as counts are (Poisson), or by 1/y² for an error that grows with y.");
   body.append(weights);
   const end = (label: "From x" | "To x", value: number | null | undefined, which: "from" | "to") => {
@@ -248,7 +245,7 @@ function modelGroup(host: FittingHost, body: HTMLElement, fit: SeriesFit, result
         return { ...current, start: keep(starts), fixed: keep(fixed) };
       }));
     setTip(start, `Where the fit starts ${name} from; Auto takes the model's guess from the data. Type a value near the answer when a fit does not converge.`);
-    const held = createCheckRow(`Hold ${name}`, typeof fit.fixed?.[name] === "number", (on) => edit((current) => {
+    const held = checkRow(`Hold ${name}`, typeof fit.fixed?.[name] === "number", (on) => edit((current) => {
       const fixed = { ...(current.fixed ?? {}) };
       if (on) fixed[name] = current.start?.[name] ?? fitted.find((item) => item.name === name)?.value ?? 1; else delete fixed[name];
       return { ...current, fixed: keep(fixed) };
@@ -276,42 +273,39 @@ export function plotColours(plot: ProjectPlot): string[] {
 }
 
 function lineGroup(host: FittingHost, body: HTMLElement, fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): void {
-  const colour = createField("Colour", fitColourControl(host, fit.colour, (next) => set({ colour: next })));
+  const colour = controlRow("Colour", fitColourControl(host, fit.colour, (next) => set({ colour: next })));
   setTip(colour, `The fit line's colour; Series colour follows its series (now ${host.seriesColour}).`);
-  const width = selectField("Width", [[SERIES, "Series width"] as const, ...FIT_WIDTHS.map((w) => [String(w), `${w} pt`] as const)], fit.lineWidth === null ? SERIES : String(fit.lineWidth), (next) => set({ lineWidth: next === SERIES ? null : Number(next) }));
+  const width = selectRow("Width", [[SERIES, "Series width"] as const, ...FIT_WIDTHS.map((w) => [String(w), `${w} pt`] as const)], fit.lineWidth === null ? SERIES : String(fit.lineWidth), (next) => set({ lineWidth: next === SERIES ? null : Number(next) }));
   setTip(width, "The fit line's width in points; Series width follows its series.");
-  const dash = selectField<LineDash>("Dash", LINE_DASHES.map((item) => [item, DASH_NAMES[item]] as const), fit.dash, (next) => set({ dash: next }));
+  const dash = selectRow<LineDash>("Dash", LINE_DASHES.map((item) => [item, DASH_NAMES[item]] as const), fit.dash, (next) => set({ dash: next }));
   setTip(dash, "Solid, or dashed so that the fit reads apart from the data's own line.");
-  const legend = createCheckRow("Show in legend", fit.legend, (on) => set({ legend: on }));
+  const legend = checkRow("Show in legend", fit.legend, (on) => set({ legend: on }));
   setTip(legend, "Give the fit a row of its own in the legend, under its series, drawn as its line.");
   body.append(colour, width, dash, legend);
 }
 
 function labelGroup(body: HTMLElement, fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): void {
-  const shown = createCheckRow("Show on plot", fit.equation, (on) => set({ equation: on }));
+  const shown = checkRow("Show on plot", fit.equation, (on) => set({ equation: on }));
   setTip(shown, "Write the fit's equation on the plot, in the fit line's colour.");
-  const format = selectField<FitFormat>("Format", (Object.keys(FIT_FORMATS) as FitFormat[]).map((item) => [item, FIT_FORMATS[item]] as const), fit.format, (next) => set({ format: next }), !fit.equation);
+  const format = selectRow<FitFormat>("Format", (Object.keys(FIT_FORMATS) as FitFormat[]).map((item) => [item, FIT_FORMATS[item]] as const), fit.format, (next) => set({ format: next }), !fit.equation);
   setTip(format, "Mathematics typesets the equation as LaTeX does (y = 0.5x²); Plain text writes it as a spreadsheet or program takes it (y = 0.5*x^2).");
-  const stats = createCheckRow("Show R²", fit.stats, (on) => set({ stats: on }));
+  const stats = checkRow("Show R²", fit.stats, (on) => set({ stats: on }), !fit.equation);
   setTip(stats, "Write R² after the equation.");
-  const place = selectField<FitLabelPlace>("Place", (Object.keys(FIT_LABEL_PLACES) as FitLabelPlace[]).map((item) => [item, FIT_LABEL_PLACES[item]] as const), fit.place, (next) => set({ place: next }), !fit.equation);
+  const place = selectRow<FitLabelPlace>("Place", (Object.keys(FIT_LABEL_PLACES) as FitLabelPlace[]).map((item) => [item, FIT_LABEL_PLACES[item]] as const), fit.place, (next) => set({ place: next }), !fit.equation);
   setTip(place, "A corner of the plot area; Auto takes the top corner the legend leaves free. Labels in one corner stand one under another.");
-  const back = selectField<FitLabelBack>("Back", (Object.keys(FIT_LABEL_BACKS) as FitLabelBack[]).map((item) => [item, FIT_LABEL_BACKS[item]] as const), fit.back, (next) => set({ back: next }), !fit.equation);
+  const back = selectRow<FitLabelBack>("Back", (Object.keys(FIT_LABEL_BACKS) as FitLabelBack[]).map((item) => [item, FIT_LABEL_BACKS[item]] as const), fit.back, (next) => set({ back: next }), !fit.equation);
   setTip(back, "White backs the label with the paper, so it reads over the data; Transparent lets the data show through.");
-  if (!fit.equation) (stats.querySelector("input") as HTMLInputElement).disabled = true;
   body.append(shown, format, stats, place, back);
 }
 
 function resultsGroup(host: FittingHost, body: HTMLElement, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void): void {
-  const copy = createButton({ label: "Copy", disabled: typeof result === "string" || isSmoothing(fit.kind), onClick: () => host.copy(fitTableText(host.name, fit, result), "the fit's parameters and statistics") });
-  setTip(copy, "Copy the parameters and statistics as text, to paste into a spreadsheet.");
-  body.append(createButtonGroup([copy]));
-  if (typeof result === "string") { const why = createRow("Status", "Not drawn"); setTip(why, result); body.append(why); return; }
-  if (result.note) { const note = createRow("Note", result.note); setTip(note, result.note); body.append(note); }
-  if (isSmoothing(fit.kind)) { body.append(createRow("Points", String(result.count))); return; }
-  if (result.equation) { const equation = createRow("Equation", result.equation); setTip(equation, result.equation); body.append(equation); }
+  body.append(buttonRow([{ label: "Copy", disabled: typeof result === "string" || isSmoothing(fit.kind), tip: "Copy the parameters and statistics as text, to paste into a spreadsheet.", onClick: () => host.copy(fitTableText(host.name, fit, result), "the fit's parameters and statistics") }], "group"));
+  if (typeof result === "string") { const why = readRow("Status", "Not drawn"); setTip(why, result); body.append(why); return; }
+  if (result.note) { const note = readRow("Note", result.note); setTip(note, result.note); body.append(note); }
+  if (isSmoothing(fit.kind)) { body.append(readRow("Points", String(result.count))); return; }
+  if (result.equation) { const equation = readRow("Equation", result.equation); setTip(equation, result.equation); body.append(equation); }
   for (const p of result.parameters ?? []) {
-    const row = createRow(p.name, p.fixed ? `${number(p.value)} (held)` : `${number(p.value)} ± ${number(p.se)}`);
+    const row = readRow(p.name, p.fixed ? `${number(p.value)} (held)` : `${number(p.value)} ± ${number(p.se)}`);
     setTip(row, p.fixed ? `${p.name} is held at ${number(p.value)}.` : `${p.name} = ${number(p.value)}, standard error ${number(p.se)}; 95% interval ${number(p.low)} to ${number(p.high)}.`);
     body.append(row);
   }
@@ -323,9 +317,9 @@ function resultsGroup(host: FittingHost, body: HTMLElement, fit: SeriesFit, resu
       ["SSE", number(s.sse), "The sum of the squared residuals (weighted, with weights)."],
       ["RMSE", number(s.rmse), "The residuals' root mean square, over the degrees of freedom."],
       ["Points", `${s.n}, ${s.dof} free`, "The points fitted, and the degrees of freedom: points less the parameters fitted."],
-    ] as const) { const row = createRow(label, value); setTip(row, tip); body.append(row); }
+    ] as const) { const row = readRow(label, value); setTip(row, tip); body.append(row); }
   }
-  const residuals = createCheckRow("Plot residuals", fit.residuals, (on) => set({ residuals: on }));
+  const residuals = checkRow("Plot residuals", fit.residuals, (on) => set({ residuals: on }));
   setTip(residuals, "Draw each point's residual, y less the fit, in a small plot under this one, against the same x.");
   body.append(residuals);
 }

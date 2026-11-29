@@ -3,11 +3,10 @@
 // (brightness and contrast) as two sliders with a live preview, Auto (0.35% saturated) and Reset. Display only:
 // values, measurements and data exports never change.
 import { createTextField } from "forge-shell/app/controls";
-import { createButton, createButtonGroup, createRow } from "forge-shell/app/builders";
 import { editableValue, sliderRow } from "forge-shell/app/inspector-widgets";
 import { setTip } from "forge-shell/app/tips";
 import { autoRange, DEFAULT_DISPLAY, displayProblem, histogram, maxValue, type DisplaySettings, type LutName, type Raster } from "../engine";
-import { selectField } from "./settings-view";
+import { buttonRow, readRow, selectRow } from "./fields";
 import { actionsFirst } from "./section-actions";
 
 export const LUT_LABELS: Record<LutName, string> = {
@@ -41,7 +40,7 @@ export interface DisplayViewOptions {
 export function renderDisplay(section: HTMLElement, options: DisplayViewOptions): void {
   const { working } = options;
   const display = options.display ?? DEFAULT_DISPLAY;
-  if (!working) { section.append(createRow("Display", "Not shown")); return; }
+  if (!working) { section.append(readRow("Display", "Not shown")); return; }
   const M = maxValue(working.bitDepth);
   const apply = (next: DisplaySettings) => {
     const problem = displayProblem(next, working.bitDepth);
@@ -50,7 +49,7 @@ export function renderDisplay(section: HTMLElement, options: DisplayViewOptions)
     options.set(plain ? undefined : next);
   };
   if (working.channels === 1) {
-    const row = selectField("Lookup table", Object.entries(LUT_LABELS) as [LutName, string][], display.lut, (lut) => apply({ ...display, lut }));
+    const row = selectRow("Lookup table", Object.entries(LUT_LABELS) as [LutName, string][], display.lut, (lut) => apply({ ...display, lut }));
     setTip(row, "The colours grey values are drawn in; display only.");
     section.append(row);
     if (display.lut === "custom") {
@@ -63,7 +62,7 @@ export function renderDisplay(section: HTMLElement, options: DisplayViewOptions)
       section.append(colours);
     }
   } else {
-    const row = createRow("Lookup table", "Own colours");
+    const row = readRow("Lookup table", "Own colours");
     setTip(row, "A colour image keeps its colours; the display range applies to each channel.");
     section.append(row);
   }
@@ -89,13 +88,12 @@ export function renderDisplay(section: HTMLElement, options: DisplayViewOptions)
     setTip(row, key === "min" ? "Values at or below this are drawn as the table's first colour." : "Values at or above this are drawn as the table's last colour.");
     section.append(row);
   }
-  const auto = createButton({ label: "Auto", onClick: () => {
-    const range = autoRange(allCounts(working));
-    if (!range) { options.report("The image has one value, so it has no range to stretch."); return; }
-    apply({ ...display, ...range });
-  } });
-  setTip(auto, "Stretch the display over the values, leaving 0.35% of the pixels saturated.");
-  const reset = createButton({ label: "Reset", disabled: !options.display, onClick: () => options.set(undefined) });
-  setTip(reset, "Draw the image plainly: Grays over its whole depth.");
-  actionsFirst(section, createButtonGroup([auto, reset]));
+  actionsFirst(section, buttonRow([
+    { label: "Auto", tip: "Stretch the display over the values, leaving 0.35% of the pixels saturated.", onClick: () => {
+      const range = autoRange(allCounts(working));
+      if (!range) { options.report("The image has one value, so it has no range to stretch."); return; }
+      apply({ ...display, ...range });
+    } },
+    { label: "Reset", disabled: !options.display, tip: "Draw the image plainly: Grays over its whole depth.", onClick: () => options.set(undefined) },
+  ]));
 }

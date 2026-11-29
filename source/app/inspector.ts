@@ -3,7 +3,7 @@
 // the image's properties, its step list and the parameters of the current step, and with several the size of the
 // selection. Rows, fields, sliders and rearranging come from the shell's kit.
 import { createMenuPane, type MenuPane } from "forge-shell/app/menu-pane";
-import { createButton, createButtonGroup, createCheckRow, createEmptyNote, createField, createRow } from "forge-shell/app/builders";
+import { createButton, createButtonGroup, createCheckRow, createEmptyNote, createField, createRow, NOTHING_SELECTED } from "forge-shell/app/builders";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { InspectorSections } from "forge-shell/app/inspector-sections";
 import { createPartLine, createPartList, partMenu } from "forge-shell/app/properties";
@@ -12,9 +12,9 @@ import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { attachReorder } from "forge-shell/app/reorder";
 import { setTip } from "forge-shell/app/tips";
 import { shortcutText } from "forge-shell/app/menus";
-import { createUnitField } from "forge-shell/app/unit-field";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, DENSITY_FITS, densityProblem, describeFit, fitDensity, labelledPeaks, dependencyCycle, CALCULATOR_OPERATIONS, type DensityStandard, type TextLabel, BUILT_IN_EXPORT, BUILT_IN_IMAGE, effective, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, histogramOf, isBox, type DisplaySettings, laneProfile, lineProfile, roiMask, type HistogramResult, type Profile, resolveCalibration, type Calibration, type ImageSettings, type MeasureKey, type Roi, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind } from "../engine";
 import { selectField } from "./settings-view";
+import { buttonRow, checkRow, emptyNote, readRow, renameRow, selectRow, unitRow } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { renderCalibration } from "./calibration-view";
@@ -189,12 +189,12 @@ const GAMMA_MIN = 0.1, GAMMA_MAX = 5;
 
 // MARK: rendering
 
-/** A filter's number fields: label, key, unit, tip and the message for a value that cannot be read. */
-const FILTER_FIELDS: Record<"sigma" | "radius" | "weight" | "threshold", [string, "radius" | "weight" | "threshold", string, string, string]> = {
-  sigma: ["Sigma", "radius", "px", "The standard deviation of the Gaussian, in pixels; the kernel reaches 4 sigma.", "Invalid sigma. Enter a number of pixels above 0."],
-  radius: ["Radius", "radius", "px", "The radius of the circular neighbourhood, in pixels, as ImageJ's rank filters take it.", "Invalid radius. Enter a number of pixels from 0.5."],
-  weight: ["Weight", "weight", "", "How much of the blur is taken away, from 0.1 to 0.9; the result is divided by 1 minus the weight.", "Invalid weight. Enter a number from 0.1 to 0.9."],
-  threshold: ["Threshold", "threshold", "", "How far from the neighbourhood's median a value must be to be replaced, in the image's own values.", "Invalid threshold. Enter a number from 0."],
+/** A filter's number fields: label, key, unit and tip. */
+const FILTER_FIELDS: Record<"sigma" | "radius" | "weight" | "threshold", [string, "radius" | "weight" | "threshold", string, string]> = {
+  sigma: ["Sigma", "radius", "px", "The standard deviation of the Gaussian, in pixels; the kernel reaches 4 sigma."],
+  radius: ["Radius", "radius", "px", "The radius of the circular neighbourhood, in pixels, as ImageJ's rank filters take it."],
+  weight: ["Weight", "weight", "", "How much of the blur is taken away, from 0.1 to 0.9; the result is divided by 1 minus the weight."],
+  threshold: ["Threshold", "threshold", "", "How far from the neighbourhood's median a value must be to be replaced, in the image's own values."],
 };
 
 export class Inspector {
@@ -245,7 +245,6 @@ export class Inspector {
       choose: (part) => this.host.choosePart(plot.id, part), mark: (part) => this.host.markPart(plot.id, part), menu: (part) => this.host.partMenu(plot.id, part),
       group: (parent, title, key) => this.sections.group(parent, title, key), nameRow: (name, rename) => this.nameRow(name, { ...rename, label: "Plot name", onError: (message) => this.host.report(message, "error") }),
       edit: (id, change) => this.host.editPlot(id, change), report: (text, kind) => this.host.report(text, kind),
-      button: (label, primary, enabled, action, tip) => this.actionButton(label, primary, enabled, action, tip), buttons: (items) => createButtonGroup(items),
       chosenCells: () => {
         const last = doc.lastCells, table = last ? doc.table(last.id) : null, link = last ? doc.dataLink(last.id) : null;
         const ranges = last && table && link ? selectionRanges(table, last.cells, last.id) : [];
@@ -267,7 +266,7 @@ export class Inspector {
     else {
       // The selection's section stays in its place with nothing selected, showing Nothing selected. (GUIDELINES-CORE,
       // Inspector), so the inspector does not jump as the selection comes and goes.
-      this.section("Selection", "subject").append(createEmptyNote());
+      this.section("Selection", "subject").append(emptyNote(NOTHING_SELECTED));
       this.renderDocumentCalibration(doc);
     }
     // A rebuild that is shorter for a moment clamps the position; the next full one returns to where the person was.
@@ -296,10 +295,9 @@ export class Inspector {
     return this.sections.create(title, key);
   }
 
-  /** A text action with its tooltip, and the shared symbol before its label where the action has one (Copy). */
-  private actionButton(label: string, primary: boolean, enabled: boolean, onClick: () => void, tip: string, icon: string | null = null): HTMLButtonElement {
+  /** A text action with its tooltip: the Document section's Import… and Export…, and the Measure pane's menu. */
+  private actionButton(label: string, primary: boolean, enabled: boolean, onClick: () => void, tip: string): HTMLButtonElement {
     const button = createButton({ label, primary, disabled: !enabled, onClick });
-    if (icon) { button.textContent = ""; button.insertAdjacentHTML("beforeend", icon); button.append(Object.assign(document.createElement("span"), { textContent: label })); }
     setTip(button, tip);
     return button;
   }
@@ -326,12 +324,12 @@ export class Inspector {
       validate: (next) => validateName(next), apply: (next) => this.host.renameDocument(next.trim()),
       onError: (message) => this.host.report(message, "error"),
     } : null);
-    const file = createRow("File", doc?.path ? doc.path.split(/[\\/]/).pop()! : "Not saved");
+    const file = readRow("File", doc?.path ? doc.path.split(/[\\/]/).pop()! : "Not saved");
     if (doc?.path) setTip(file, `Saved at ${doc.path}.`);
     // A toggle of the subject sits at the foot of its section.
-    const snap = createCheckRow("Snap to grid", doc?.project.grid.snap ?? true, (on) => this.host.setSnap(on));
+    const snap = checkRow("Snap to grid", doc?.project.grid.snap ?? true, (on) => this.host.setSnap(on));
     setTip(snap, "Move images in grid steps; hold Option while dragging to place them freely.");
-    section.append(name, file, createRow("Images", String(doc?.project.images.length ?? 0)), ...(doc?.project.data.length ? [createRow("Data", String(doc.project.data.length))] : []), createRow("Grid", `${doc?.project.grid.spacing ?? 16} px`), snap);
+    section.append(name, file, readRow("Images", String(doc?.project.images.length ?? 0)), ...(doc?.project.data.length ? [readRow("Data", String(doc.project.data.length))] : []), readRow("Grid", `${doc?.project.grid.spacing ?? 16} px`), snap);
   }
 
   /**
@@ -349,12 +347,12 @@ export class Inspector {
     if (!table || !ranges.length) return group;
     // What each chosen range is to a plot, as Origin's Plot Setup designates columns; plots are made from the toolbar.
     for (const item of plan.ranges) {
-      const field = selectField<RangeRole>(label(item.cells), (item.numeric ? RANGE_ROLES : TEXT_ROLES).map((role) => [role, RANGE_ROLE_NAMES[role]] as const), item.role,
+      const field = selectRow<RangeRole>(label(item.cells), (item.numeric ? RANGE_ROLES : TEXT_ROLES).map((role) => [role, RANGE_ROLE_NAMES[role]] as const), item.role,
         (role) => this.host.setCellRole(item.cells, role));
       setTip(field, item.numeric ? "What these cells are to the plot: X, Y (against the nearest X chosen before it), Y error (± bars for the Y before it), Label (text by each point of the Y before it) or Skip." : "These cells hold text: Label writes it by each point of the Y before it; Skip leaves them out.");
       group.append(field);
     }
-    const reference = createRow("Cells", ranges.map((range) => rangeReference(range, sheet, table).replace(/^.*!/, "")).join(", "));
+    const reference = readRow("Cells", ranges.map((range) => rangeReference(range, sheet, table).replace(/^.*!/, "")).join(", "));
     setTip(reference, `${ranges.length === 1 ? "The chosen cells" : "The chosen columns"} of ${sheet}, as Origin and Excel write them.`);
     if (ranges.length === 1) group.append(reference);
     if (ranges.length === 1) {
@@ -380,15 +378,15 @@ export class Inspector {
     if (headings.length) {
       const first = (ranges[0].rows?.first ?? 0) + 1;
       const names = headings.map((item) => (item.unit ? `${item.name} (${item.unit})` : item.name)).join(", ");
-      group.append(createButtonGroup([this.actionButton(`Name from row ${first}`, false, true, () => this.host.nameFromFirstRow(),
-        `Name the cells below row ${first} by its text, as Excel's Create from Selection: ${names}.`)]));
+      group.append(buttonRow([{ label: `Name from row ${first}`, onClick: () => this.host.nameFromFirstRow(),
+        tip: `Name the cells below row ${first} by its text, as Excel's Create from Selection: ${names}.` }]));
     }
     return group;
   }
 
   /** A Name row that renames in place (click or F2); a plain row without `options`. */
   private nameRow(name: string, options: RenameOptions | null): HTMLElement {
-    return createRow("Name", name, document, options ?? undefined);
+    return options ? renameRow("Name", options) : readRow("Name", name);
   }
 
   /** The document's default calibration, with nothing selected. */
@@ -420,15 +418,15 @@ export class Inspector {
       apply: (next) => this.host.renameImage(image.id, next.trim()), onError: (message) => this.host.report(message, "error"),
     });
     const state = doc.images.get(image.id);
-    const file = createRow("File", image.file);
+    const file = readRow("File", image.file);
     setTip(file, image.embedded ? "Pasted, and kept inside the document; it has no file of its own." : image.path ? `Read-only original at ${image.path}.` : "Read-only original; the browser preview gives no folder.");
     this.section("Image", "subject").append(name, file,
-      createRow("Status", state?.kind === "missing" ? "Missing" : state?.kind === "unreadable" ? "Unreadable" : state?.kind === "loading" ? "Loading" : image.embedded ? "Inside the document" : "Linked, read-only"),
-      createRow("Format", FORMAT_LABELS[image.source.format]),
-      createRow("Pixels", `${image.source.widthPx} × ${image.source.heightPx}`),
-      createRow("Bit depth", `${image.source.bitDepth} bit`),
-      createRow("Colour", COLOUR_LABELS[image.source.colour]),
-      createRow("File size", fileSize(image.source.bytes)));
+      readRow("Status", state?.kind === "missing" ? "Missing" : state?.kind === "unreadable" ? "Unreadable" : state?.kind === "loading" ? "Loading" : image.embedded ? "Inside the document" : "Linked, read-only"),
+      readRow("Format", FORMAT_LABELS[image.source.format]),
+      readRow("Pixels", `${image.source.widthPx} × ${image.source.heightPx}`),
+      readRow("Bit depth", `${image.source.bitDepth} bit`),
+      readRow("Colour", COLOUR_LABELS[image.source.colour]),
+      readRow("File size", fileSize(image.source.bytes)));
   }
 
   /** Where the image sits on the work surface; folded, as it changes least. */
@@ -438,7 +436,6 @@ export class Inspector {
       apply: (key, value) => this.host.moveImage(image.id, key === "x" ? value : image.x, key === "y" ? value : image.y),
       tips: { width: "The image's width in pixels, after its steps; it is drawn a pixel to a pixel.", height: "The image's height in pixels, after its steps; it is drawn a pixel to a pixel." },
       angle: { value: image.angle ?? 0, apply: (degrees) => this.host.turnImage(image.id, degrees) },
-      report: (message) => this.host.report(message, "error"),
     });
   }
 
@@ -660,14 +657,13 @@ export class Inspector {
   private renderLabels(image: ProjectImage): void {
     const section = this.section("Labels", "labels");
     const labels = image.labels ?? [];
-    const add = createButton({ label: "Add label", onClick: () => this.host.addLabel() });
-    setTip(add, "Add a text label at the centre of the selected region, or of the image. Labels are drawn over the image and kept out of its pixels.");
-    const remove = createButton({ label: "Remove last", disabled: !labels.length, onClick: () => this.host.removeLabel(labels.at(-1)!.id) });
-    setTip(remove, "Remove the last label.");
-    actionsFirst(section, createButtonGroup([add, remove]));
-    if (!labels.length) section.append(createRow("Labels", "None"));
+    actionsFirst(section, buttonRow([
+      { label: "Add label", tip: "Add a text label at the centre of the selected region, or of the image. Labels are drawn over the image and kept out of its pixels.", onClick: () => this.host.addLabel() },
+      { label: "Remove last", disabled: !labels.length, tip: "Remove the last label.", onClick: () => this.host.removeLabel(labels.at(-1)!.id) },
+    ]));
+    if (!labels.length) section.append(readRow("Labels", "None"));
     labels.forEach((label, index) => {
-      const text = createRow(`${index + 1}. Text`, label.text, document, {
+      const text = renameRow(`${index + 1}. Text`, {
         current: () => label.text, label: "Label text", validate: (value) => (value.trim() && value.length <= 200 ? null : "Enter some text, at most 200 characters."),
         apply: (value) => this.host.changeLabel(label.id, { text: value }), onError: (message) => this.host.report(message, "error"),
       });
@@ -689,7 +685,7 @@ export class Inspector {
     const ready = doc.ready(image.id);
     const section = this.section("Steps", "steps");
     if (ready?.decoded.conversions.length) {
-      const row = createRow("On import", conversionText(ready.decoded.conversions));
+      const row = readRow("On import", conversionText(ready.decoded.conversions));
       setTip(row, "Import made these changes to reach a grey or RGB image; the file is unchanged.");
       section.append(row);
     }
@@ -717,18 +713,16 @@ export class Inspector {
       return line;
     });
     const list = createPartList("Steps", lines);
-    if (!image.steps.length) list.append(createEmptyNote("No steps"));
+    if (!image.steps.length) list.append(emptyNote("No steps"));
     attachReorder(list, { items: () => [...list.querySelectorAll<HTMLElement>(".part-line")], axis: "y", onMove: (from, to) => this.host.moveStep(from, to) });
     section.append(list);
-        const add = createButton({ label: "Add step", onClick: () => {
-      const rect = add.getBoundingClientRect();
-      showContextMenu(rect.left, rect.bottom + 2, addStepMenu((id) => this.host.addStep(id)), rect.top);
-    } });
-    add.disabled = !ready;
-    setTip(add, ready ? "Add a step at the end of the list." : "The image must be shown before steps can be added.");
-    const remove = createButton({ label: "Remove", disabled: !current, onClick: () => { if (current) this.host.removeStep(current); } });
-    setTip(remove, "Remove the current step.");
-    actionsFirst(section, createButtonGroup([add, remove]));
+    actionsFirst(section, buttonRow([
+      { label: "Add step", disabled: !ready, tip: ready ? "Add a step at the end of the list." : "The image must be shown before steps can be added.", onClick: (button) => {
+        const rect = button.getBoundingClientRect();
+        showContextMenu(rect.left, rect.bottom + 2, addStepMenu((id) => this.host.addStep(id)), rect.top);
+      } },
+      { label: "Remove", disabled: !current, tip: "Remove the current step.", onClick: () => { if (current) this.host.removeStep(current); } },
+    ]));
     if (this.focusCurrent) { this.focusCurrent = false; requestAnimationFrame(() => list.querySelector<HTMLElement>('.part-line[aria-selected="true"]')?.focus()); }
 
     const step = image.steps.find((item) => item.id === current);
@@ -744,51 +738,47 @@ export class Inspector {
     const change = (patch: Partial<Step>) => this.host.changeStep(step.id, patch);
     const report = (message: string) => this.host.report(message, "error");
     const M = maxValue(before.bitDepth);
-    const valueField = (label: string, key: string, value: number, unit: string, tip: string, invalid: string) => {
-      const field = createUnitField({
-        label, unit, value, format: unit ? formatPx : formatValue, parse: unit ? parsePx : parseValue,
-        apply: (next) => change({ [key]: next } as Partial<Step>), reportError: report, invalidMessage: invalid,
-      });
-      setTip(field.row, tip);
-      section.append(field.row);
+    const valueField = (label: string, key: string, value: number, unit: string, tip: string) => {
+      const field = unitRow(label, value, unit, unit ? formatPx : formatValue, unit ? parsePx : parseValue, (next) => change({ [key]: next } as Partial<Step>));
+      setTip(field, tip);
+      section.append(field);
     };
     if (step.type === "grey") {
-      const row = selectField("Method", Object.entries(GREY_METHOD_LABELS), step.method, (method) => change({ method } as Partial<Step>));
+      const row = selectRow("Method", Object.entries(GREY_METHOD_LABELS), step.method, (method) => change({ method } as Partial<Step>));
       setTip(row, "Luminance weighs red, green and blue by 0.299, 0.587 and 0.114 (Rec. 601).");
       section.append(row);
     } else if (step.type === "8-bit") {
-      const row = selectField("Mapping", Object.entries(MAPPING_LABELS), step.mapping, (mapping) => change({ mapping } as Partial<Step>));
+      const row = selectRow("Mapping", Object.entries(MAPPING_LABELS), step.mapping, (mapping) => change({ mapping } as Partial<Step>));
       setTip(row, "Min-max stretches the image's own range to 0 to 255; a fixed range clips outside it.");
       section.append(row);
       // The range's ends apply only to a fixed range: left out otherwise, not greyed (Applies or absent).
       if (step.mapping === "range") {
-        valueField("Low", "low", step.low, "", `The value that becomes 0, from 0 to ${M}.`, "Invalid low value. Enter a whole number.");
-        valueField("High", "high", step.high, "", `The value that becomes 255, from 0 to ${M}.`, "Invalid high value. Enter a whole number.");
+        valueField("Low", "low", step.low, "", `The value that becomes 0, from 0 to ${M}.`);
+        valueField("High", "high", step.high, "", `The value that becomes 255, from 0 to ${M}.`);
       }
     } else if (step.type === "crop") {
-      const edit = createButton({ label: "Edit on image", onClick: () => this.host.editCrop() });
-      setTip(edit, "Turn on the Crop tool: the image is shown uncropped with the box; drag the box, an edge or a corner to change it. Esc or the Select tool shows it cropped again.");
-      actionsFirst(section, createButtonGroup([edit]));
-      const input = createRow("Image", `${before.widthPx} × ${before.heightPx} px`);
+      actionsFirst(section, buttonRow([{ label: "Edit on image", onClick: () => this.host.editCrop(),
+        tip: "Turn on the Crop tool: the image is shown uncropped with the box; drag the box, an edge or a corner to change it. Esc or the Select tool shows it cropped again." }]));
+      const input = readRow("Image", `${before.widthPx} × ${before.heightPx} px`);
       setTip(input, "The image this step receives; the image stays shown cropped unless the Crop tool is on.");
       section.append(input);
-      valueField("X", "x", step.x, "px", "The left edge of the rectangle, in pixels of the image this step receives.", "Invalid X. Enter a whole number of pixels.");
-      valueField("Y", "y", step.y, "px", "The top edge of the rectangle, in pixels of the image this step receives.", "Invalid Y. Enter a whole number of pixels.");
-      valueField("Width", "width", step.width, "px", "The width of the rectangle, in pixels.", "Invalid width. Enter a whole number of pixels.");
-      valueField("Height", "height", step.height, "px", "The height of the rectangle, in pixels.", "Invalid height. Enter a whole number of pixels.");
+      valueField("X", "x", step.x, "px", "The left edge of the rectangle, in pixels of the image this step receives.");
+      valueField("Y", "y", step.y, "px", "The top edge of the rectangle, in pixels of the image this step receives.");
+      valueField("Width", "width", step.width, "px", "The width of the rectangle, in pixels.");
+      valueField("Height", "height", step.height, "px", "The height of the rectangle, in pixels.");
     } else if (step.type === "rotate") {
-      section.append(selectField("Angle", Object.entries(TURN_LABELS), String(step.quarterTurns), (turns) => change({ quarterTurns: Number(turns) } as Partial<Step>)));
+      section.append(selectRow("Angle", Object.entries(TURN_LABELS), String(step.quarterTurns), (turns) => change({ quarterTurns: Number(turns) } as Partial<Step>)));
     } else if (step.type === "canvas") {
-      const input = createRow("Image", `${before.widthPx} × ${before.heightPx} px`);
+      const input = readRow("Image", `${before.widthPx} × ${before.heightPx} px`);
       setTip(input, "The image this step receives. A canvas of the same size with the image moved is a translation.");
       section.append(input);
-      valueField("Width", "width", step.width, "px", "The canvas's width, in pixels.", "Invalid width. Enter a whole number of pixels from 1.");
-      valueField("Height", "height", step.height, "px", "The canvas's height, in pixels.", "Invalid height. Enter a whole number of pixels from 1.");
-      valueField("X", "x", step.x, "px", "Where the image's left edge goes on the canvas; negative cuts the left side off.", "Invalid X. Enter a whole number of pixels.");
-      valueField("Y", "y", step.y, "px", "Where the image's top edge goes on the canvas; negative cuts the top off.", "Invalid Y. Enter a whole number of pixels.");
-      valueField("Background", "value", step.value, "", `The value of the canvas outside the image, from 0 to ${M}, in every channel.`, "Invalid background. Enter a whole number.");
+      valueField("Width", "width", step.width, "px", "The canvas's width, in pixels.");
+      valueField("Height", "height", step.height, "px", "The canvas's height, in pixels.");
+      valueField("X", "x", step.x, "px", "Where the image's left edge goes on the canvas; negative cuts the left side off.");
+      valueField("Y", "y", step.y, "px", "Where the image's top edge goes on the canvas; negative cuts the top off.");
+      valueField("Background", "value", step.value, "", `The value of the canvas outside the image, from 0 to ${M}, in every channel.`);
     } else if (step.type === "flip") {
-      section.append(selectField("Axis", Object.entries(AXIS_LABELS), step.axis, (axis) => change({ axis } as Partial<Step>)));
+      section.append(selectRow("Axis", Object.entries(AXIS_LABELS), step.axis, (axis) => change({ axis } as Partial<Step>)));
     } else if (step.type === "levels") {
       this.levelSlider(section, step, "black", "Black point", 0, M, `Values at or below this become 0. From 0 to ${M}.`);
       this.levelSlider(section, step, "white", "White point", 0, M, `Values at or above this become ${M}. From 0 to ${M}.`);
@@ -796,40 +786,41 @@ export class Inspector {
     } else if (step.type === "filter") {
       this.renderFilter(section, step, change, report);
     } else if (step.type === "fill") {
-      section.append(createRow("Region", step.region.name));
-      const area = selectField("Area", [["inside", "Inside the region"], ["outside", "Outside the region"]], step.outside ? "outside" : "inside", (value) => change({ outside: value === "outside" } as Partial<Step>));
+      section.append(readRow("Region", step.region.name));
+      const area = selectRow("Area", [["inside", "Inside the region"], ["outside", "Outside the region"]], step.outside ? "outside" : "inside", (value) => change({ outside: value === "outside" } as Partial<Step>));
       setTip(area, "Fill the region's pixels, or clear everything outside it.");
       section.append(area);
-      this.numberRow(section, step.value, "Value", "", (value) => change({ value } as Partial<Step>), `The value given to every channel, from 0 to ${M}.`, `Invalid value. Enter a whole number from 0 to ${M}.`);
+      this.numberRow(section, step.value, "Value", "", (value) => change({ value } as Partial<Step>), `The value given to every channel, from 0 to ${M}.`);
     } else if (step.type === "math") {
-      const operation = selectField("Operation", Object.entries(MATH_LABELS), step.operation, (value) => change({ operation: value } as Partial<Step>));
+      const operation = selectRow("Operation", Object.entries(MATH_LABELS), step.operation, (value) => change({ operation: value } as Partial<Step>));
       setTip(operation, `${MATH_TIPS[step.operation]} Results are rounded and kept from 0 to ${M}.`);
       section.append(operation);
-      if (step.operation !== "log") this.numberRow(section, step.value, "Value", "", (value) => change({ value } as Partial<Step>), "The value the operation uses.", "Invalid value. Enter a number.");
+      if (step.operation !== "log") this.numberRow(section, step.value, "Value", "", (value) => change({ value } as Partial<Step>), "The value the operation uses.");
     } else if (step.type === "contrast") {
-      const method = selectField("Method", Object.entries(CONTRAST_LABELS), step.method, (value) => change({ method: value } as Partial<Step>));
+      const method = selectRow("Method", Object.entries(CONTRAST_LABELS), step.method, (value) => change({ method: value } as Partial<Step>));
       setTip(method, step.method === "normalize" ? "Stretch the values to the full range, leaving a few pixels saturated at each end." : "Spread the values so that each level holds about as many pixels.");
       section.append(method);
-      if (step.method === "normalize") this.numberRow(section, step.saturated, "Saturated", "%", (saturated) => change({ saturated } as Partial<Step>), "The share of pixels pushed to 0 or the maximum, half at each end.", "Invalid percentage. Enter a number from 0 to below 100.");
+      if (step.method === "normalize") this.numberRow(section, step.saturated, "Saturated", "%", (saturated) => change({ saturated } as Partial<Step>), "The share of pixels pushed to 0 or the maximum, half at each end.");
     } else if (step.type === "calculator") {
       const doc = this.lastDoc!;
-      const operation = selectField("Operation", CALCULATOR_OPERATIONS.map((op) => [op, CALCULATOR_LABELS[op]]), step.operation, (value) => change({ operation: value } as Partial<Step>));
+      const operation = selectRow("Operation", CALCULATOR_OPERATIONS.map((op) => [op, CALCULATOR_LABELS[op]]), step.operation, (value) => change({ operation: value } as Partial<Step>));
       setTip(operation, `${CALCULATOR_TIPS[step.operation]} Results are rounded and kept from 0 to ${M}.`);
       section.append(operation);
       // An image that reads this one cannot be chosen, so that no image depends on itself.
       const choices = doc.project.images.filter((other) => other.id !== image.id && !dependencyCycle(doc.project.images, image.id, [{ type: "calculator", enabled: true, imageId: other.id }]));
-      const other = selectField("Other image", [["", "Choose…"], ...choices.map((item) => [item.id, item.name] as [string, string])], step.imageId, (imageId) => change({ imageId } as Partial<Step>));
+      const held: [string, string][] = step.imageId && !choices.some((item) => item.id === step.imageId) ? [[step.imageId, doc.image(step.imageId)?.name ?? "A missing image"]] : [];
+      const other = selectRow("Other image", [["", "Choose…"], ...choices.map((item) => [item.id, item.name] as [string, string]), ...held], step.imageId, (imageId) => change({ imageId } as Partial<Step>));
       setTip(other, "The image to combine with this one; the result of its own steps is read. It must have the same size, channels and depth.");
       section.append(other);
       const name = doc.image(step.imageId)?.name;
-      const reads = createRow("Reads", name ? `${name}, after its steps` : "No image");
+      const reads = readRow("Reads", name ? `${name}, after its steps` : "No image");
       setTip(reads, "This image's result depends on the other image: changing its steps changes this result. Its file is only read.");
       section.append(reads);
     } else if (step.type === "paste") {
       const name = this.lastDoc?.image(step.imageId)?.name;
-      const pasted = createRow("Pasted image", name ?? "Missing");
+      const pasted = readRow("Pasted image", name ?? "Missing");
       setTip(pasted, "Kept in the document; its result is read, never changed.");
-      const into = createRow("Into", step.region.name);
+      const into = readRow("Into", step.region.name);
       setTip(into, "Only the pixels inside this region change, from its top-left corner. The original file is unchanged.");
       section.append(pasted, into);
     } else if (step.type === "threshold") {
@@ -837,7 +828,7 @@ export class Inspector {
     } else if (step.type === "mask") {
       renderMaskStep(section, step, thresholdStep(image.steps)?.phases ?? [], change, report);
     } else {
-      section.append(createRow("Values", `${M} minus each value`));
+      section.append(readRow("Values", `${M} minus each value`));
     }
   }
 
@@ -845,7 +836,7 @@ export class Inspector {
   private renderThresholdStep(section: HTMLElement, image: ProjectImage, step: Extract<Step, { type: "threshold" }>): void {
     const doc = this.lastDoc!, working = doc.ready(image.id)?.working ?? null;
     if (!step.enabled) {
-      const off = createRow("Phases", `${step.phases.length}, off`);
+      const off = readRow("Phases", `${step.phases.length}, off`);
       setTip(off, "The step is off, so no masks are made and every pixel is measured. Turn it on to see and change its phases.");
       section.append(off);
       return;
@@ -863,28 +854,19 @@ export class Inspector {
   }
 
   /** A number typed in, with an optional unit, in the shared field layout. */
-  private numberRow(section: HTMLElement, value: number, label: string, unit: string, apply: (value: number) => void, tip: string, invalid: string): void {
-    const field = createUnitField({
-      label, unit, value, format: (v, u) => (u ? `${v} ${u}` : String(v)), parse: (text) => parseNumber(text, unit),
-      apply: (next) => (Number.isFinite(next) ? apply(next) : this.host.report(invalid, "error")), reportError: (message) => this.host.report(message, "error"), invalidMessage: invalid,
-    });
-    setTip(field.row, tip);
-    section.append(field.row);
+  private numberRow(section: HTMLElement, value: number, label: string, unit: string, apply: (value: number) => void, tip: string): void {
+    const field = unitRow(label, value, unit, (v, u) => (u ? `${v} ${u}` : String(v)), parseNumber, apply);
+    setTip(field, tip);
+    section.append(field);
   }
 
   /** A filter step: its kind, then the options that kind reads (`FILTER_VALUES`). */
   private renderFilter(section: HTMLElement, step: Extract<Step, { type: "filter" }>, change: (patch: Partial<Step>) => void, report: (message: string) => void): void {
-    const kind = selectField("Filter", Object.entries(FILTER_LABELS), step.filter, (filter) => change({ filter } as Partial<Step>));
+    const kind = selectRow("Filter", Object.entries(FILTER_LABELS), step.filter, (filter) => change({ filter } as Partial<Step>));
     setTip(kind, FILTER_TIPS[step.filter]);
     section.append(kind);
-    const numberField = (label: string, key: "radius" | "weight" | "threshold", unit: string, tip: string, invalid: string) => {
-      const field = createUnitField({
-        label, unit, value: step[key], format: (value, u) => (u ? `${value} ${u}` : String(value)), parse: (text) => parseNumber(text, unit),
-        apply: (value) => change({ [key]: value } as Partial<Step>), reportError: report, invalidMessage: invalid,
-      });
-      setTip(field.row, tip);
-      section.append(field.row);
-    };
+    const numberField = (label: string, key: "radius" | "weight" | "threshold", unit: string, tip: string) =>
+      this.numberRow(section, step[key], label, unit, (value) => change({ [key]: value } as Partial<Step>), tip);
     const sigma = SIGMA_FILTERS.includes(step.filter);
     for (const key of FILTER_VALUES[step.filter]) numberField(...(key === "radius" && sigma ? FILTER_FIELDS.sigma : FILTER_FIELDS[key]));
     if (step.filter === "convolve") {
@@ -904,7 +886,7 @@ export class Inspector {
       row.classList.add("area");
       setTip(row, "One row per line, weights separated by spaces; applied as written, centred on each pixel.");
       section.append(row);
-      const normalize = createCheckRow("Normalise", step.normalize, (on) => change({ normalize: on } as Partial<Step>));
+      const normalize = checkRow("Normalise", step.normalize, (on) => change({ normalize: on } as Partial<Step>));
       setTip(normalize, "Divide by the sum of the weights, when it is not 0, so the brightness stays the same.");
       section.append(normalize);
     }
@@ -943,9 +925,9 @@ export class Inspector {
     const plural = (n: number, noun: string) => (n ? `${n} ${noun}${n === 1 ? "" : "s"}` : "");
     const count = [plural(images, "image"), plural(sheets, "worksheet"), plural(plots, "plot")].filter(Boolean).join(", ");
     const kinds = [images, sheets, plots].filter(Boolean).length;
-    this.section(kinds > 1 ? "Selection" : sheets ? "Worksheets" : plots ? "Plots" : "Images", "subject").append(createRow("Selected", count));
+    this.section(kinds > 1 ? "Selection" : sheets ? "Worksheets" : plots ? "Plots" : "Images", "subject").append(readRow("Selected", count));
     renderPlacement(this.section("Placement", "placement"), {
-      noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top }, report: (message) => this.host.report(message, "error"),
+      noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top },
     });
   }
 }

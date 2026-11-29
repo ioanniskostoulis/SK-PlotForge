@@ -7,14 +7,13 @@ import { createRow } from "forge-shell/app/builders";
 import { drawIcon } from "forge-shell/app/canvas-icons";
 import { roleFont } from "forge-shell/app/fonts";
 import { setTip } from "forge-shell/app/tips";
-import { createUnitField } from "forge-shell/app/unit-field";
 import {
   columnLetters, headingText, ROWS_TOP, SHEET, tabLayout, sheetAxes, scrollAlong,
   columnTitle, DATA_EXTENSIONS, formatDate, DATA_FORMAT_LABELS, DELIMITER_NAMES, DELIMITERS, formatMeasure, parseRangeInput, cellsText,
   type DataColumn, type NamedRange, type DataTable, type DataReadOptions, type DecimalMark, type Delimiter, type LoadedData, type ProjectData,
   type SheetSelection,
 } from "../engine";
-import { selectField } from "./settings-view";
+import { readRow, selectRow, unitRow } from "./fields";
 import { crisp, drawAcrylic } from "./crisp";
 import { renderPlacement } from "./placement-view";
 
@@ -430,22 +429,22 @@ export function renderDataSections(host: DataSectionsHost, link: ProjectData, ot
     validate: (next) => (others.some((other) => other !== link && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
     apply: (next) => host.rename(link.id, next.trim()),
   });
-  const file = createRow("File", link.file);
+  const file = readRow("File", link.file);
   setTip(file, link.path ? `Read-only: shown as it is at ${link.path}, never written. Name its cells to label them in plots.` : "Read-only: shown as it is, never written; the browser preview gives no folder.");
-  const status = createRow("Status", STATUS_TEXT(state));
+  const status = readRow("Status", STATUS_TEXT(state));
   if (state?.kind === "unreadable") setTip(status, state.reason);
   host.section("Worksheet", "subject").append(host.actions(loaded?.table ?? null), name, file, status,
-    createRow("Format", DATA_FORMAT_LABELS[link.source.format]),
-    createRow("Rows", loaded ? loaded.table.rows.toLocaleString("en") : "—"),
-    createRow("Columns", loaded ? String(loaded.table.columns.length) : "—"),
-    createRow("File size", host.fileSize(link.source.bytes)));
+    readRow("Format", DATA_FORMAT_LABELS[link.source.format]),
+    readRow("Rows", loaded ? loaded.table.rows.toLocaleString("en") : "—"),
+    readRow("Columns", loaded ? String(loaded.table.columns.length) : "—"),
+    readRow("File size", host.fileSize(link.source.bytes)));
   renderReading(host, link, state);
   if (!loaded) return;
   const own = names.filter((name) => name.data === link.id);
   if (own.length) {
     const section = host.section("Names", "columns");
     for (const name of own) {
-      const row = createRow(name.unit ? `${name.name} (${name.unit})` : name.name, cellsText(name, loaded.table));
+      const row = readRow(name.unit ? `${name.name} (${name.unit})` : name.name, cellsText(name, loaded.table));
       row.classList.add("data-column-row");
       row.tabIndex = 0;
       setTip(row, `${name.name} names ${cellsText(name, loaded.table)}. Select it to choose those cells.`);
@@ -463,7 +462,7 @@ export function renderDataSections(host: DataSectionsHost, link: ProjectData, ot
 function renderSheetPlacement(host: DataSectionsHost, link: ProjectData): void {
   renderPlacement(host.section("Placement", "placement"), {
     noun: "the worksheet", box: link, min: { width: SHEET.minWidth, height: SHEET.minHeight },
-    apply: (key, value) => host.place(link.id, { [key]: value }), report: (message) => host.report(message, "error"),
+    apply: (key, value) => host.place(link.id, { [key]: value }),
   });
 }
 
@@ -475,7 +474,7 @@ function renderReading(host: DataSectionsHost, link: ProjectData, state: DataSta
     const sheets = loaded?.sheets ?? (read.sheet ? [read.sheet] : []);
     const first = sheets[0] ?? "";
     if (sheets.length) {
-      section.append(selectField("Sheet", sheets.map((sheet) => [sheet, sheet] as const), read.sheet ?? first,
+      section.append(selectRow("Sheet", sheets.map((sheet) => [sheet, sheet] as const), read.sheet ?? first,
         (sheet) => host.setRead(link.id, { sheet: sheet === first && read.sheet === null ? null : sheet, range: null })));
     }
     const range = createRow("Range", read.range ?? "All", document, {
@@ -488,28 +487,24 @@ function renderReading(host: DataSectionsHost, link: ProjectData, state: DataSta
     section.append(range);
   } else {
     const delimiter = read.delimiter ?? loaded?.delimiter ?? null;
-    section.append(selectField<"auto" | Delimiter>("Delimiter",
+    section.append(selectRow<"auto" | Delimiter>("Delimiter",
       [["auto", `Auto${loaded?.delimiter && read.delimiter === null ? ` (${loaded.delimiter === "\t" ? "tab" : loaded.delimiter})` : ""}`], ...DELIMITERS.map((item) => [item, DELIMITER_NAMES[item]] as const)],
       read.delimiter ?? "auto", (next) => host.setRead(link.id, { delimiter: next === "auto" ? null : next })));
-    section.append(selectField<"auto" | DecimalMark>("Decimal mark",
+    section.append(selectRow<"auto" | DecimalMark>("Decimal mark",
       [["auto", `Auto${loaded?.decimal && read.decimal === null ? ` (${loaded.decimal})` : ""}`], ...(Object.keys(DECIMAL_NAMES) as DecimalMark[]).map((item) => [item, DECIMAL_NAMES[item]] as const)],
       read.decimal ?? "auto", (next) => host.setRead(link.id, { decimal: next === "auto" ? null : next }), delimiter === ","));
-    if (loaded?.encoding) section.append(createRow("Encoding", loaded.encoding));
+    if (loaded?.encoding) section.append(readRow("Encoding", loaded.encoding));
   }
   // The file is shown as it is: no row is a header. An older document that had one, set or guessed, can be read as it is.
   if (read.header !== false) {
-    const header = selectField<"keep" | "no">("Header", [["keep", read.header === null ? "Guessed" : "First row"], ["no", "None (as it is)"]], "keep", (next) => { if (next === "no") host.setRead(link.id, { header: false }); });
+    const header = selectRow<"keep" | "no">("Header", [["keep", read.header === null ? "Guessed" : "First row"], ["no", "None (as it is)"]], "keep", (next) => { if (next === "no") host.setRead(link.id, { header: false }); });
     setTip(header, "This document is from before files were shown as they are. None shows the file as it is: columns by letter, every row a row.");
     section.append(header);
   }
-  const skip = createUnitField({
-    label: "Skip rows", unit: "", value: read.skipRows, format: (value) => String(value),
-    parse: (text) => (/^\s*\d+\s*$/.test(text) ? Number(text) : NaN),
-    apply: (value) => host.setRead(link.id, { skipRows: value }),
-    reportError: (message) => host.report(message, "error"), invalidMessage: "Invalid number of rows. Enter a whole number from 0.",
-  });
-  setTip(skip.row, "Rows to leave out at the top; blank rows at the top hold nothing and are left out.");
-  section.append(skip.row);
+  const skip = unitRow("Skip rows", read.skipRows, "", (value) => String(value), (text) => (/^\s*\d+\s*$/.test(text) ? Number(text) : NaN),
+    (value) => host.setRead(link.id, { skipRows: value }));
+  setTip(skip, "Rows to leave out at the top; blank rows at the top hold nothing and are left out.");
+  section.append(skip);
 }
 
 /** The chosen column, by its letter: what was read in it. */
@@ -517,11 +512,11 @@ function renderColumn(host: DataSectionsHost, link: ProjectData, column: DataCol
   const section = host.section(`Column ${columnLetters(table.columns.indexOf(column))}`, "column");
   const kind = { number: "Numbers", date: "Dates", text: "Text", empty: "Empty" }[column.kind];
   const stat = (value: number | null) => (value === null ? "—" : column.kind === "date" ? formatDate(value) : formatMeasure(value));
-  section.append(createRow("Kind", kind));
+  section.append(readRow("Kind", kind));
   if (column.stats.count) {
     const { stats } = column;
-    section.append(createRow("Count", String(stats.count)), createRow("Missing", String(stats.missing)),
-      createRow("Min", stat(stats.min)), createRow("Max", stat(stats.max)));
-    if (column.kind !== "date") section.append(createRow("Mean", stat(stats.mean)), createRow("SD", stat(stats.sd)));
+    section.append(readRow("Count", String(stats.count)), readRow("Missing", String(stats.missing)),
+      readRow("Min", stat(stats.min)), readRow("Max", stat(stats.max)));
+    if (column.kind !== "date") section.append(readRow("Mean", stat(stats.mean)), readRow("SD", stat(stats.sd)));
   }
 }

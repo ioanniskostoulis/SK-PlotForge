@@ -2,7 +2,7 @@
 // Plots in the interface: each is drawn on the work surface as a figure on paper, white with black ink in every
 // appearance, at print size at 100% (plot.ts lays it out in points), and the inspector's Plot mode edits its title,
 // legend, axes, series and placement. The numbers come from the worksheets each time the plot is drawn.
-import { createCheckRow, createField, createRow } from "forge-shell/app/builders";
+import { createRow } from "forge-shell/app/builders";
 import { createDataColourControl } from "forge-shell/app/data-colour";
 import { setTip } from "forge-shell/app/tips";
 
@@ -20,7 +20,7 @@ import {
   type SeriesAxis, type SymbolShape, samePart, seriesColour, partName, type PlotAxisKey,
 } from "../engine";
 import { renderPlacement as placementRows } from "./placement-view";
-import { selectField } from "./settings-view";
+import { buttonRow, checkRow, controlRow, readRow, selectRow, } from "./fields";
 import { crisp } from "./crisp";
 import { modelName, plotColours, renderFit, renderSeriesFits } from "./fitting-view";
 
@@ -219,9 +219,6 @@ export interface PlotSectionsHost {
   /** Change the plot as one undoable edit. */
   edit(id: string, change: (plot: ProjectPlot) => void): void;
   report(text: string, kind: "info" | "error"): void;
-  /** An action button, disabled with its tip saying why. */
-  button(label: string, primary: boolean, enabled: boolean, action: () => void, tip: string): HTMLButtonElement;
-  buttons(items: HTMLButtonElement[]): HTMLElement;
   /** The cells last chosen in a worksheet, one range per column, and how they are written; null with none. */
   chosenCells(): { ranges: CellRange[]; text: string } | null;
   /** Add the chosen cells to the plot as series. */
@@ -319,7 +316,7 @@ export function renderPlotSections(host: PlotSectionsHost, plot: ProjectPlot, ot
         return line({ kind: "series", series: series.id }, `${index + 1}. ${label(series)}`, { detail: problem ? "Not drawn" : points !== undefined ? `${points} point${points === 1 ? "" : "s"}` : "", swatch: seriesColour(plot, series) });
       }),
     ];
-    section.append(name, createPartList("Parts of the plot", parts), host.buttons([chooseCellsButton(host, plot)]));
+    section.append(name, createPartList("Parts of the plot", parts), chooseCellsRow(host, plot));
     renderBatch(host, host.group(section, "Template and batch", `${plot.id}/batch`), plot);
     renderPlacement(host, host.group(section, "Placement", `${plot.id}/placement`), plot);
     return;
@@ -335,11 +332,11 @@ export function renderPlotSections(host: PlotSectionsHost, plot: ProjectPlot, ot
     return;
   }
   if (chosen.kind === "legend") {
-    const legend = createCheckRow("Show legend", plot.legend, (on) => host.edit(plot.id, (target) => { target.legend = on; }));
+    const legend = checkRow("Show legend", plot.legend, (on) => host.edit(plot.id, (target) => { target.legend = on; }));
     setTip(legend, "Name each series in a corner of the plot area.");
-    const place = selectField<LegendPlace>("Place", (Object.keys(LEGEND_PLACES) as LegendPlace[]).map((key) => [key, LEGEND_PLACES[key]] as const), plot.legendPlace, (next) => host.edit(plot.id, (target) => { target.legendPlace = next; }), !plot.legend);
+    const place = selectRow<LegendPlace>("Place", (Object.keys(LEGEND_PLACES) as LegendPlace[]).map((key) => [key, LEGEND_PLACES[key]] as const), plot.legendPlace, (next) => host.edit(plot.id, (target) => { target.legendPlace = next; }), !plot.legend);
     setTip(place, "Auto takes the top corner that covers less of the data; or a corner of the plot area.");
-    const back = selectField<LegendBack>("Background", (Object.keys(LEGEND_BACKS) as LegendBack[]).map((key) => [key, LEGEND_BACKS[key]] as const), plot.legendBack, (next) => host.edit(plot.id, (target) => { target.legendBack = next; }), !plot.legend);
+    const back = selectRow<LegendBack>("Background", (Object.keys(LEGEND_BACKS) as LegendBack[]).map((key) => [key, LEGEND_BACKS[key]] as const), plot.legendBack, (next) => host.edit(plot.id, (target) => { target.legendBack = next; }), !plot.legend);
     setTip(back, "White backs the legend with the paper, so it reads over the data; None lets the data show through.");
     section.append(legend, place, back);
     return;
@@ -379,19 +376,23 @@ function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis
   });
   const name = horizontal ? "top X axis" : "right Y axis";
   if (key === "x2Axis" || key === "y2Axis") {
-    const swap = host.button("Swap", false, true, () => host.edit(plot.id, (target) => swapAxes(target, horizontal ? "x" : "y")),
-      horizontal ? "Swap the bottom and top X axes: each series goes to the other one, and the axes trade their titles and ranges." : "Swap the left and right Y axes: each series goes to the other side, and the axes trade their titles and ranges.");
-    const remove = host.button("Remove", false, true, () => move(plot.series.map((series) => series.id), false), `Put every series on the ${name} back on the ${horizontal ? "bottom X" : "left Y"} axis.`);
-    return [host.buttons([swap, remove])];
+    return [buttonRow([
+      { label: "Swap", tip: horizontal ? "Swap the bottom and top X axes: each series goes to the other one, and the axes trade their titles and ranges." : "Swap the left and right Y axes: each series goes to the other side, and the axes trade their titles and ranges.",
+        onClick: () => host.edit(plot.id, (target) => swapAxes(target, horizontal ? "x" : "y")) },
+      { label: "Remove", tip: `Put every series on the ${name} back on the ${horizontal ? "bottom X" : "left Y"} axis.`, onClick: () => move(plot.series.map((series) => series.id), false) },
+    ])];
   }
   if (plot.series.some(on)) return [];
   const candidates = plot.series;
-  const add = host.button(`Add ${name}`, false, candidates.length > 0, () => {
-    if (candidates.length === 1) { move([candidates[0].id], true); return; }
-    const rect = add.getBoundingClientRect();
-    showContextMenu(rect.left, rect.bottom + 2, candidates.map((series, index) => ({ label: `${index + 1}. ${seriesLabel(series)}`, action: () => move([series.id], true) })), rect.top);
-  }, candidates.length ? `Draw a series against a ${name} with its own range and title, as Excel's secondary axis.` : "Add a series first.");
-  return [host.buttons([add])];
+  return [buttonRow([{
+    label: `Add ${name}`, disabled: !candidates.length,
+    tip: candidates.length ? `Draw a series against a ${name} with its own range and title, as Excel's secondary axis.` : "Add a series first.",
+    onClick: (button) => {
+      if (candidates.length === 1) { move([candidates[0].id], true); return; }
+      const rect = button.getBoundingClientRect();
+      showContextMenu(rect.left, rect.bottom + 2, candidates.map((series, index) => ({ label: `${index + 1}. ${seriesLabel(series)}`, action: () => move([series.id], true) })), rect.top);
+    },
+  }])];
 }
 
 function renderAxis(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", label: string, into: HTMLElement, scale: AxisScale, column: { name: string; unit: string } | null, seriesLabel: (series: PlotSeries) => string): void {
@@ -422,21 +423,21 @@ function renderAxis(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "y
   };
   const minor = minorField(axis, scale, label, target, host);
   // The tick labels' turn, for long numbers, dates or categories.
-  const angle = selectField<`${LabelAngle}`>("Label angle", LABEL_ANGLES.map((item) => [`${item}`, `${item}°`] as const), `${axis.angle ?? 0}`, (next) => target((item) => {
+  const angle = selectRow<`${LabelAngle}`>("Label angle", LABEL_ANGLES.map((item) => [`${item}`, `${item}°`] as const), `${axis.angle ?? 0}`, (next) => target((item) => {
     const turn = Number(next) as LabelAngle;
     if (turn) item.angle = turn; else delete item.angle;
   }));
   setTip(angle, "Turns the tick labels counter-clockwise, so that long numbers, dates or categories fit side by side; the axis makes room for them.");
   // A category axis (text X) is placed by its categories: it has a title, and nothing to set of its range.
   if (scale.categories) {
-    const count = createRow("Categories", String(scale.categories.length));
+    const count = readRow("Categories", String(scale.categories.length));
     setTip(count, `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`);
     into.append(title, count, angle, ...secondaryActions(host, plot, key, seriesLabel));
     return;
   }
-  const log = selectField<"linear" | "log">("Scale", [["linear", "Linear"], ["log", "Log"]], axis.log ? "log" : "linear", (next) => target((item) => { item.log = next === "log"; }));
+  const log = selectRow<"linear" | "log">("Scale", [["linear", "Linear"], ["log", "Log"]], axis.log ? "log" : "linear", (next) => target((item) => { item.log = next === "log"; }));
   setTip(log, "Log spaces powers of ten equally, with 2 to 9 times each between them; values at or below 0 are left out.");
-  const format = selectField<AxisFormat>("Format", AXIS_FORMATS.map((item) => [item, AXIS_FORMAT_NAMES[item]] as const), axis.format ?? "auto", (next) => target((item) => {
+  const format = selectRow<AxisFormat>("Format", AXIS_FORMATS.map((item) => [item, AXIS_FORMAT_NAMES[item]] as const), axis.format ?? "auto", (next) => target((item) => {
     // The ends and step mean other things in another format, so they turn automatic.
     if ((next === "date") !== (scale.format === "date")) { item.min = null; item.max = null; item.step = null; }
     item.format = next === "auto" ? undefined : next;
@@ -457,7 +458,7 @@ function renderAxis(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "y
  */
 function minorField(axis: PlotAxis, scale: AxisScale, label: string, target: (change: (axis: PlotAxis) => void) => void, host: PlotSectionsHost): HTMLElement {
   if (axis.log) {
-    const field = selectField<"auto" | "none">("Minor ticks", [["auto", "2 to 9 × each power"], ["none", "None"]], axis.minorStep === 0 ? "none" : "auto", (next) => target((item) => { item.minorStep = next === "none" ? 0 : null; }));
+    const field = selectRow<"auto" | "none">("Minor ticks", [["auto", "2 to 9 × each power"], ["none", "None"]], axis.minorStep === 0 ? "none" : "auto", (next) => target((item) => { item.minorStep = next === "none" ? 0 : null; }));
     setTip(field, "Minor ticks at 2 to 9 times each power of ten, drawn inside the plot area.");
     return field;
   }
@@ -492,23 +493,25 @@ function minorField(axis: PlotAxis, scale: AxisScale, label: string, target: (ch
  * worksheet are added at once; otherwise it waits for the next cells chosen in any worksheet (an empty plot from the
  * toolbar starts waiting), and a second click or Esc stops waiting.
  */
-function chooseCellsButton(host: PlotSectionsHost, plot: ProjectPlot): HTMLButtonElement {
+function chooseCellsRow(host: PlotSectionsHost, plot: ProjectPlot): HTMLElement {
   const chosen = host.chosenCells();
   const waiting = host.picking?.seriesId === null;
-  const choose = host.button(waiting ? "Choosing cells…" : "Choose cells", true, true,
-    () => (waiting ? host.pick(plot.id, null, null) : chosen ? host.addChosen(plot.id) : host.pick(plot.id, null, "y")),
-    waiting ? "Choose cells in any worksheet to add them as series; one range plots against the row number. Esc stops."
+  const row = buttonRow([{
+    label: waiting ? "Choosing cells…" : "Choose cells", primary: true,
+    tip: waiting ? "Choose cells in any worksheet to add them as series; one range plots against the row number. Esc stops."
       : chosen ? `Add ${chosen.text} as series: one range is a Y against the first series' X; with more, the first is X.`
-      : "Then choose cells in any worksheet to add them as series: one range plots against the row number; with more, the first is X.");
-  choose.classList.toggle("picking", waiting);
-  return choose;
+      : "Then choose cells in any worksheet to add them as series: one range plots against the row number; with more, the first is X.",
+    onClick: () => (waiting ? host.pick(plot.id, null, null) : chosen ? host.addChosen(plot.id) : host.pick(plot.id, null, "y")),
+  }]);
+  row.querySelector("button")!.classList.toggle("picking", waiting);
+  return row;
 }
 
 /** A series' own rows: its name, cells, rows, axes, kind and look, then Remove. */
 function renderOneSeries(host: PlotSectionsHost, body: HTMLElement, plot: ProjectPlot, series: PlotSeries, index: number, sources: PlotSources, problems: readonly { series: PlotSeries; reason: string }[], drawn: readonly DrawnSeries[]): void {
   const problem = problems.find((item) => item.series === series);
   const label = seriesName(series, rangeName(sources.names, series.y), seriesReference(series, sources));
-  const status = problem ? createRow("Status", "Not drawn") : null;
+  const status = problem ? readRow("Status", "Not drawn") : null;
   if (status && problem) setTip(status, problem.reason);
   const edit = (change: (target: PlotSeries) => void) => host.edit(plot.id, (target) => { const found = target.series.find((item) => item.id === series.id); if (found) change(found); });
   // The series' own name, shown in the legend; empty gives it back its cells' name.
@@ -533,18 +536,18 @@ function renderOneSeries(host: PlotSectionsHost, body: HTMLElement, plot: Projec
   const pointsRow = counts ? pointsField(counts) : null;
   // The data colour menu (forge-shell data-colour): Automatic, the palette chosen in Settings by place, the colours this
   // plot already uses, and Custom…, which opens the colour picker.
-  const colour = createField("Colour", createDataColourControl({
+  const colour = controlRow("Colour", createDataColourControl({
     label: "Colour", palette: host.dataPalette, index, count: plot.series.length, colour: series.colour, used: plotColours(plot),
     onChange: (next) => edit((target) => { target.colour = next; }),
   }).element);
-  const connect = selectField<LineConnect>("Connect", LINE_CONNECTS.map((item) => [item, CONNECT_NAMES[item]] as const), series.connect, (next) => edit((target) => { target.connect = next; }));
+  const connect = selectRow<LineConnect>("Connect", LINE_CONNECTS.map((item) => [item, CONNECT_NAMES[item]] as const), series.connect, (next) => edit((target) => { target.connect = next; }));
   setTip(connect, "How the line joins the points: straight; Spline, a smooth curve through every point; B-spline and Bezier, smooth curves the points steer; Step, across then up or down.");
   // A curve the points only steer is said so, so that it is not read as the data in a report.
   const steered = series.kind !== "scatter" && (series.connect === "bspline" || series.connect === "bezier");
-  const curve = createRow("Curve", "Near the points");
+  const curve = readRow("Curve", "Near the points");
   setTip(curve, "This curve is pulled toward the points but does not pass through them; use Spline for a smooth line through every point.");
-  const remove = host.buttons([host.button("Remove", false, true, () => host.edit(plot.id, (target) => { target.series = target.series.filter((item) => item.id !== series.id); }),
-    `Take ${label} out of ${plot.name}; its cells are unchanged. A plot may be left empty.`)]);
+  const remove = buttonRow([{ label: "Remove", tip: `Take ${label} out of ${plot.name}; its cells are unchanged. A plot may be left empty.`,
+    onClick: () => host.edit(plot.id, (target) => { target.series = target.series.filter((item) => item.id !== series.id); }) }]);
   const pickOf = (which: "x" | "y" | "error" | "labels") => ({ waiting: host.picking?.seriesId === series.id && host.picking.which === which, pick: (on: boolean) => host.pick(plot.id, series.id, on ? which : null) });
   // A series' axes are chosen only while the plot has a top or right one; Add top X axis or Add right Y axis makes it.
   const top = plot.series.some((item) => item.xAxis === "x2"), right = plot.series.some((item) => item.axis === "y2");
@@ -557,10 +560,10 @@ function renderOneSeries(host: PlotSectionsHost, body: HTMLElement, plot: Projec
     ...(pointsRow ? [pointsRow] : []),
     ...(top ? [xAxisField(series, (next) => edit((target) => { target.xAxis = next; }))] : []),
     ...(right ? [axisField(series, (next) => edit((target) => { target.axis = next; }))] : []),
-    selectField<PlotKind>("Kind", PLOT_KINDS.map((kind) => [kind, PLOT_KIND_NAMES[kind]] as const), series.kind, (next) => edit((target) => { target.kind = next; })),
+    selectRow<PlotKind>("Kind", PLOT_KINDS.map((kind) => [kind, PLOT_KIND_NAMES[kind]] as const), series.kind, (next) => edit((target) => { target.kind = next; })),
     colour,
-    ...(series.kind === "line" || series.kind === "column" ? [] : [selectField<SymbolShape>("Symbol", SYMBOL_SHAPES.map((shape) => [shape, SYMBOL_NAMES[shape]] as const), series.symbol, (next) => edit((target) => { target.symbol = next; }))]),
-    ...(series.kind === "scatter" || series.kind === "column" ? [] : [selectField<LineDash>("Line", LINE_DASHES.map((dash) => [dash, DASH_NAMES[dash]] as const), series.dash, (next) => edit((target) => { target.dash = next; })), connect]),
+    ...(series.kind === "line" || series.kind === "column" ? [] : [selectRow<SymbolShape>("Symbol", SYMBOL_SHAPES.map((shape) => [shape, SYMBOL_NAMES[shape]] as const), series.symbol, (next) => edit((target) => { target.symbol = next; }))]),
+    ...(series.kind === "scatter" || series.kind === "column" ? [] : [selectRow<LineDash>("Line", LINE_DASHES.map((dash) => [dash, DASH_NAMES[dash]] as const), series.dash, (next) => edit((target) => { target.dash = next; })), connect]),
     ...(steered ? [curve] : []),
     remove);
 }
@@ -570,7 +573,7 @@ function pointsField(counts: SeriesData["counts"]): HTMLElement {
   const given = [counts.x, counts.y, counts.error, counts.labels].filter((value): value is number => value !== null);
   const same = given.every((value) => value === given[0]);
   const parts = [counts.x !== null ? `X ${counts.x}` : null, `Y ${counts.y}`, counts.error !== null ? `error ${counts.error}` : null, counts.labels !== null ? `labels ${counts.labels}` : null].filter(Boolean);
-  const row = createRow("Points", same ? String(given[0]) : `${Math.min(counts.x ?? Infinity, counts.y, counts.error ?? Infinity)} (${parts.join(", ")})`);
+  const row = readRow("Points", same ? String(given[0]) : `${Math.min(counts.x ?? Infinity, counts.y, counts.error ?? Infinity)} (${parts.join(", ")})`);
   setTip(row, same ? "The points the series draws." : "The ranges differ in length; the series pairs them in order and stops at the shortest of X, Y and error. Labels beyond the points are not shown.");
   return row;
 }
@@ -647,10 +650,10 @@ function referenceField(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "La
  * plot of each, its cells at the same columns and rows. "{sheet}" in the title becomes each sheet's name.
  */
 function renderBatch(host: PlotSectionsHost, section: HTMLElement, plot: ProjectPlot): void {
-  section.append(host.buttons([host.button("Save as template", false, true, () => host.saveTemplate(plot.id),
-    `Save ${plot.name}'s size, axes, legend, export and series styles as the template ${plot.name}, for plots in any document. Rename the plot to name the template.`)]));
+  section.append(buttonRow([{ label: "Save as template", onClick: () => host.saveTemplate(plot.id),
+    tip: `Save ${plot.name}'s size, axes, legend, export and series styles as the template ${plot.name}, for plots in any document. Rename the plot to name the template.` }], "group"));
   if (host.templates.length) {
-    const apply = selectField("Apply", [["", "Choose a template…"], ...host.templates.map((name) => [name, name] as const)], "", (name) => { if (name) host.applyTemplate(plot.id, name); });
+    const apply = selectRow("Apply", [["", "Choose a template…"], ...host.templates.map((name) => [name, name] as const)], "", (name) => { if (name) host.applyTemplate(plot.id, name); });
     setTip(apply, "Give this plot a saved template's look, keeping its cells, place and name.");
     section.append(apply);
   }
@@ -658,25 +661,25 @@ function renderBatch(host: PlotSectionsHost, section: HTMLElement, plot: Project
   const others = host.sheets.filter((sheet) => sheet.id !== own);
   if (!others.length) return;
   for (const sheet of others) {
-    const row = createCheckRow(sheet.name, !host.batchOff.has(sheet.id), (on) => { if (on) host.batchOff.delete(sheet.id); else host.batchOff.add(sheet.id); });
+    const row = checkRow(sheet.name, !host.batchOff.has(sheet.id), (on) => { if (on) host.batchOff.delete(sheet.id); else host.batchOff.add(sheet.id); });
     setTip(row, `Plot ${sheet.name} alike: the same columns and rows of it.`);
     section.append(row);
   }
   const ticked = () => others.filter((sheet) => !host.batchOff.has(sheet.id)).map((sheet) => sheet.id);
-  section.append(host.buttons([host.button("Plot alike", false, true, () => host.batchPlot(plot.id, ticked()),
-    `Make ${plot.name} of each ticked worksheet, its cells at the same columns and rows, placed below it. Write {sheet} in the title to name each plot's sheet.`)]));
+  section.append(buttonRow([{ label: "Plot alike", onClick: () => host.batchPlot(plot.id, ticked()),
+    tip: `Make ${plot.name} of each ticked worksheet, its cells at the same columns and rows, placed below it. Write {sheet} in the title to name each plot's sheet.` }], "group"));
 }
 
 /** A series' X axis: Bottom or Top. */
 function xAxisField(series: PlotSeries, apply: (axis: SeriesXAxis) => void): HTMLElement {
-  const field = selectField<SeriesXAxis>("X axis", SERIES_X_AXES.map((axis) => [axis, SERIES_X_AXIS_NAMES[axis]] as const), series.xAxis, apply);
+  const field = selectRow<SeriesXAxis>("X axis", SERIES_X_AXES.map((axis) => [axis, SERIES_X_AXIS_NAMES[axis]] as const), series.xAxis, apply);
   setTip(field, "The X axis the series is drawn against: the bottom one, or a top one with its own range, as Excel's secondary horizontal axis.");
   return field;
 }
 
 /** A series' Y axis: Left or Right. */
 function axisField(series: PlotSeries, apply: (axis: SeriesAxis) => void): HTMLElement {
-  const field = selectField<SeriesAxis>("Y axis", SERIES_AXES.map((axis) => [axis, SERIES_AXIS_NAMES[axis]] as const), series.axis, apply);
+  const field = selectRow<SeriesAxis>("Y axis", SERIES_AXES.map((axis) => [axis, SERIES_AXIS_NAMES[axis]] as const), series.axis, apply);
   setTip(field, "The Y axis the series is drawn against: the left one, or a right one with its own range, as Excel's secondary axis.");
   return field;
 }
@@ -685,6 +688,6 @@ function renderPlacement(host: PlotSectionsHost, into: HTMLElement, plot: Projec
   placementRows(into, {
     noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
     tips: { width: "The plot's width in pixels, 96 to the inch; drag its bottom-right corner to resize it.", height: "The plot's height in pixels, 96 to the inch; drag its bottom-right corner to resize it." },
-    apply: (key, value) => host.edit(plot.id, (target) => { target[key] = value; }), report: (message) => host.report(message, "error"),
+    apply: (key, value) => host.edit(plot.id, (target) => { target[key] = value; }),
   });
 }
