@@ -71,11 +71,13 @@ test("one image shows its sections, and each kind of step as the current step ha
   }
 });
 
-test("one image with steps lists them as the one own part, and Import and Export are command buttons", () => {
+test("one image with steps lists them as a list part that reorders, and Import and Export are command buttons", () => {
   const { doc } = imageDocument(["grey", "levels"]);
   const list = parts(doc);
   assert.deepEqual(partsProblems(list), []);
-  assert.deepEqual(ownParts(list).filter((own) => own.section === "Steps").map((own) => own.reason), ["No list part (OPEN-098)."]);
+  const steps = rows(list, "steps").find((row) => row.part === "list");
+  assert.ok(steps?.part === "list" && steps.spec.items.length === 2 && steps.spec.reorder, "the steps are a list part with drag to reorder");
+  assert.deepEqual(ownParts(list), [], "no own part is left");
   const buttons = rows(list, "document")[0];
   assert.equal(buttons.part, "buttons");
   assert.deepEqual(buttons.part === "buttons" ? buttons.buttons.map((button) => [button.label, button.command]) : [], [[null, "file.import"], [null, "file.export"]]);
@@ -111,7 +113,7 @@ test("a worksheet shows its rows, reading, and the chosen column", async () => {
   list = parts(doc);
   assert.deepEqual(partsProblems(list), []);
   assert.ok(list.sections.some((section) => section.key === "column"));
-  assert.ok(list.sections.some((section) => section.key === "columns"), "the Names list is an own part");
+  assert.ok(list.sections.some((section) => section.key === "columns"), "the Names list is a list part");
 });
 
 /** A plot of the worksheet's second column against its first, with one fit of `kind` when given. */
@@ -197,13 +199,16 @@ async function shownDocument(fixture: string, display?: "custom"): Promise<{ doc
   return { doc, id: image.id };
 }
 
-test("a shown grey image has its Display group and its Threshold step with the histogram and phase list as own parts", async () => {
+test("a shown grey image has its Display group and its Threshold step with the histogram graph and phase list parts", async () => {
   for (const display of [undefined, "custom"] as const) {
     const { doc } = await shownDocument("grey-5x3.png", display);
     const list = parts(doc);
     assert.deepEqual(partsProblems(list), []);
     assert.deepEqual(list.sections.find((section) => section.key === "subject")?.groups?.map((group) => group.title), ["Display", "Placement"]);
-    assert.deepEqual(ownParts(list).filter((own) => own.section === "Threshold").map((own) => own.reason), ["No histogram with a phase band (OPEN-098).", "No list part (OPEN-098)."]);
+    assert.deepEqual(ownParts(list), []);
+    const threshold = list.sections.flatMap((section) => section.rows).filter((row) => row.part === "graph" || row.part === "list").map((row) => row.part);
+    assert.deepEqual(threshold.filter((part) => part === "graph"), ["graph"], "the histogram is a graph part");
+    assert.ok(threshold.includes("list"), "the phases are a list part");
     assert.ok(list.sections.find((section) => section.key === "step")?.groups?.some((group) => group.key === "phase"));
   }
 });

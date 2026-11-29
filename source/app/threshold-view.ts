@@ -13,16 +13,15 @@
 //   or one phase's.
 import { hsbToRgb, labToRgb, rgbToHex } from "forge-shell/app/colour-models";
 import { EYEDROPPER_SIZES, eyedropperSizeLabel } from "forge-shell/app/eyedropper";
-import { renderOutline } from "forge-shell/app/outline-list";
+import type { GraphData } from "forge-shell/app/graph";
 import type { GroupPart, RowPart } from "forge-shell/app/parts";
 import {
-  COMPONENT_NAMES, COLOUR_MODELS, MASK_COLOURS, THRESHOLD_METHODS, MODEL_LIMITS, formatMeasure, histogram, imagePixels, maxValue, phaseNameProblem, rangesAround, MASK_OPERATION_KINDS, MAX_ITERATIONS, MAX_COUNT, REPEATED_OPERATIONS,
-  type ColourModel3, type MaskColour, type MaskDisplay, type MaskOperation, type MaskOperationKind, type MaskStep, type ObjectKind, type Phase, type Range, type Raster, type Threshold, type ThresholdMethod,
+  COMPONENT_NAMES, COLOUR_MODELS, THRESHOLD_METHODS, MODEL_LIMITS, formatMeasure, histogram, imagePixels, maxValue, phaseNameProblem, rangesAround, MASK_OPERATION_KINDS, MAX_ITERATIONS, MAX_COUNT, REPEATED_OPERATIONS, type ColourModel3, type MaskColour, type MaskDisplay, type MaskOperation, type MaskOperationKind, type MaskStep, type ObjectKind, type Phase, type Range, type Raster, type Threshold, type ThresholdMethod,
 } from "../engine";
 import type { MaskState } from "./plot-document";
 import { OPERATION_LABELS, OPERATION_TIPS, THRESHOLD_METHOD_LABELS } from "./step-wording";
 import { MASK_COLOUR_LABELS } from "./settings-view";
-import { buttonRow, checkRow, numberValueRow, ownRow, rangeRow, readRow, renameRow, selectRow, type Action } from "./fields";
+import { buttonRow, checkRow, numberValueRow, rangeRow, readRow, renameRow, selectRow, type Action } from "./fields";
 
 // MARK: wording
 
@@ -97,6 +96,8 @@ export interface ThresholdViewOptions {
   maskOf(phase: Phase): MaskState | null;
   coverage: { overlap: number; unassigned: number; pixels: number } | null;
   display: MaskDisplay;
+  /** The data colour the histogram's bars take (the first of the data palette). */
+  colour: string;
   addPhase(): void;
   removePhase(id: string): void;
   selectPhase(id: string): void;
@@ -126,21 +127,20 @@ export function thresholdRows(options: ThresholdViewOptions): { rows: RowPart[];
   const pick: Action = { label: "Pick", disabled: !working, tip: "Click the image to keep the colours near the one under the pointer, in the current phase (or a new one).", onClick: () => options.pickColour() };
   const rows: RowPart[] = [buttonRow(colourImage ? [add, pick, remove] : [add, remove])];
   if (working && !colourImage) {
-    // app-owned: OPEN-098
-    rows.push(ownRow("No histogram with a phase band (OPEN-098).", `histogram ${working.widthPx}x${working.heightPx} ${phases.map((phase) => `${phase.id}${options.maskOf(phase)?.result?.low}-${options.maskOf(phase)?.result?.high}`).join(",")} ${current?.id}`,
-      () => { const box = document.createElement("div"); box.append(histogramChart(working, phases, current, options.maskOf)); return box; }));
+    const kept = band(options);
+    rows.push({ id: "histogram", part: "graph", data: histogramGraph(working, options.colour), ...(kept ? { band: kept } : {}) });
   }
   if (!phases.length) {
     rows.push(readRow("Phases", "None", colourImage ? "Add a phase, or pick a colour on the image." : "Add a phase to keep the pixels in a range of grey values."));
     return { rows, groups: [] };
   }
-  // app-owned: OPEN-098
-  rows.push(ownRow("No list part (OPEN-098).", `phases ${phases.map((phase) => `${phase.id}:${phase.name}`).join(",")} ${current?.id}`, () => {
-    const list = document.createElement("div");
-    list.setAttribute("aria-label", "Phases");
-    renderOutline(list, phases.map((phase) => ({ title: phase.name, level: 1, id: phase.id })), current?.id ?? null, (id) => options.selectPhase(id));
-    return list;
-  }));
+  rows.push({
+    id: "phases", part: "list",
+    spec: {
+      label: "Phases", empty: "No phases.",
+      items: phases.map((phase) => ({ id: phase.id, name: phase.name, selected: phase.id === current?.id, select: () => options.selectPhase(phase.id) })),
+    },
+  });
   if (coverage) {
     rows.push(readRow("In no phase", percent(coverage.unassigned, coverage.pixels), `${coverage.unassigned} of ${coverage.pixels} px lie in no phase.`));
     if (coverage.overlap) rows.push(readRow("In two or more", percent(coverage.overlap, coverage.pixels), `${coverage.overlap} px lie in more than one phase and are counted in each, so the phases' fractions add up to more than 100%.`));
@@ -222,41 +222,25 @@ function colourPhaseRows(colour: Extract<Threshold, { mode: "colour" }>, options
   return rows;
 }
 
-// MARK: the histogram with the phases' bands
+// MARK: the histogram with the phase's band
 
-const SVG = "http://www.w3.org/2000/svg";
-const CHART_W = 220, CHART_H = 64, BINS = 256;
+const BINS = 256;
 
-/** The grey histogram of the result, 256 bins, with each grey phase's range as a band in its colour; the current one outlined. */
-function histogramChart(working: Raster, phases: readonly Phase[], current: Phase | null, maskOf: (phase: Phase) => MaskState | null): SVGSVGElement {
-  const M = maxValue(working.bitDepth), counts = histogram(working);
-  const bins = new Float64Array(BINS);
+/** The grey histogram of the result as 256 bars (x = a bar's start, `xEnd` its end), in the data colour. */
+function histogramGraph(working: Raster, colour: string): GraphData {
+  const M = maxValue(working.bitDepth), counts = histogram(working), width = (M + 1) / BINS;
+  const bins = new Array<number>(BINS).fill(0);
   for (let v = 0; v <= M; v++) bins[Math.floor((v * BINS) / (M + 1))] += counts[v];
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", `0 0 ${CHART_W} ${CHART_H}`);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("class", "mini-chart");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Histogram of grey values with the phases' ranges");
-  const x = (v: number) => (v / (M + 1)) * CHART_W;
-  for (const phase of phases) {
-    const result = maskOf(phase)?.result;
-    if (!result || phase.threshold.mode === "colour") continue;
-    const band = document.createElementNS(SVG, "rect");
-    band.setAttribute("x", x(result.low).toFixed(2));
-    band.setAttribute("width", Math.max(0.5, x(result.high + 1) - x(result.low)).toFixed(2));
-    band.setAttribute("y", "0");
-    band.setAttribute("height", String(CHART_H));
-    band.setAttribute("fill", MASK_COLOURS[phase.colour]);
-    band.setAttribute("class", `phase-band${phase.id === current?.id ? " current" : ""}`);
-    svg.append(band);
-  }
-  const top = Math.max(1, ...bins), step = CHART_W / BINS;
-  const bars = document.createElementNS(SVG, "path");
-  bars.setAttribute("d", [...bins].map((n, k) => (n ? `M${(k * step).toFixed(2)} ${CHART_H}V${(CHART_H - (n / top) * CHART_H).toFixed(2)}h${step.toFixed(2)}V${CHART_H}z` : "")).join(""));
-  bars.setAttribute("class", "mini-chart-fill");
-  svg.append(bars);
-  return svg;
+  return {
+    title: "Histogram", x: { lo: 0, hi: M + 1, unit: "grey", name: "grey value" },
+    traces: [{ name: "Count", unit: "count", colour, x: bins.map((_, k) => k * width), xEnd: bins.map((_, k) => (k + 1) * width), y: bins }],
+  };
+}
+
+/** The band across the range the current grey phase keeps: the one the Range slider sets, or the one the method found. */
+function band(options: ThresholdViewOptions): { lo: number; hi: number } | null {
+  const result = options.current && options.current.threshold.mode !== "colour" ? options.maskOf(options.current)?.result : null;
+  return result ? { lo: result.low, hi: result.high + 1 } : null;
 }
 
 // MARK: a mask step

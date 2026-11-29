@@ -3,15 +3,14 @@
 // the image's properties, its step list and the parameters of the current step, and with several the size of the
 // selection. It is stated as parts (`forge-shell/app/parts`): sections of typed rows, each drawn by the shell with its
 // controls.ts builder. `Inspector.parts` makes the list; createApp draws it and draws it again when its key changes.
+import { dataColour } from "forge-shell/app/colour-palettes";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import type { GroupPart, InspectorParts, RowPart, SectionPart } from "forge-shell/app/parts";
-import { createPartLine, createPartList, partMenu } from "forge-shell/app/properties";
+import { partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
-import { attachReorder } from "forge-shell/app/reorder";
 import { shortcutText } from "forge-shell/app/menus";
-import { setTip } from "forge-shell/app/tips";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { applyClasses, beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, ownRow, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, type Prepared } from "./fields";
+import { applyClasses, beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, type Prepared } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
@@ -230,7 +229,7 @@ export class Inspector {
       sections.push({ key: "subject", title: "Selection", place: "content", rows: [emptyNote("Nothing selected.")] });
       sections.push({ key: "calibration", title: "Default calibration", place: "extras", rows: this.documentCalibrationRows(doc) });
     }
-    const shown = JSON.stringify(sections, keyText) + prepared.owned.join("\n");
+    const shown = JSON.stringify(sections, keyText);
     const key = `${mode}:${ids}:${doc?.revision ?? 0}:${hashed(shown)}`;
     // The shell draws the parts after this returns: the classes the specs cannot carry, and the scroll, follow.
     queueMicrotask(() => this.drawn(prepared));
@@ -501,35 +500,32 @@ export class Inspector {
       { label: "Remove", disabled: !current, tip: "Remove the current step.", onClick: () => { if (current) this.host.removeStep(current); } },
     ])];
     if (ready?.decoded.conversions.length) rows.push(readRow("On import", conversionText(ready.decoded.conversions), "Import made these changes to reach a grey or RGB image; the file is unchanged."));
-    if (!image.steps.length) rows.push(emptyNote("No steps"));
     const details = image.steps.map((step) => (problems.get(step.id) ? "Not run" : stepSummary(step, (id) => doc.image(id)?.name ?? "a missing image", phaseNameIn(image.steps))));
     // Each step is a part line: its number and name, its summary; a click, Enter or Space makes it current, a right-click
     // opens its menu (which holds Step enabled), and a drag reorders the list.
-    if (image.steps.length) {
-      // app-owned: OPEN-098
-      rows.push(ownRow("No list part (OPEN-098).", `steps ${image.steps.map((step, index) => `${step.id}:${stepName(step)}:${step.enabled}:${details[index]}`).join(",")} ${current}`, () => {
-        const lines = image.steps.map((step, index) => {
-          const problem = problems.get(step.id);
-          const line = createPartLine({
-            name: `${index + 1}. ${stepName(step)}`, selected: step.id === current, detail: details[index],
-            select: () => { this.host.selectStep(step.id); this.focusCurrent = true; },
-            menu: () => partMenu({
-              actions: [{ label: "Step enabled", checked: step.enabled, action: () => this.host.setStepEnabled(step.id, !step.enabled) }],
-              edit: [{ label: "Remove step", action: () => this.host.removeStep(step.id) }],
-              arrange: [
-                index > 0 ? { label: "Move step up", action: () => this.host.moveStep(index, index - 1) } : { label: "Move step up", title: "This is the first step." },
-                index < image.steps.length - 1 ? { label: "Move step down", action: () => this.host.moveStep(index, index + 1) } : { label: "Move step down", title: "This is the last step." },
-              ],
-            }),
+    rows.push({
+      id: "steps", part: "list",
+      spec: {
+        label: "Steps", empty: "No steps.",
+        items: image.steps.map((step, index) => ({
+          id: step.id, name: `${index + 1}. ${stepName(step)}`, selected: step.id === current, detail: details[index],
+          select: () => { this.host.selectStep(step.id); this.focusCurrent = true; },
+        })),
+        menu: (id) => {
+          const index = image.steps.findIndex((item) => item.id === id), step = image.steps[index];
+          if (!step) return [];
+          return partMenu({
+            actions: [{ label: "Step enabled", checked: step.enabled, action: () => this.host.setStepEnabled(step.id, !step.enabled) }],
+            edit: [{ label: "Remove step", action: () => this.host.removeStep(step.id) }],
+            arrange: [
+              index > 0 ? { label: "Move step up", action: () => this.host.moveStep(index, index - 1) } : { label: "Move step up", title: "This is the first step." },
+              index < image.steps.length - 1 ? { label: "Move step down", action: () => this.host.moveStep(index, index + 1) } : { label: "Move step down", title: "This is the last step." },
+            ],
           });
-          if (problem) setTip(line, problem);
-          return line;
-        });
-        const list = createPartList("Steps", lines);
-        attachReorder(list, { items: () => [...list.querySelectorAll<HTMLElement>(".part-line")], axis: "y", onMove: (from, to) => this.host.moveStep(from, to) });
-        return list;
-      }));
-    }
+        },
+        reorder: { move: (from, to) => this.host.moveStep(from, to) },
+      },
+    });
     return { key: "steps", title: "Steps", place: "properties", rows };
   }
 
@@ -631,7 +627,7 @@ export class Inspector {
     const phase = doc.phase(image);
     return thresholdRows({
       phases: stepPhases(image.steps), current: phase, working, mask: phase ? doc.mask(image.id, phase.id) : null, maskOf: (item) => doc.mask(image.id, item.id),
-      coverage: doc.coverage(image.id), display: image.maskDisplay ?? "colours",
+      coverage: doc.coverage(image.id), display: image.maskDisplay ?? "colours", colour: dataColour(this.host.dataPalette(), 0, 1),
       addPhase: () => this.host.addPhase(), removePhase: (id) => this.host.removePhase(id), selectPhase: (id) => this.host.selectPhase(id),
       renamePhase: (id, name) => this.host.changePhase(id, { name }), setColour: (id, colour) => this.host.changePhase(id, { colour }), setDisplay: (mode) => this.host.setMaskDisplay(mode),
       set: (next) => this.host.setThreshold(next), beginPreview: () => this.host.beginPreview(), preview: (next) => this.host.previewThreshold(next), endPreview: (before) => this.host.endPreview(before),

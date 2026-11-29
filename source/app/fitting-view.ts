@@ -6,7 +6,6 @@
 // SSE, RMSE and the points, with Copy and the residual plot). A fit belongs to its series and is computed from the
 // series' cells on every change, so what is shown is always the fit as it is now. It replaces the Fits pane of
 // 2026-11-18, which stood beside Results.
-import { createPartLine, createPartList } from "forge-shell/app/properties";
 import type { DataColourControlOptions } from "forge-shell/app/data-colour";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import type { RowPart, SectionPart } from "forge-shell/app/parts";
@@ -16,7 +15,7 @@ import {
   DEFAULT_EXPRESSION, fitNumber, fitParameterNames, hasOrder, isSmoothing, refit, resolvePlot,
   seriesColour, type DrawnSeries, type FitFormat, type FitKind, type FitLabelBack, type FitLabelPlace, type FitResult, type FitWeights, type LineDash, type PlotSeries, type PlotSources, type ProjectPlot, type SeriesFit,
 } from "../engine";
-import { buttonRow, checkRow, emptyNote, ownRow, readRow, selectRow, textValueRow } from "./fields";
+import { buttonRow, checkRow, readRow, selectRow, textValueRow } from "./fields";
 
 // MARK: wording
 
@@ -152,22 +151,22 @@ export function seriesFitRows(given: FittingHost, plot: ProjectPlot, series: Plo
     const rect = button()?.getBoundingClientRect();
     if (rect) showContextMenu(rect.left, rect.bottom + 2, addFitMenu((kind) => host.addFit(series.id, kind)), rect.top);
   } }], "full")];
-  if (!series.fits.length) return [...rows, emptyNote("No fits")];
-  const lines = series.fits.map((fit, index) => {
-    const result = fits?.find((item) => item.fit === fit)?.result ?? null;
-    return `${index + 1}. ${modelName(fit)}|${result === null ? "" : typeof result === "string" ? "Not drawn" : result.r2 !== null ? `R² ${result.r2.toFixed(4)}` : ""}|${fit.enabled}`;
+  rows.push({
+    id: "fits", part: "list",
+    spec: {
+      label: "Fits", empty: "No fits.",
+      items: series.fits.map((fit, index) => {
+        const result = fits?.find((item) => item.fit === fit)?.result ?? null;
+        const actions = lineOf(fit);
+        return {
+          id: fit.id, name: `${index + 1}. ${modelName(fit)}`,
+          detail: result === null ? "" : typeof result === "string" ? "Not drawn" : result.r2 !== null ? `R² ${result.r2.toFixed(4)}` : "",
+          select: actions.select, hover: actions.hover,
+          menu: () => [{ label: fit.enabled ? "Hide" : "Show", action: () => host.editSeries((target) => { const found = target.fits.find((item) => item.id === fit.id); if (found) found.enabled = !fit.enabled; }) }, ...actions.menu()],
+        };
+      }),
+    },
   });
-  // app-owned: OPEN-098
-  rows.push(ownRow("No list part (OPEN-098).", `fits ${lines.join(",")}`, () => createPartList("Fits", series.fits.map((fit, index) => {
-    const result = fits?.find((item) => item.fit === fit)?.result ?? null;
-    const actions = lineOf(fit);
-    return createPartLine({
-      name: `${index + 1}. ${modelName(fit)}`,
-      detail: result === null ? "" : typeof result === "string" ? "Not drawn" : result.r2 !== null ? `R² ${result.r2.toFixed(4)}` : "",
-      select: actions.select, hover: actions.hover,
-      menu: () => [{ label: fit.enabled ? "Hide" : "Show", action: () => host.editSeries((target) => { const found = target.fits.find((item) => item.id === fit.id); if (found) found.enabled = !fit.enabled; }) }, ...actions.menu()],
-    });
-  }))));
   return rows;
 }
 

@@ -7,17 +7,17 @@ import type { RenameOptions } from "forge-shell/app/rename";
 
 // MARK: what the app adds to drawn rows
 
-/** What one `Inspector.parts()` call prepared: a class for drawn buttons by part id and index, and what its own parts show (for the key). */
-export interface Prepared { classes: Map<string, Readonly<Record<number, string>>>; owned: string[] }
+/** What one `Inspector.parts()` call prepared: a class for drawn buttons by part id and index. */
+export interface Prepared { classes: Map<string, Readonly<Record<number, string>>> }
 
-let current: Prepared = { classes: new Map(), owned: [] };
+let current: Prepared = { classes: new Map() };
 let serial = 0;
 let partOf: (id: string) => unknown = () => null;
 
 /** Start a new parts list: its rows are numbered from 1 and the classes of its buttons collected. */
 export function beginParts(): Prepared {
   serial = 0;
-  current = { classes: new Map(), owned: [] };
+  current = { classes: new Map() };
   return current;
 }
 
@@ -160,13 +160,6 @@ export function buttonRow(actions: readonly Action[], width: "full" | "group" = 
       row: [actions.length as 1 | 2 | 3, (index + 1) as 1 | 2 | 3], width, onClick: () => action.onClick(() => buttonOf(id, index)),
     })),
   };
-}
-
-/** A row the app draws itself, for a part the shell lacks: `reason` names it; `shown` is what it holds, for the key. */
-export function ownRow(reason: string, shown: string, draw: () => HTMLElement): RowPart {
-  current.owned.push(shown);
-  // app-owned: OPEN-098, OPEN-100: the one place an own part is made; each call names the missing part in its reason
-  return { part: "own", reason, draw };
 }
 
 /** A slider row: its readout can be typed in, and a drag or a typed value is one undoable change (`undo`). */

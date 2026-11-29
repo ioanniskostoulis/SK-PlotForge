@@ -2,13 +2,13 @@
 // Plots in the interface: each is drawn on the work surface as a figure on paper, white with black ink in every
 // appearance, at print size at 100% (plot.ts lays it out in points), and the inspector's Plot mode edits its title,
 // legend, axes, series and placement. The numbers come from the worksheets each time the plot is drawn.
-import type { GroupPart, RowPart, SectionPart } from "forge-shell/app/parts";
+import type { GroupPart, ListItem, RowPart, SectionPart } from "forge-shell/app/parts";
 
 import { roleFont } from "forge-shell/app/fonts";
 import { drawTextRuns } from "forge-shell/app/text-math";
 import { canvasBytes, rasterSize } from "forge-shell/app/raster-export";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
-import { createPartLine, createPartList, type PartStep } from "forge-shell/app/properties";
+import { type PartStep } from "forge-shell/app/properties";
 import { DEFAULT_NUMBER_FORMAT } from "forge-shell/app/number-format";
 import {
   axisTitle, CONNECT_NAMES, DASH_NAMES, LINE_CONNECTS, rangeLabel, rangeName, parseReference, type ReferenceSheet, seriesName, seriesReference, setSeriesRows, LINE_DASHES, PLOT_KIND_NAMES, PLOT_KINDS, PLOT_SIZE, PLOT_STYLE, plotScene, plotSvg,
@@ -18,7 +18,7 @@ import {
   type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey,
 } from "../engine";
 import { placementRows } from "./placement-view";
-import { buttonRow, checkRow, drawnPart, emptyNote, ownRow, readRow, renameRow, selectRow, textValueRow } from "./fields";
+import { buttonRow, checkRow, drawnPart, emptyNote, readRow, renameRow, selectRow, textValueRow } from "./fields";
 import { crisp } from "./crisp";
 import { dataColourRow, fitSections, plotColours, seriesFitRows } from "./fitting-view";
 
@@ -294,8 +294,8 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
   delete path[path.length - 1].select;
   const properties = (rows: readonly RowPart[], groups?: readonly GroupPart[]): SectionPart => ({ key: "subject", title: "Properties", place: "properties", rows, ...(groups ? { groups } : {}), properties: { path } });
   const report = (message: string) => host.report(message, "error");
-  const line = (target: PlotPart, name: string, detail: string, extra: MenuEntry[] = []) => createPartLine({
-    name, detail, select: () => host.choose(target), hover: (on) => host.mark(on ? target : null), menu: () => [...extra, ...host.menu(target)],
+  const line = (target: PlotPart, name: string, detail: string, extra: MenuEntry[] = []): ListItem => ({
+    id: name, name, detail, select: () => host.choose(target), hover: (on) => host.mark(on ? target : null), menu: () => [...extra, ...host.menu(target)],
   });
   if (chosen.kind === "plot") {
     const axisDetail = (key: PlotAxisKey) => { const scale = scales[key]!; return scale.categories ? "Categories" : plot[AXIS_KEYS[key]].log ? "Log" : scale.format === "date" ? "Date" : "Linear"; };
@@ -314,9 +314,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
       validate: (next) => (others.some((other) => other !== plot && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
       apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }), onError: report,
     })];
-    // app-owned: OPEN-098
-    rows.push(ownRow("No list part (OPEN-098).", `parts ${entries.map((item) => `${item.name}|${item.detail}`).join(",")}`,
-      () => createPartList("Parts of the plot", entries.map((item) => line(item.target, item.name, item.detail, item.extra)))));
+    rows.push({ id: "parts", part: "list", spec: { label: "Parts of the plot", empty: "No parts.", items: entries.map((item) => line(item.target, item.name, item.detail, item.extra)) } });
     return [properties(rows, [batchGroup(host, plot), { key: "placement", title: "Placement", rows: placementRows({
       noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
       tips: { width: "The plot's width in pixels, 96 to the inch; drag its bottom-right corner to resize it.", height: "The plot's height in pixels, 96 to the inch; drag its bottom-right corner to resize it." },

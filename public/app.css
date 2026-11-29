@@ -34,21 +34,7 @@ body.no-docs .work-surface { display: none; }
 .results-table tbody tr:hover { background: var(--control); }
 .results-table tbody tr:focus-visible { box-shadow: inset 0 0 0 var(--line-thin) var(--accent-light); }
 
-/* app-owned: OPEN-098 */
-/* The Threshold section's histogram, drawn by the app (the shell has no histogram with a phase band). */
-.mini-chart { display: block; width: 100%; height: 80px; border-radius: var(--radius); background: var(--control); }
-.mini-chart-fill { fill: var(--accent-light); }
-/* The Threshold section's histogram: the current phase's band outlined. */
-.phase-band.current { stroke: var(--text); stroke-width: 1; vector-effect: non-scaling-stroke; }
-
 /* MARK: data */
-
-/* app-owned: OPEN-098 */
-/* The inspector's Columns list for the selected worksheet: a row per column; the chosen one has the quiet selection fill. */
-.data-column-row { border-radius: var(--radius); cursor: default; outline: none; }
-.data-column-row:hover { background: var(--control); }
-.data-column-row.selected { background: var(--control-hover); }
-.data-column-row:focus-visible { box-shadow: inset 0 0 0 var(--line-thin) var(--accent-light); }
 
 /* A series field waiting for cells chosen in a worksheet (while it has the focus): its value in the accent colour. */
 .picking { color: var(--accent); }

@@ -3,7 +3,6 @@
 // headings with designations, the Long Name and Units rows, its rows and a workbook's sheet tabs) on a translucent panel, and the inspector's
 // Data mode (the file, how it is read, its named ranges, the chosen column and its placement). The file is read-only,
 // shown as it is: columns by letter, rows by number. Names of its cells, read options and placement are the document's.
-import { createValueRow } from "forge-shell/app/controls";
 import type { RowPart, SectionPart } from "forge-shell/app/parts";
 import { drawIcon } from "forge-shell/app/canvas-icons";
 import { roleFont } from "forge-shell/app/fonts";
@@ -13,7 +12,7 @@ import {
   type DataColumn, type NamedRange, type DataTable, type DataReadOptions, type DecimalMark, type Delimiter, type LoadedData, type ProjectData,
   type SheetSelection,
 } from "../engine";
-import { ownRow, readRow, renameRow, selectRow, textValueRow, unitRow } from "./fields";
+import { readRow, renameRow, selectRow, textValueRow, unitRow } from "./fields";
 import { crisp, drawAcrylic } from "./crisp";
 import { placementRows } from "./placement-view";
 
@@ -444,22 +443,13 @@ export function dataSections(host: DataSectionsHost, link: ProjectData, others: 
   if (!loaded) return sections;
   const own = names.filter((item) => item.data === link.id);
   if (own.length) {
-    // app-owned: OPEN-098
-    sections.push({ key: "columns", title: "Names", place: "properties", rows: [ownRow("No list part (OPEN-098).", `names ${own.map((item) => `${item.id}:${item.name}:${item.unit}:${cellsText(item, loaded.table)}`).join(",")}`, () => {
-      const list = document.createElement("div");
-      for (const item of own) {
-        const row = createValueRow({
-          label: item.unit ? `${item.name} (${item.unit})` : item.name, type: "text", value: cellsText(item, loaded.table), unit: null, editable: "no", step: null, width: null, disabled: false,
-          tip: `${item.name} names ${cellsText(item, loaded.table)}. Select it to choose those cells.`, onCommit: null,
-        }).element;
-        row.classList.add("data-column-row");
-        row.tabIndex = 0;
-        row.addEventListener("click", () => host.selectName(item));
-        row.addEventListener("keydown", (event) => { if (event.key === "Enter") host.selectName(item); });
-        list.append(row);
-      }
-      return list;
-    })] });
+    sections.push({ key: "columns", title: "Names", place: "properties", rows: [{
+      id: "names", part: "list",
+      spec: {
+        label: "Names", empty: "No names.",
+        items: own.map((item) => ({ id: item.id, name: item.unit ? `${item.name} (${item.unit})` : item.name, detail: cellsText(item, loaded.table), select: () => host.selectName(item) })),
+      },
+    }] });
   }
   const chosen = loaded.table.columns.find((item) => item.key === column);
   if (chosen) sections.push(columnSection(chosen, loaded.table));
