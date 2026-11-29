@@ -32,7 +32,7 @@ const elementOf = (built: unknown): HTMLElement | null => {
 };
 
 /** Add the classes of `prepared` to the buttons the shell drew; the shell's button spec carries none. */
-// app-owned: domain: a class on a button while it waits for cells chosen in a worksheet
+// app-owned: OPEN-112: a class on a button while it waits for cells chosen in a worksheet
 export function applyClasses(prepared: Prepared): void {
   for (const [id, classes] of prepared.classes) {
     const buttons = [...(elementOf(partOf(id))?.querySelectorAll("button") ?? [])];

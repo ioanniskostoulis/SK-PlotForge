@@ -7,7 +7,7 @@ import type { PreviewSubpane } from "forge-shell/app/menu-pane";
  * shown in it (or put in its body) never gets a click; this layer sits in the sub-pane's tile beside the preview, which
  * is shown with an empty element while the layer has content so that the shell hides its note.
  */
-// app-owned: domain: holds the Results table, whose columns change with the rows; the shell's table sub-pane has fixed columns
+// app-owned: OPEN-109: holds the Results table, whose columns change with the rows
 export class PaneLayer {
   private readonly layer = Object.assign(document.createElement("div"), { className: "pane-layer", hidden: true });
   private readonly placeholder = document.createElement("div");

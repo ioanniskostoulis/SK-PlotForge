@@ -37,7 +37,7 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 | chart-view.ts tableText, histogram and profile data | domain: histogram and profile maths | |
 | Charts Copy values buttons | covered, adopted | sub-pane `actions` (PaneAction) |
 | results-view.ts ResultsPanel menu (Measurements check rows) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createCheckbox |
-| results-view.ts sortable, selectable results table (app.css .results-table, .results-sort, .pane-layer) | missing: table sub-pane columns that change with the rows | stand-in in a preview sub-pane (pane-controls.ts PaneLayer, `// app-owned: domain: …`): the Results table shows only the columns some row measured, with units in the headings, and the shell's `kind: "table"` takes `columns` at creation only (`set` has `rows`, `sort`, `selected`). Left as it is |
+| results-view.ts sortable, selectable results table (app.css .results-table, .results-sort, .pane-layer) | missing: OPEN-109 (table sub-pane columns that change with the rows) | stand-in in a preview sub-pane (pane-controls.ts PaneLayer, `// app-owned: OPEN-109`): the Results table shows only the columns some row measured, with units in the headings, and the shell's `kind: "table"` takes `columns` at creation only (`set` has `rows`, `sort`, `selected`). Left as it is |
 | inspector.ts attachMeasure/renderMeasure menu (Measure, OD standard, Measurements, Density standard) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createButton/createCheckbox/createValueRow |
 | roi-view.ts renderRegions list in the Measure pane | covered, adopted | `app/menu-pane` sub-pane `kind: "list"` (`items`, `menu` made with `partMenu`, `selected`, `onSelect`, `set`, `setNote`); Rename… opens its field under the line, which the app finds by its place in the list |
 | roi-view.ts selected region rows under the list | covered, adopted | the Inspector's Region section: `value`, `unit` parts (`regionRows`) |
@@ -78,9 +78,9 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 | Gamma slider | covered, adopted | `slider` part, typeable + openRange |
 | Import…/Export… panel buttons | covered, adopted | `buttons` part, `command: "file.import" / "file.export"`, `label: null` |
 | inspector.ts reveal(section) (a menu's Properties…, a chosen part) | covered, adopted | createApp `revealInspector(sectionKey)`; the folds are the frame setting `inspectorFolds`, which createApp owns, so the app keeps none |
-| sections and groups that start folded (Display, Placement) | missing: no default folds | every section and group starts open and the person's folds are kept |
+| sections and groups that start folded (Display, Placement) | missing: OPEN-113 (no default folds) | every section and group starts open and the person's folds are kept |
 | app.css .overridden dot on shell .label and .slider-row .head | covered, adopted | the specs' `overridden`; no inspector row sets it now and the rules are gone |
-| tips on rows | covered, adopted | `tip` in each row and control spec (a row's `row.tip` for a drop-down); `fields.ts` keeps only the class of a button that waits for cells (`// app-owned: domain: …`), which a button spec cannot carry |
+| tips on rows | covered, adopted | `tip` in each row and control spec (a row's `row.tip` for a drop-down); `fields.ts` keeps only the class of a button that waits for cells (`// app-owned: OPEN-112`), which a button spec cannot carry |
 | shell check `selectionPropertiesProblems` (looks for `.properties(` calls in the source) | covered, adopted | the Properties section is `properties: { path }` of a SectionPart, which the check now accepts (DEF-074) |
 
 ## Work surface and domain

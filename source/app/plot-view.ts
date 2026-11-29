@@ -482,7 +482,7 @@ function chooseCellsRow(host: PlotSectionsHost, plot: ProjectPlot): RowPart {
   const chosen = host.chosenCells();
   const waiting = host.picking?.seriesId === null;
   return buttonRow([{
-    label: waiting ? "Choosing cells…" : "Choose cells", primary: true, className: waiting ? "picking" : undefined,
+    label: waiting ? "Choosing cells…" : "Choose cells", primary: true, className: waiting ? "picking" : undefined, // app-owned: OPEN-112
     tip: waiting ? "Choose cells in any worksheet to add them as series; one range plots against the row number. Esc stops."
       : chosen ? `Add ${chosen.text} as series: one range is a Y against the first series' X; with more, the first is X.`
       : "Then choose cells in any worksheet to add them as series: one range plots against the row number; with more, the first is X.",
@@ -571,6 +571,7 @@ function referenceRow(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labe
   const names = sources.names.map((name) => name.name).join(", ");
   const none = label === "Labels" ? "no labels" : label === "Error" ? "no error bars" : "the row number";
   const id = `reference-${label.toLowerCase()}`;
+  // app-owned: OPEN-112: the field's picking class is set on the drawn input until text parts take a waiting state
   const field = () => drawnPart<{ element: HTMLElement; set(value: string): void }>(id);
   const input = () => field()?.element.querySelector("input") ?? null;
   // A press on the work surface while the field has the focus is the cells being chosen: the field keeps waiting for
