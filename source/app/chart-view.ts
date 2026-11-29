@@ -18,7 +18,6 @@ import type { PlotDocument } from "./plot-document";
 export function histogramGraph(result: HistogramResult, log: boolean, colour: string): GraphData {
   const { counts, binWidth } = result;
   const stat = (value: number | null) => (value === null ? "None" : formatMeasure(value));
-  // app-owned: OPEN-099
   const note = [
     `Pixels ${result.count}`, `Mean ${stat(result.mean)}`, `Std dev ${stat(result.stdDev)}`,
     `Min and max ${result.min === null ? "None" : `${result.min} to ${result.max}`}`, `Mode ${stat(result.modal)}`,
@@ -37,7 +36,6 @@ export function histogramGraph(result: HistogramResult, log: boolean, colour: st
 export function profileGraph(profile: Profile, kind: string, peaks: readonly LabelledPeak[] | undefined, colour: string): GraphData {
   const length = profile.distances.at(-1) || 1;
   const low = Math.min(...profile.values), high = Math.max(...profile.values);
-  // app-owned: OPEN-099
   const note = [
     `Samples ${profile.values.length}`, `Length ${formatMeasure(length)} ${profile.unit}`, `Range ${formatMeasure(low)} to ${formatMeasure(high)}`,
     ...(peaks ?? []).map((peak) => `Peak ${peak.label} at ${formatMeasure(peak.distance)} ${profile.unit}, area ${formatMeasure(peak.area)}`),
@@ -55,6 +53,10 @@ export function tableText(headers: readonly string[], rows: readonly (readonly (
 }
 
 // MARK: the pane
+
+/** What each graph says while it is empty (`setNote` words why it is). */
+const HISTOGRAM_NOTE = "Select one grey image and a region on it to see its histogram.";
+const PROFILE_NOTE = "Select a line or a rectangle to see its profile.";
 
 export interface ChartsHost {
   doc(): PlotDocument | null;
@@ -113,8 +115,8 @@ export class ChartsPane {
     this.spec = {
       menu: [{ title: "Options", rows: [this.rows.log, this.rows.prominence] }, { title: "Selection", rows: [this.rows.kind] }],
       subpanes: [
-        { kind: "graph", title: "Histogram", note: "Select one grey image and a region on it to see its histogram.", readout: this.names[0], actions: [copy(0)] },
-        { kind: "graph", title: "Profile", note: "Select a line or a rectangle to see its profile.", readout: this.names[1], actions: [copy(1)] },
+        { kind: "graph", title: "Histogram", note: HISTOGRAM_NOTE, readout: this.names[0], actions: [copy(0)] },
+        { kind: "graph", title: "Profile", note: PROFILE_NOTE, readout: this.names[1], actions: [copy(1)] },
       ],
     };
   }
@@ -140,7 +142,8 @@ export class ChartsPane {
       const button = (at ? profile : histogram).action("copy");
       if (button) button.disabled = !copy;
     };
-    const clear = () => {
+    const clear = (histogramNote: string = HISTOGRAM_NOTE, profileNote: string = PROFILE_NOTE) => {
+      histogram.setNote(histogramNote); profile.setNote(profileNote);
       histogram.set(null); profile.set(null);
       this.names.forEach((name) => { name.textContent = ""; });
       this.kind.set("None");
@@ -148,7 +151,10 @@ export class ChartsPane {
       pane.setRowDisabled(this.rows.log, true); pane.setRowDisabled(this.rows.prominence, true); pane.setRowDisabled(this.rows.kind, true);
     };
     // Histograms and profiles are of grey values; the whole image's histogram is the Threshold section's.
-    if (!doc || !charted || !working || working.channels !== 1) { clear(); histogram.redraw(); return; }
+    if (!doc || !charted) { clear(); histogram.redraw(); return; }
+    if (!working) { const note = "The image must be shown before its charts can be drawn."; clear(note, note); histogram.redraw(); return; }
+    if (working.channels !== 1) { const note = "Histograms and profiles are of grey values; convert the image to grey first."; clear(note, note); histogram.redraw(); return; }
+    histogram.setNote(HISTOGRAM_NOTE); profile.setNote(PROFILE_NOTE);
     const { image, roi } = charted;
     const colour = dataColour(this.host.dataPalette(), 0, 1);
     const scale = scaleAfterSteps(scaleOf(resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration), image.steps);
@@ -159,7 +165,7 @@ export class ChartsPane {
     this.names[0].textContent = roi.type !== "line" ? roi.name : "";
     enable(0, () => this.host.copyText(tableText(["Bin start", "Count"], counted.counts.map((n, k) => [formatMeasure(k * counted.binWidth), n])), "the histogram"));
     if (roi.type !== "line" && roi.type !== "rectangle") {
-      profile.set(null); this.names[1].textContent = ""; this.kind.set("None"); enable(1, null);
+      profile.setNote("A profile needs a line or a rectangle: select one on the image."); profile.set(null); this.names[1].textContent = ""; this.kind.set("None"); enable(1, null);
       pane.setRowDisabled(this.rows.prominence, true); pane.setRowDisabled(this.rows.kind, true);
       histogram.redraw();
       return;

@@ -1,5 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// What the menu panes share: a layer that holds clickable content in a preview sub-pane.
+// What the Results pane needs: a layer that holds clickable content in a preview sub-pane.
 import type { PreviewSubpane } from "forge-shell/app/menu-pane";
 
 /**
@@ -7,7 +7,7 @@ import type { PreviewSubpane } from "forge-shell/app/menu-pane";
  * shown in it (or put in its body) never gets a click; this layer sits in the sub-pane's tile beside the preview, which
  * is shown with an empty element while the layer has content so that the shell hides its note.
  */
-// app-owned: OPEN-099
+// app-owned: domain: holds the Results table, whose columns change with the rows; the shell's table sub-pane has fixed columns
 export class PaneLayer {
   private readonly layer = Object.assign(document.createElement("div"), { className: "pane-layer", hidden: true });
   private readonly placeholder = document.createElement("div");

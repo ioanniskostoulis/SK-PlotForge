@@ -16,8 +16,7 @@ body.no-docs .work-surface { display: none; }
 
 /* MARK: results */
 
-/* app-owned: OPEN-099 */
-/* A layer over a preview sub-pane that holds the app's table or list, which the preview would pan instead of click. */
+/* A layer over a preview sub-pane that holds the Results table, which the preview would pan instead of click. */
 .pane-layer { position: absolute; inset: 0; overflow: auto; }
 .pane-layer[hidden] { display: none; }
 

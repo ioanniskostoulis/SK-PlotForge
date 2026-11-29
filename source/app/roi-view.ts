@@ -1,11 +1,11 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// Regions of interest in the Measure pane and the toolbar: the image's regions as the shell's part lines, the selected region's name, box, exact area, pixel count and perimeter or length, and the region
+// Regions of interest in the Measure pane and the toolbar: the image's regions as the list sub-pane's lines, the selected region's name, box, exact area, pixel count and perimeter or length, and the region
 // tools with their icons and keys. Fields come from the shell's kit.
 import { CANVAS_TOOLS, type CanvasTool } from "forge-shell/app/canvas-tools";
-import { createNote } from "forge-shell/app/controls";
 import type { RowPart } from "forge-shell/app/parts";
-import { showFieldPopover } from "forge-shell/app/context-menu";
-import { createPartLine, createPartList, partMenu } from "forge-shell/app/properties";
+import { showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
+import type { PaneListItem } from "forge-shell/app/menu-pane";
+import { partMenu } from "forge-shell/app/properties";
 import { validateName } from "forge-shell/app/rename";
 import { CANVAS_TOOL_ICONS } from "forge-shell/app/tool-icons";
 import { readRow, renameRow, unitRow } from "./fields";
@@ -57,32 +57,26 @@ export interface RoiViewOptions {
   report(message: string): void;
 }
 
+/** The image's regions as the lines of the Measure pane's Regions sub-pane (`kind: "list"`): a name and its kind. */
+export function regionItems(image: ProjectImage): PaneListItem[] {
+  return image.rois.map((roi) => ({ id: roi.id, name: roi.name, detail: ROI_LABELS[roi.type] }));
+}
+
 /**
- * The image's regions as part lines (select, and a menu with Rename…, Crop to region and Remove). The Measure pane hosts
- * it in a sub-pane of its own, which the shell lacks for a list. The selected region's rows are the inspector's Region
- * section (`regionRows`).
+ * A region's context menu (`partMenu`): Rename…, Crop to region and Remove. `at` says where the region's line is, for the
+ * field Rename… opens under it. The selected region's rows are the inspector's Region section (`regionRows`).
  */
-// app-owned: OPEN-099
-export function renderRegions(section: HTMLElement, options: RoiViewOptions): void {
-  const current = options.current;
-  const taken = (roi: Roi) => options.image.rois.filter((other) => other !== roi).map((other) => other.name);
-  const lines = options.image.rois.map((roi) => {
-    const line: HTMLDivElement = createPartLine({
-      name: roi.name, detail: ROI_LABELS[roi.type], selected: roi.id === current?.id,
-      select: () => options.select(roi.id),
-      menu: () => partMenu({
-        actions: [
-          { label: "Rename…", action: () => { const box = line.getBoundingClientRect(); renameRegion(roi, taken(roi), box.left, box.bottom, options); } },
-          options.result ? { label: "Crop to region", action: () => options.cropTo(roi.id) } : { label: "Crop to region", title: "The image must be shown before it can be cropped." },
-        ],
-        edit: [{ label: "Remove", action: () => options.remove(roi.id) }],
-      }),
-    });
-    return line;
+export function regionMenu(id: string, options: RoiViewOptions, at: () => { x: number; y: number }): MenuEntry[] {
+  const roi = options.image.rois.find((item) => item.id === id);
+  if (!roi) return [];
+  const taken = options.image.rois.filter((other) => other !== roi).map((other) => other.name);
+  return partMenu({
+    actions: [
+      { label: "Rename…", action: () => { const { x, y } = at(); renameRegion(roi, taken, x, y, options); } },
+      options.result ? { label: "Crop to region", action: () => options.cropTo(roi.id) } : { label: "Crop to region", title: "The image must be shown before it can be cropped." },
+    ],
+    edit: [{ label: "Remove", action: () => options.remove(roi.id) }],
   });
-  const list = createPartList("Regions", lines);
-  if (!lines.length) list.append(createNote({ kind: "empty", text: "No regions." }));
-  section.append(list);
 }
 
 /** Rename a region in the shell's field popover under its line. */

@@ -10,10 +10,9 @@ import {
   BUILT_IN_IMAGE, DENSITY_FITS, describeFit, densityProblem, effective, fitDensity, formatMeasure, resolveCalibration, scaleAfterSteps, scaleOf, stepPhases,
   type Calibration, type DensityStandard, type ImageSettings, type ProjectImage, type Roi,
 } from "../engine";
-import { PaneLayer } from "./pane-controls";
 import type { PlotDocument } from "./plot-document";
 import { MEASURE_KEY, MEASURE_LABELS } from "./results-view";
-import { renderRegions } from "./roi-view";
+import { regionItems, regionMenu, type RoiViewOptions } from "./roi-view";
 
 export interface MeasureHost {
   doc(): PlotDocument | null;
@@ -40,13 +39,20 @@ const readValue = () => createValueRow({ label: "", type: "text", value: "None",
 const button = (label: string, kind: "button" | "primary", position: readonly [1 | 2, 1 | 2], onClick: () => void) =>
   createButton({ label, icon: null, kind, disabled: true, busy: null, row: position, width: "full", onClick });
 
+/** The Density standard section's title: `setRows` replaces its rows as the standard's points change. */
+const DENSITY = "Density standard";
+const NO_IMAGE = "Select one image to measure it and to list its regions.";
+
 export class MeasurePane {
   private pane: MenuPane | null = null;
-  private layer: PaneLayer | null = null;
+  /** What the regions' menus act on: the selected image, as the last `render` saw it. */
+  private regions: RoiViewOptions | null = null;
   private readonly count = document.createElement("span");
   private image: ProjectImage | null = null;
   private current: Roi | null = null;
   private pointsShown = "";
+  /** The standard's points as rows of the menu, one each. */
+  private pointRows: MenuRow[] = [];
 
   private readonly measure = button("Measure", "primary", [1, 1], () => this.host.measure());
   private readonly odStandard = button("OD standard", "button", [1, 1], () => this.host.addDensityPoint());
@@ -67,10 +73,6 @@ export class MeasurePane {
     choices: DENSITY_FITS.map((item) => ({ type: "choice" as const, value: item, label: item === "linear" ? "Linear" : "Quadratic", colours: [] })),
     onChange: (item) => { const standard = this.image?.density; if (standard && item !== standard.fit) this.host.setDensity({ ...standard, fit: item as DensityStandard["fit"] }); },
   });
-  /** The standard's points, one field each. */
-  // app-owned: OPEN-099
-  private readonly points = document.createElement("div");
-
   private readonly rows = {
     measure: { label: "", control: createButtonRow([this.measure]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
     odStandard: { label: "", control: createButtonRow([this.odStandard]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
@@ -82,7 +84,6 @@ export class MeasurePane {
     rSquared: { label: "R²", control: this.rSquared.element, disabled: true } satisfies MenuRow,
     greyRange: { label: "Grey range", control: this.greyRange.element, disabled: true } satisfies MenuRow,
     fit: { label: "Fit", control: this.fit, disabled: true } satisfies MenuRow,
-    points: { label: "", control: this.points, disabled: true } satisfies MenuRow, // app-owned: DEF-072
   };
 
   /** The pane's spec for createApp. */
@@ -93,10 +94,11 @@ export class MeasurePane {
     this.spec = {
       menu: [
         { title: "Measurements", rows: [r.measure, r.odStandard, r.takes, r.phases, r.limit] },
-        { title: "Density standard", rows: [r.actions, r.equation, r.rSquared, r.greyRange, r.fit, r.points] },
+        { title: DENSITY, rows: [r.actions, r.equation, r.rSquared, r.greyRange, r.fit] },
       ],
       subpanes: [{
-        kind: "preview", title: "Regions", note: "Select one image to measure it and to list its regions.", readout: this.count, fit: "width",
+        kind: "list", title: "Regions", note: NO_IMAGE, readout: this.count, items: [],
+        menu: (id) => (this.regions ? regionMenu(id, this.regions, () => this.lineBox(id)) : []), onSelect: (id) => this.host.selectRoi(id),
         actions: [
           { id: "remove", label: "Remove", tip: "Remove the selected region; the image is unchanged.", run: () => { if (this.current) this.host.removeRoi(this.current.id); } },
           { id: "crop", label: "Crop to region", tip: "Add a Crop step to the region's bounding box; the regions move with it.", run: () => { if (this.current) this.host.cropToRegion(this.current.id); } },
@@ -108,15 +110,13 @@ export class MeasurePane {
   /** Called once by the shell with the drawn pane. */
   ready(pane: MenuPane): void {
     this.pane = pane;
-    const view = pane.subpanes[0];
-    if (view.kind === "preview") this.layer = new PaneLayer(view);
   }
 
   /** Update the menu and the regions for the selected image; only while the pane shows (`select` draws it as it is chosen). */
   render(select = false): void {
     const pane = this.pane;
     const view = pane?.subpanes[0];
-    if (!pane || view?.kind !== "preview") return;
+    if (!pane || view?.kind !== "list") return;
     if (!select && !view.element.getClientRects().length) return;
     pane.applyLayout();
     const doc = this.host.doc();
@@ -160,30 +160,39 @@ export class MeasurePane {
     setTip(this.removePoint, "Remove the last point; removing the only one removes the standard.");
     on(r.actions, density);
     this.drawDensity(density ? standard! : undefined);
-    for (const row of [r.equation, r.rSquared, r.greyRange, r.fit, r.points]) on(row, density);
+    for (const row of [r.equation, r.rSquared, r.greyRange, r.fit, ...this.pointRows]) on(row, density);
 
     // The regions, in the sub-pane
     const [remove, crop] = [view.action("remove"), view.action("crop")];
     if (remove) remove.disabled = !roi;
     if (crop) crop.disabled = !roi || !grey.shown;
     this.count.textContent = image ? `${image.rois.length} region${image.rois.length === 1 ? "" : "s"}` : "";
-    if (!doc || !image) { this.layer?.show(null); return; }
+    if (!doc || !image) { this.regions = null; view.setNote(NO_IMAGE); view.set([], null); return; }
     const resolved = resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration;
     const result = doc.ready(image.id);
-    const section = Object.assign(document.createElement("div"), { className: "section" });
-    renderRegions(section, {
+    this.regions = {
       image, current: roi, result: result ? result.working : null, scale: scaleAfterSteps(scaleOf(resolved), image.steps),
       select: (id) => this.host.selectRoi(id), remove: (id) => this.host.removeRoi(id), rename: (id, name) => this.host.renameRoi(id, name),
       change: (id, patch) => this.host.changeRoi(id, patch), cropTo: (id) => this.host.cropToRegion(id), report: (message) => this.host.report(message, "error"),
-    });
-    this.layer?.show(section);
+    };
+    view.setNote("No regions.");
+    view.set(regionItems(image), roi?.id ?? null);
+  }
+
+  /** Where a region's line is, for the field its Rename… opens under it. */
+  private lineBox(id: string): { x: number; y: number } {
+    const view = this.pane?.subpanes[0];
+    const at = this.regions?.image.rois.findIndex((roi) => roi.id === id) ?? -1;
+    const line = view?.element.querySelectorAll<HTMLElement>(".part-line")[at] ?? view?.element;
+    const box = line?.getBoundingClientRect();
+    return { x: box?.left ?? 0, y: box?.bottom ?? 0 };
   }
 
   /** The standard's fit stated (its equation, R² and the grey values it covers), the fit's choice and a field per point. */
   private drawDensity(standard: DensityStandard | undefined): void {
     if (!standard) {
       this.equation.set("None"); this.rSquared.set("None"); this.greyRange.set("None");
-      this.points.replaceChildren(); this.pointsShown = "";
+      this.drawPoints([], false);
       setTip(this.rows.equation.control, "Without a standard, optical density is log10(M / v), M the depth's maximum: uncalibrated.");
       return;
     }
@@ -204,20 +213,29 @@ export class MeasurePane {
     }
     setDropDownValue(this.fit, standard.fit);
     setTip(this.fit, "Least squares of OD against the grey value: linear needs 2 grey values, quadratic 3.");
-    const signature = JSON.stringify(standard.points);
-    if (signature === this.pointsShown) return;
+    this.drawPoints(standard.points, true, standard);
+  }
+  /** The section's rows with a field for each point of the standard, drawn again only when the points change. */
+  private drawPoints(points: readonly DensityStandard["points"][number][], enabled: boolean, standard?: DensityStandard): void {
+    const signature = JSON.stringify(points);
+    if (signature === this.pointsShown || !this.pane) return;
     this.pointsShown = signature;
-    this.points.replaceChildren(...standard.points.map((point, index) => {
-      const field = createTextField({
+    const r = this.rows, fixed: MenuRow[] = [r.actions, r.equation, r.rSquared, r.greyRange, r.fit];
+    // `setRows` draws each row as its `disabled` says.
+    for (const row of fixed) row.disabled = !enabled;
+    const fields: MenuRow[] = points.map((point, index) => ({
+      label: `Point ${index + 1}`, disabled: !enabled,
+      control: createTextField({
         label: `Point ${index + 1}`, type: "text", value: `${point.grey} ${point.od}`, width: "fill", disabled: false,
+        tip: "A grey value of the standard and its known optical density, separated by a space.",
         validate: (text) => { const parts = text.trim().split(/[\s,]+/).map(Number); return parts.length === 2 && parts.every(Number.isFinite) && parts[0] >= 0; },
         onCommit: (text) => {
           const [grey, od] = String(text).trim().split(/[\s,]+/).map(Number);
-          this.host.setDensity({ ...standard, points: standard.points.map((item, i) => (i === index ? { grey, od } : item)) });
+          if (standard) this.host.setDensity({ ...standard, points: standard.points.map((item, i) => (i === index ? { grey, od } : item)) });
         },
-      });
-      setTip(field.element, "A grey value of the standard and its known optical density, separated by a space.");
-      return field.element;
+      }).element,
     }));
+    this.pointRows = fields;
+    this.pane.setRows(DENSITY, [...fixed, ...fields]);
   }
 }

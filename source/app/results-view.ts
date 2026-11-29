@@ -96,7 +96,7 @@ export class ResultsPanel {
     this.layer.show(rows.length ? this.table(rows) : null);
   }
 
-  // app-owned: OPEN-099
+  // app-owned: domain: only the columns some row measured are shown, which the shell's table sub-pane (fixed columns) cannot do
   private table(rows: readonly ResultRow[]): HTMLTableElement {
     const columns = visibleColumns(rows), decimals = this.host.decimals();
     const table = document.createElement("table");
