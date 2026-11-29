@@ -9,6 +9,7 @@ import { setTip } from "forge-shell/app/tips";
  * The control of a menu row that holds one shell checkbox. A menu is made once, so the row keeps this element and
  * `set` draws the checkbox again only when its state is not the one it shows (a click is already shown).
  */
+// app-owned: DEF-068
 export class CheckControl {
   readonly element = document.createElement("div");
   private shown: boolean | null = null;

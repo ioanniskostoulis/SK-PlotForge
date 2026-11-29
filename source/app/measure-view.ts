@@ -34,7 +34,7 @@ export interface MeasureHost {
 }
 
 /** A read-only value; the menu row names it, so the value row has no label of its own. */
-const readValue = () => createValueRow({ label: "", type: "text", value: "None", unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null });
+const readValue = () => createValueRow({ label: "", type: "text", value: "None", unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null }); // app-owned: DEF-072
 
 /** One of a button row's buttons, made once; its state and tip are set as the selection changes. */
 const button = (label: string, kind: "button" | "primary", position: readonly [1 | 2, 1 | 2], onClick: () => void) =>
@@ -68,21 +68,21 @@ export class MeasurePane {
     onChange: (item) => { const standard = this.image?.density; if (standard && item !== standard.fit) this.host.setDensity({ ...standard, fit: item as DensityStandard["fit"] }); },
   });
   /** The standard's points, one field each. */
-  // app-owned: domain: the standard's points, one field per point; their number varies, a menu's rows do not
+  // app-owned: DEF-071
   private readonly points = document.createElement("div");
 
   private readonly rows = {
-    measure: { label: "", control: createButtonRow([this.measure]), disabled: true } satisfies MenuRow,
-    odStandard: { label: "", control: createButtonRow([this.odStandard]), disabled: true } satisfies MenuRow,
+    measure: { label: "", control: createButtonRow([this.measure]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
+    odStandard: { label: "", control: createButtonRow([this.odStandard]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
     takes: { label: "Takes", control: this.takes.element, disabled: true } satisfies MenuRow,
     phases: { label: "Rows", control: this.phases.element, disabled: true } satisfies MenuRow,
-    limit: { label: "", control: this.limit.element, disabled: true } satisfies MenuRow,
-    actions: { label: "", control: createButtonRow([this.addPoint, this.removePoint]), disabled: true } satisfies MenuRow,
+    limit: { label: "", control: this.limit.element, disabled: true } satisfies MenuRow, // app-owned: DEF-072
+    actions: { label: "", control: createButtonRow([this.addPoint, this.removePoint]), disabled: true } satisfies MenuRow, // app-owned: DEF-072
     equation: { label: "OD", control: this.equation.element, disabled: true } satisfies MenuRow,
     rSquared: { label: "R²", control: this.rSquared.element, disabled: true } satisfies MenuRow,
     greyRange: { label: "Grey range", control: this.greyRange.element, disabled: true } satisfies MenuRow,
     fit: { label: "Fit", control: this.fit, disabled: true } satisfies MenuRow,
-    points: { label: "", control: this.points, disabled: true } satisfies MenuRow,
+    points: { label: "", control: this.points, disabled: true } satisfies MenuRow, // app-owned: DEF-072
   };
 
   /** The pane's spec for createApp. */

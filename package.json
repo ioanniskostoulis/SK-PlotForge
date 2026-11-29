@@ -1,7 +1,7 @@
 {
   "name": "plotforge",
   "productName": "SK PlotForge",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "PlotForge, plotting and image-analysis workspace",
   "license": "GPL-2.0-or-later",
   "author": "Ioannis Kostoulis",
