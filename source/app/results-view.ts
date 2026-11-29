@@ -3,9 +3,9 @@
 // sorts by its column (again to reverse), a row selects its image and region, and only the columns some row measured
 // are shown. Numbers keep four significant digits on screen, or the decimal places set in the Measurements section;
 // the CSV keeps every digit.
-import { createMenuPane, type MenuPane } from "forge-shell/app/menu-pane";
-import { createCheckRow, createEmptyNote, createRow } from "forge-shell/app/builders";
-import { setTip } from "forge-shell/app/tips";
+import { makeButton } from "forge-shell/app/button";
+import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
+import { CheckControl, PaneLayer } from "./pane-controls";
 import { cellValue, columnHeading, formatDecimals, formatMeasure, MEASURE_KEYS, RESULT_COLUMNS, type MeasureKey, type ResultRow } from "../engine";
 
 /** Document › Measure is PlotForge's own command, on the App tier. */
@@ -57,37 +57,46 @@ export interface ResultsHost {
 export class ResultsPanel {
   private sortKey: string | null = null;
   private descending = false;
-
-  private readonly menu = document.createElement("div");
-  private readonly body = document.createElement("div");
+  private pane: MenuPane | null = null;
+  private layer: PaneLayer | null = null;
   private readonly count = document.createElement("span");
-  private readonly layout: MenuPane;
+  private readonly checks = new Map<MeasureKey, CheckControl>();
 
-  /** A menu pane: what Measure takes in its menu, the table in its tile. */
-  constructor(root: HTMLElement, private readonly host: ResultsHost) {
-    root.setAttribute("aria-label", "Results");
-    this.layout = createMenuPane(root, { menu: this.menu, subpanes: [[{ title: "Results", readout: this.count, actions: [], body: this.body }]] });
+  /** The pane's spec for createApp: what Measure takes in its menu, the table in its sub-pane. */
+  readonly spec: MenuPaneSpec;
+
+  constructor(private readonly host: ResultsHost) {
+    const rows: MenuRow[] = MEASURE_KEYS.map((key) => {
+      const check = new CheckControl(MEASURE_LABELS[key], MEASURE_TIPS[key], (on) => {
+        const takes = this.host.measurements();
+        this.host.setMeasurements(MEASURE_KEYS.filter((item) => (item === key ? on : takes.includes(item))));
+      });
+      this.checks.set(key, check);
+      return { label: "", control: check.element, disabled: false };
+    });
+    this.spec = { menu: [{ title: "Measurements", rows }], subpanes: [{ kind: "preview", title: "Results", note: "No results. Measure an image to add rows.", readout: this.count, fit: "width" }] };
+  }
+
+  /** Called once by the shell with the drawn pane. */
+  ready(pane: MenuPane): void {
+    this.pane = pane;
+    const view = pane.subpanes[0];
+    if (view.kind === "preview") this.layer = new PaneLayer(view);
   }
 
   render(): void {
-    this.layout.applyLayout();
+    const pane = this.pane;
+    if (!pane || !this.layer) return;
+    pane.applyLayout();
     const takes = this.host.measurements();
-    const section = Object.assign(document.createElement("div"), { className: "section" });
-    section.append(Object.assign(document.createElement("div"), { className: "section-title", textContent: "Measurements" }));
-    for (const key of MEASURE_KEYS) {
-      const row = createCheckRow(MEASURE_LABELS[key], takes.includes(key), (on) => this.host.setMeasurements(MEASURE_KEYS.filter((item) => (item === key ? on : takes.includes(item)))));
-      const tip = MEASURE_TIPS[key];
-      if (tip) setTip(row, tip);
-      section.append(row);
-    }
-    this.menu.replaceChildren(section);
+    for (const [key, check] of this.checks) check.set(takes.includes(key));
     const rows = this.host.rows();
     this.count.textContent = rows.length ? `${rows.length} row${rows.length === 1 ? "" : "s"}` : "";
-    this.body.replaceChildren();
-    if (!rows.length) {
-      this.body.append(createEmptyNote("No results. Measure an image to add rows."));
-      return;
-    }
+    this.layer.show(rows.length ? this.table(rows) : null);
+  }
+
+  // app-owned: DEF-053
+  private table(rows: readonly ResultRow[]): HTMLTableElement {
     const columns = visibleColumns(rows), decimals = this.host.decimals();
     const table = document.createElement("table");
     table.className = "results-table";
@@ -97,10 +106,9 @@ export class ResultsPanel {
     head.append(number);
     for (const column of columns) {
       const th = document.createElement("th");
-      const button = Object.assign(document.createElement("button"), { type: "button", className: "results-sort", textContent: columnHeading(column, rows) });
       const sorted = this.sortKey === column.key;
+      const button = makeButton({ className: "results-sort", text: columnHeading(column, rows), icon: null, label: null, hint: `Sort by ${column.heading.toLowerCase()}.` });
       th.setAttribute("aria-sort", sorted ? (this.descending ? "descending" : "ascending") : "none");
-      setTip(button, `Sort by ${column.heading.toLowerCase()}.`);
       button.addEventListener("click", () => {
         this.descending = sorted ? !this.descending : false;
         this.sortKey = column.key;
@@ -126,13 +134,14 @@ export class ResultsPanel {
         if (column.measure || column.key === "length") cell.classList.add("numeric");
       }
     }
-    this.body.append(table);
+    return table;
   }
 }
 
-// MARK: the inspector's Measurements section
+// MARK: tips
 
-const MEASURE_TIPS: Partial<Record<MeasureKey, string>> = {
+/** What each measurement is, as a tip on its row. */
+export const MEASURE_TIPS: Partial<Record<MeasureKey, string>> = {
   areaFraction: "Masked pixels of the region over all its pixels, times 100.",
   perimeter: "The length of the mask's pixel edges; a diagonal counts as a staircase.",
   stdDev: "The sample standard deviation of the region's grey values.",
@@ -148,26 +157,3 @@ const MEASURE_TIPS: Partial<Record<MeasureKey, string>> = {
   ellipse: "The ellipse with the masked pixels' second moments and area: major and minor axis lengths, and the major axis's angle counter-clockwise from x.",
   feret: "The longest distance across the masked pixels and its angle, and the narrowest width (min Feret), as calipers measure them.",
 };
-
-export interface MeasurementsOptions {
-  measurements: readonly MeasureKey[];
-  /** The image's phase count: Measure takes a row per phase and region. */
-  phases: number;
-  limitToThreshold: boolean;
-  setLimit(on: boolean): void;
-  /** Show the measurement set, which is chosen in the Results tab. */
-  chooseInResults(): void;
-}
-
-/** The inspector's Measurements section after Measure: what Measure takes, and Limit to threshold at its foot. */
-export function renderMeasurements(section: HTMLElement, options: MeasurementsOptions): void {
-  const takes = createRow("Takes", `${options.measurements.length} measurement${options.measurements.length === 1 ? "" : "s"}`);
-  setTip(takes, `${options.measurements.map((key) => MEASURE_LABELS[key]).join(", ") || "Nothing"}. Choose them with Measurements in the Results tab.`);
-  takes.addEventListener("click", () => options.chooseInResults());
-  const rows = createRow("Rows", options.phases ? `One per phase and region` : "One per region");
-  setTip(rows, options.phases ? "Each phase is measured with its own mask, in each region (or the whole image without regions)." : "Each region is measured, or the whole image without regions.");
-  section.append(takes, rows);
-  const limit = createCheckRow("Limit to threshold", options.limitToThreshold, (on) => options.setLimit(on));
-  setTip(limit, "Take the grey statistics over the phase's pixels of the region only, not all of its pixels.");
-  section.append(limit);
-}

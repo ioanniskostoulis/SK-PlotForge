@@ -1,10 +1,11 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// Regions of interest in the inspector and the toolbar: the outline of an image's regions (the shell's
-// `renderOutline`), the selected region's name, box, exact area, pixel count and perimeter or length, and the region
+// Regions of interest in the Measure pane and the toolbar: the image's regions as the shell's part lines, the selected region's name, box, exact area, pixel count and perimeter or length, and the region
 // tools with their icons and keys. Fields come from the shell's kit.
 import { CANVAS_TOOLS, type CanvasTool } from "forge-shell/app/canvas-tools";
-import { createButton, createRow, createButtonGroup } from "forge-shell/app/builders";
-import { renderOutline } from "forge-shell/app/outline-list";
+import { createRow } from "forge-shell/app/builders";
+import { createNote } from "forge-shell/app/controls";
+import { showFieldPopover } from "forge-shell/app/context-menu";
+import { createPartLine, createPartList, partMenu } from "forge-shell/app/properties";
 import { validateName } from "forge-shell/app/rename";
 import { setTip } from "forge-shell/app/tips";
 import { CANVAS_TOOL_ICONS } from "forge-shell/app/tool-icons";
@@ -12,7 +13,6 @@ import { createUnitField } from "forge-shell/app/unit-field";
 import {
   formatArea, formatLength, formatMeasure, isBox, maskCount, roiArea, roiMask, roiPerimeter, type ProjectImage, type Roi, type RoiType, type Scale, type Shape,
 } from "../engine";
-import { actionsFirst } from "./section-actions";
 
 // MARK: wording and tools
 
@@ -59,21 +59,41 @@ export interface RoiViewOptions {
 }
 
 /**
- * The Regions section: Remove and Crop to region as its one action row, the image's regions as an outline, then the
- * selected region's rows under the list.
+ * The image's regions as part lines (select, and a menu with Rename…, Crop to region and Remove), then the selected region's
+ * rows under the list. The Measure pane hosts it in a sub-pane of its own, which the shell lacks for a list.
  */
+// app-owned: DEF-054
 export function renderRegions(section: HTMLElement, options: RoiViewOptions): void {
-  const list = document.createElement("div");
-  list.setAttribute("aria-label", "Regions");
-  renderOutline(list, options.image.rois.map((roi) => ({ title: roi.name, level: 1, id: roi.id })), options.current?.id ?? null, (id) => options.select(id), "No regions.");
-  section.append(list);
   const current = options.current;
-  const remove = createButton({ label: "Remove", disabled: !current, onClick: () => { if (current) options.remove(current.id); } });
-  setTip(remove, current ? "Remove the selected region; the image is unchanged." : "Select a region to remove it.");
-  const crop = createButton({ label: "Crop to region", disabled: !current || !options.result, onClick: () => { if (current) options.cropTo(current.id); } });
-  setTip(crop, !current ? "Select a region to crop to it." : options.result ? "Add a Crop step to the region's bounding box; the regions move with it." : "The image must be shown before it can be cropped.");
-  actionsFirst(section, createButtonGroup([remove, crop]));
+  const taken = (roi: Roi) => options.image.rois.filter((other) => other !== roi).map((other) => other.name);
+  const lines = options.image.rois.map((roi) => {
+    const line: HTMLDivElement = createPartLine({
+      name: roi.name, detail: ROI_LABELS[roi.type], selected: roi.id === current?.id,
+      select: () => options.select(roi.id),
+      menu: () => partMenu({
+        actions: [
+          { label: "Rename…", action: () => { const box = line.getBoundingClientRect(); renameRegion(roi, taken(roi), box.left, box.bottom, options); } },
+          options.result ? { label: "Crop to region", action: () => options.cropTo(roi.id) } : { label: "Crop to region", title: "The image must be shown before it can be cropped." },
+        ],
+        edit: [{ label: "Remove", action: () => options.remove(roi.id) }],
+      }),
+    });
+    return line;
+  });
+  const list = createPartList("Regions", lines);
+  if (!lines.length) list.append(createNote({ kind: "empty", text: "No regions." }));
+  section.append(list);
   if (current) renderRegion(section, { ...options, current });
+}
+
+/** Rename a region in the shell's field popover under its line. */
+function renameRegion(roi: Roi, taken: readonly string[], x: number, y: number, options: RoiViewOptions): void {
+  showFieldPopover(x, y, "Rename region", [{ label: "Name", value: roi.name }], ([name]) => {
+    const problem = validateName(name, { taken });
+    if (problem) return { field: 0, error: problem };
+    options.rename(roi.id, name.trim());
+    return null;
+  });
 }
 
 /** The selected region's rows: its name, box (rectangles and ellipses), area, pixels, and perimeter or length. */

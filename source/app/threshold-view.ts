@@ -248,6 +248,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const CHART_W = 220, CHART_H = 64, BINS = 256;
 
 /** The grey histogram of the result, 256 bins, with each grey phase's range as a band in its colour; the current one outlined. */
+// app-owned: DEF-056
 function histogramChart(working: Raster, phases: readonly Phase[], current: Phase | null, maskOf: (phase: Phase) => MaskState | null): SVGSVGElement {
   const M = maxValue(working.bitDepth), counts = histogram(working);
   const bins = new Float64Array(BINS);

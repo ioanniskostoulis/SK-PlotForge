@@ -1,0 +1,31 @@
+// Licensed under the GNU General Public License v2 or later. See LICENSE.
+// The Charts pane's graphs: the data PlotForge gives the shell's graph sub-panes can be drawn.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { graphDataProblems } from "forge-shell/app/graph";
+import { histogramOf, labelledPeaks, laneProfile, lineProfile, type Raster } from "../../source/engine";
+import { histogramGraph, profileGraph } from "../../source/app/chart-view";
+
+const raster: Raster = { widthPx: 6, heightPx: 3, channels: 1, bitDepth: 8, data: Uint8Array.from([0, 10, 20, 200, 20, 10, 0, 12, 30, 220, 30, 12, 0, 8, 25, 210, 25, 8]) } as Raster;
+const scale = { x: 1, y: 1, unit: "px" };
+
+test("the histogram's graph data can be drawn, with and without a log scale", () => {
+  const counted = histogramOf(raster, null, 16);
+  for (const log of [false, true]) {
+    const data = histogramGraph(counted, log, "#0072B2");
+    assert.deepEqual(graphDataProblems(data), []);
+    assert.equal(data.traces[0].x.length, 16);
+    assert.equal(data.traces[0].unit, log ? "log10(1 + count)" : "count");
+  }
+});
+
+test("the profile's graph data can be drawn, with its peaks as marks", () => {
+  const line = lineProfile(raster, [[0.5, 1.5], [5.5, 1.5]], scale as never);
+  assert.deepEqual(graphDataProblems(profileGraph(line, "Line profile", undefined, "#0072B2")), []);
+  const lane = laneProfile(raster, { x: 0, y: 0, width: 6, height: 3 }, scale as never);
+  const peaks = labelledPeaks(lane, 1);
+  const data = profileGraph(lane, "Lane profile", peaks, "#0072B2");
+  assert.deepEqual(graphDataProblems(data), []);
+  assert.equal(data.marks?.length, peaks.length);
+  assert.ok(peaks.length > 0);
+});

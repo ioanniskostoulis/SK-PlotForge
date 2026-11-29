@@ -85,6 +85,8 @@ import { canvasToolForKey } from "forge-shell/app/canvas-tools";
 import { LUT_LABELS } from "./display-view";
 import { picker, startThreshold, thresholdSummary, type ThresholdChoice } from "./threshold-view";
 import { cellText, MEASURE_KEY, ResultsPanel, visibleColumns } from "./results-view";
+import { ChartsPane } from "./chart-view";
+import { MeasurePane } from "./measure-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
 import { parseAxisValue, plotExportBytes } from "./plot-view";
@@ -4009,6 +4011,32 @@ const SETTINGS = defineSettings({
   hide: [], commands: APP_DEFINED,
 });
 
+// MARK: the Console's menu panes
+
+// Their specs are made before the frame: the shell draws each pane from its menu and sub-panes, and calls `ready` with it.
+const resultsPanel = new ResultsPanel({ rows: () => active?.project.results ?? [], select: selectResult, decimals: () => effective(BUILT_IN_IMAGE, settings.imageSettings, {}).decimals,
+  measurements: () => { const image = stepImage(); return image ? imageSettingsOf(image).measurements : effective(BUILT_IN_IMAGE, settings.imageSettings, {}).measurements; },
+  setMeasurements: (next) => { if (stepImage()) setMeasurements(next); else { store.updateSettings({ imageSettings: setOverride(BUILT_IN_IMAGE, {}, settings.imageSettings, "measurements", next) }); resultsPanel.render(); } },
+});
+const chartsPane = new ChartsPane({
+  doc: () => active, appCalibration: () => settings.appCalibration, dataPalette: chosenPalette,
+  copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
+  report: (text, kind) => report(text, kind),
+});
+const measurePane = new MeasurePane({
+  doc: () => active, appCalibration: () => settings.appCalibration, appImageSettings: () => settings.imageSettings,
+  measure: () => report(measureSelection(), "info"),
+  setDensity: (next) => { const result = setDensity(next); if (result) report(result, densityProblem(next ?? { fit: "linear", points: [{ grey: 0, od: 0 }, { grey: 1, od: 0 }] }) ? "warning" : "info"); },
+  addDensityPoint: () => { const result = addDensityPoint(); if (result) report(result, "info"); },
+  setImageSetting: (key, value) => setImageSetting(key, value),
+  selectRoi: (roiId) => { const image = stepImage(); if (image) selectRoi(image.id, roiId); },
+  removeRoi: (roiId) => { const image = stepImage(); if (image) report(removeRoi(image.id, roiId), "info"); },
+  renameRoi: (roiId, name) => changeRoi(roiId, { name }),
+  changeRoi,
+  cropToRegion: (roiId) => report(cropToRegion(roiId), "info"),
+  report: (text, kind) => report(text, kind),
+});
+
 // MARK: the frame
 
 app = createApp<PlotDocument, PlotSettings>(PROFILE, {
@@ -4025,10 +4053,10 @@ app = createApp<PlotDocument, PlotSettings>(PROFILE, {
   stage: (host) => { host.append(Object.assign(document.createElement("div"), { id: "work-surface", className: "work-surface" })); },
   consolePanes: [
     // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
-    { name: "measure", kind: "menu", mount: () => {}, onSelect: () => inspector.renderMeasure() },
-    { name: "results", kind: "menu", mount: () => {}, onSelect: () => resultsPanel.render(), actions: RESULT_ACTIONS },
+    { name: "measure", mode: "menu", menu: measurePane.spec, ready: (pane) => measurePane.ready(pane), onSelect: () => measurePane.render(true) },
+    { name: "results", mode: "menu", menu: resultsPanel.spec, ready: (pane) => resultsPanel.ready(pane), onSelect: () => resultsPanel.render(), actions: RESULT_ACTIONS },
     // The Fits tab is off for now (an open item): its pane stays hidden and is not offered.
-    { name: "charts", kind: "menu", mount: () => {}, onSelect: () => inspector.renderCharts() },
+    { name: "charts", mode: "menu", menu: chartsPane.spec, ready: (pane) => chartsPane.ready(pane), onSelect: () => chartsPane.render(true) },
   ],
   run, command: execute, toolbar: TOOLBAR,
   status: statusState,
@@ -4064,11 +4092,6 @@ const eyedropper = createEyedropper(toolModes, {
  * X, Y, its error and label, in the status bar and, while the pointer is on it, in the shell's hover card.
  */
 const pointDetails = createHoverDetails({ empty: "Hover or click a point.", statusBar: app.status, card: () => settings.hoverCard });
-const resultsPanel = new ResultsPanel($("results-pane"), { rows: () => active?.project.results ?? [], select: selectResult, decimals: () => effective(BUILT_IN_IMAGE, settings.imageSettings, {}).decimals,
-  measurements: () => { const image = stepImage(); return image ? imageSettingsOf(image).measurements : effective(BUILT_IN_IMAGE, settings.imageSettings, {}).measurements; },
-  setMeasurements: (next) => { if (stepImage()) setMeasurements(next); else { store.updateSettings({ imageSettings: setOverride(BUILT_IN_IMAGE, {}, settings.imageSettings, "measurements", next) }); resultsPanel.render(); } },
-});
-
 const workspace = new Workspace($("work-surface"), {
   document: () => active, mac,
   cellsChosen: (id, cells) => finishPick(id, cells),
@@ -4152,12 +4175,10 @@ const inspector = new Inspector($("inspector"), {
   placeData,
   editPlot,
   exportSelection: runExport,
-  appImageSettings: () => settings.imageSettings,
   appCalibration: () => settings.appCalibration,
   foldOpen: (key) => settings.inspectorFolds[key],
   // A fold is remembered without redrawing the inspector, which animates the section itself.
   setFold: (key, open) => { foldOnly = true; store.updateSettings({ inspectorFolds: { ...settings.inspectorFolds, [key]: open } }); foldOnly = false; },
-  setImageSetting: (key, value) => setImageSetting(key, value),
   resetImageSetting: (key) => setImageSetting(key),
   setThreshold: (next) => { const result = setThreshold(next); if (result) report(result, "info"); },
   // While a slider moves, the mask is drawn without a new undo step; its release records one.
@@ -4174,32 +4195,21 @@ const inspector = new Inspector($("inspector"), {
   selectPhase,
   changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
   setMaskDisplay,
-  showMeasurementSet: () => app.selectPane("results"),
-  setMeasurements,
-  measure: () => report(measureSelection(), "info"),
   addGreyStep: () => { const result = stepAction("document.step.add.grey"); if (result) report(result, "info"); },
-  selectRoi: (roiId) => { const image = stepImage(); if (image) selectRoi(image.id, roiId); },
   addFit: (plotId, seriesId, kind) => { addFit(plotId, seriesId, kind); },
   choosePart, markPart: (plotId, part) => workspace.markPart(plotId, part), partMenu: plotPartMenu,
   copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
   editCrop: () => setTool("crop"),
-  cropToRegion: (roiId) => report(cropToRegion(roiId), "info"),
   calibrateFromLine: (roiId) => { const result = calibrateFromLine(roiId); if (result) report(result, "info"); },
-  removeRoi: (roiId) => { const image = stepImage(); if (image) report(removeRoi(image.id, roiId), "info"); },
-  renameRoi: (roiId, name) => changeRoi(roiId, { name }),
-  changeRoi,
   setCalibration: (target, next) => { const result = setCalibration(target, next); if (result) report(result, "info"); },
   report: (text, kind) => report(text, kind),
+  renderPanes: () => { chartsPane.render(); measurePane.render(); },
   pickColour, pickFrom,
   eyedropperSizeSelect: () => eyedropper.sizeSelect(),
-  setDensity: (next) => { const result = setDensity(next); if (result) report(result, densityProblem(next ?? { fit: "linear", points: [{ grey: 0, od: 0 }, { grey: 1, od: 0 }] }) ? "warning" : "info"); },
-  addDensityPoint: () => { const result = addDensityPoint(); if (result) report(result, "info"); },
   addLabel: () => report(addLabel(), "info"),
   changeLabel,
   removeLabel: (id) => report(removeLabel(id), "info"),
 });
-inspector.attachCharts($("charts-pane"));
-inspector.attachMeasure($("measure-pane"));
 ready = true;
 
 // The work surface is a canvas: it is drawn again when the theme changes (System follows the system's) or a panel moves.

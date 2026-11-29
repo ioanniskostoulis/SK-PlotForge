@@ -16,6 +16,11 @@ body.no-docs .work-surface { display: none; }
 
 /* MARK: results */
 
+/* app-owned: DEF-053 */
+/* A layer over a preview sub-pane that holds the app's table or list, which the preview would pan instead of click. */
+.pane-layer { position: absolute; inset: 0; overflow: auto; }
+.pane-layer[hidden] { display: none; }
+
 /* The Results pane's table, in the Terminal's mono text, numbers right-aligned in tabular figures. */
 .results-table { border-collapse: collapse; font: var(--size) var(--mono); color: var(--text); white-space: nowrap; }
 .results-table th { position: sticky; top: 0; background: var(--well); text-align: left; padding: 0; border-bottom: 1px solid var(--separator); }
@@ -36,14 +41,10 @@ body.no-docs .work-surface { display: none; }
   content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--accent); vertical-align: 1px;
 }
 
-/* The Info page's histogram and profile charts. */
+/* app-owned: DEF-056 */
+/* The Threshold section's histogram, drawn by the app (the shell has no histogram with a phase band). */
 .mini-chart { display: block; width: 100%; height: 80px; border-radius: var(--radius); background: var(--control); }
 .mini-chart-fill { fill: var(--accent-light); }
-.mini-chart-line { fill: none; stroke: var(--accent-light); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
-/* Labelled peaks of a lane profile (I20): a tick and its number over the chart. */
-.chart-wrap { position: relative; }
-.mini-chart-tick { stroke: var(--text3); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 2; }
-.peak-label { position: absolute; top: 2px; transform: translateX(-50%); color: var(--text-strong); font-size: var(--size-sm); line-height: 1; pointer-events: none; }
 /* The Threshold section's histogram: the current phase's band outlined. */
 .phase-band.current { stroke: var(--text); stroke-width: 1; vector-effect: non-scaling-stroke; }
 

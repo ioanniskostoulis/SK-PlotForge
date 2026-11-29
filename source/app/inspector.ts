@@ -2,8 +2,7 @@
 // The inspector follows the content selection: with nothing selected it shows the document's settings, with one image
 // the image's properties, its step list and the parameters of the current step, and with several the size of the
 // selection. Rows, fields, sliders and rearranging come from the shell's kit.
-import { createMenuPane, type MenuPane } from "forge-shell/app/menu-pane";
-import { createButton, createButtonGroup, createCheckRow, createEmptyNote, createField, createRow, NOTHING_SELECTED } from "forge-shell/app/builders";
+import { createButton, createButtonGroup, createField, createRow, NOTHING_SELECTED } from "forge-shell/app/builders";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { InspectorSections } from "forge-shell/app/inspector-sections";
 import { createPartLine, createPartList, partMenu } from "forge-shell/app/properties";
@@ -12,18 +11,14 @@ import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { attachReorder } from "forge-shell/app/reorder";
 import { setTip } from "forge-shell/app/tips";
 import { shortcutText } from "forge-shell/app/menus";
-import { stepPhases, thresholdStep, type MaskDisplay, type Phase, DENSITY_FITS, densityProblem, describeFit, fitDensity, labelledPeaks, dependencyCycle, CALCULATOR_OPERATIONS, type DensityStandard, type TextLabel, BUILT_IN_EXPORT, BUILT_IN_IMAGE, effective, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, histogramOf, isBox, type DisplaySettings, laneProfile, lineProfile, roiMask, type HistogramResult, type Profile, resolveCalibration, type Calibration, type ImageSettings, type MeasureKey, type Roi, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind } from "../engine";
-import { selectField } from "./settings-view";
+import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, BUILT_IN_EXPORT, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type ImageSettings, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind } from "../engine";
 import { buttonRow, checkRow, emptyNote, readRow, renameRow, selectRow, unitRow } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { renderCalibration } from "./calibration-view";
-import { renderRegions } from "./roi-view";
 import { renderPlacement } from "./placement-view";
 import { renderMaskStep, renderThreshold } from "./threshold-view";
 import { renderDisplay } from "./display-view";
-import { prominenceRow, renderHistogram, renderProfile, tableText } from "./chart-view";
-import { MEASURE_KEY, renderMeasurements } from "./results-view";
 import { CALCULATOR_LABELS, CALCULATOR_TIPS, STEP_GROUPS, stepGroupItems, AXIS_LABELS, CONTRAST_LABELS, MATH_LABELS, MATH_TIPS, conversionText, FILTER_LABELS, FILTER_TIPS, kernelText, parseKernel, parseNumber, GREY_METHOD_LABELS, MAPPING_LABELS, phaseNameIn, stepName, stepSummary, TURN_LABELS } from "./step-wording";
 import { actionsFirst } from "./section-actions";
 import { renderDataSections } from "./data-view";
@@ -93,11 +88,9 @@ export interface InspectorHost {
   markPart(plotId: string, part: PlotPart | null): void;
   partMenu(plotId: string, part: PlotPart): MenuEntry[];
   exportSelection(): void;
-  /** The app's image settings and default calibration, read-only here: they are set in Settings (an app preference). */
-  appImageSettings(): Partial<ImageSettings>;
+  /** The app's default calibration, read-only here: it is set in Settings (an app preference). */
   appCalibration(): Calibration | null;
-  /** The selected image's overrides: set one, or reset one (or all, null). */
-  setImageSetting<K extends keyof ImageSettings>(key: K, value: ImageSettings[K]): void;
+  /** The selected image's overrides: reset one (or all, null). */
   resetImageSetting(key: keyof ImageSettings | null): void;
   /** The current phase's threshold: set (one undo step), drawn live while a slider moves, and recorded on release. */
   setThreshold(next: Threshold | null): void;
@@ -107,24 +100,13 @@ export interface InspectorHost {
   selectPhase(id: string): void;
   changePhase(id: string, patch: Partial<Pick<Phase, "name" | "colour">>): void;
   setMaskDisplay(mode: MaskDisplay): void;
-  /** Show the measurement set, in the Results tab. */
-  showMeasurementSet(): void;
   previewThreshold(next: Threshold): void;
-  /** The selected image's measurement set, and Measure. */
-  setMeasurements(next: MeasureKey[]): void;
-  measure(): void;
   /** Add a Convert to grey step, for a colour image to be thresholded. */
   addGreyStep(): void;
-  /** Regions of the selected image. */
-  selectRoi(roiId: string): void;
-  removeRoi(roiId: string): void;
   /** Turn on the Crop tool, which shows the current Crop step's image uncropped with its box and handles. */
   editCrop(): void;
-  /** Crop the selected image to a region's bounding box; calibrate it by a line region's length. */
-  cropToRegion(roiId: string): void;
+  /** Calibrate the selected image by a line region's length. */
   calibrateFromLine(roiId: string): void;
-  renameRoi(roiId: string, name: string): void;
-  changeRoi(roiId: string, patch: Partial<Roi>): void;
   /** Set the selected image's calibration ("image") or the document's default ("document"). */
   setCalibration(target: "image" | "document", next: ImageCalibration): void;
   /** Whether a section is open, as a person last left it; remembered. */
@@ -137,13 +119,12 @@ export interface InspectorHost {
   setFold(key: SectionKey, open: boolean): void;
   /** Report a result or a rejected value: status bar and Messages. */
   report(text: string, kind: "info" | "error"): void;
+  /** The Console's Measure and Charts panes show the selection: update them after the inspector is drawn. */
+  renderPanes(): void;
   /** Turn on the eyedropper for the selected image's colour threshold; set the ranges around a chosen colour; its size choice. */
   pickColour(): void;
   pickFrom(rgb: [number, number, number], tolerance: number): void;
   eyedropperSizeSelect(): HTMLButtonElement;
-  /** The selected image's density standard: set it (undefined removes it), or add a point from the selected region. */
-  setDensity(next: DensityStandard | undefined): void;
-  addDensityPoint(): void;
   /** The selected image's overlay text. */
   addLabel(): void;
   changeLabel(id: string, patch: Partial<TextLabel>): void;
@@ -272,8 +253,7 @@ export class Inspector {
     // A rebuild that is shorter for a moment clamps the position; the next full one returns to where the person was.
     this.root.scrollTop = this.wantedScroll;
     this.placedScroll = this.root.scrollTop;
-    this.renderCharts();
-    this.renderMeasure();
+    this.host.renderPanes();
   }
 
   /** Open and show the chosen part's Properties (a part chosen on the plot, a fit added, Properties…). */
@@ -449,91 +429,7 @@ export class Inspector {
     });
   }
 
-  /** Histograms are drawn on a log scale while this is on; session only. */
-  private histogramLog = false;
-  /** The least prominence of a labelled peak; null: a tenth of the profile's range. Session only. */
-  private peakProminence: number | null = null;
   private lastDoc: PlotDocument | null = null;
-  /** The kind Plot makes of chosen cells: the one last chosen, for the session. */
-
-  /** A tile's contents: a plain section, since the tile has its own heading. */
-  private tileSection(body: HTMLElement): HTMLElement {
-    const section = Object.assign(document.createElement("div"), { className: "section" });
-    body.append(section);
-    return section;
-  }
-
-  /** A section of a pane's menu: a plain heading (a pane has no folds), then its contents. */
-  private chartSection(pane: HTMLElement, title: string): HTMLElement {
-    const section = Object.assign(document.createElement("div"), { className: "section" });
-    section.append(Object.assign(document.createElement("div"), { className: "section-title chart-title", textContent: title }));
-    pane.append(section);
-    return section;
-  }
-
-  private charts: { pane: HTMLElement; menu: HTMLElement; histogram: HTMLElement; profile: HTMLElement; layout: MenuPane; names: readonly [HTMLElement, HTMLElement]; copies: readonly HTMLButtonElement[] } | null = null;
-  /** What each tile's Copy values copies now; null while the tile has no chart. */
-  private chartCopies: [(() => void) | null, (() => void) | null] = [null, null];
-
-  /** A menu pane: the charts' options in its menu, the histogram and the profile in a tile each. */
-  attachCharts(pane: HTMLElement): void {
-    const menu = document.createElement("div"), histogram = document.createElement("div"), profile = document.createElement("div");
-    const names = [document.createElement("span"), document.createElement("span")] as const;
-    const tile = (title: string, body: HTMLElement, at: 0 | 1) => [{ title, readout: names[at], body, actions: [{ label: "Copy values", kind: "button" as const, disabled: true, tip: "Copy the chart's numbers as tab-separated text.", onClick: () => this.chartCopies[at]?.() }] }];
-    const layout = createMenuPane(pane, { menu, subpanes: [tile("Histogram", histogram, 0), tile("Profile", profile, 1)] });
-    this.charts = { pane, menu, histogram, profile, layout, names, copies: layout.tiles.map((drawn) => drawn[0].buttons[0]) };
-  }
-
-  /**
-   * The Charts tab: the histogram of the selected region and the profile of a selected line or rectangle, side by side.
-   * Read-outs rather than settings, so they sit in the bottom panel, not the inspector. Drawn only while the tab shows.
-   */
-  renderCharts(): void {
-    if (!this.charts || this.charts.pane.hidden) return;
-    const { menu, histogram: histogramBody, profile: profileBody, layout, names, copies } = this.charts;
-    layout.applyLayout();
-    menu.replaceChildren();
-    histogramBody.replaceChildren();
-    profileBody.replaceChildren();
-    names.forEach((name) => { name.textContent = ""; });
-    const offer = (at: 0 | 1, copy: (() => void) | null) => { this.chartCopies[at] = copy; copies[at].disabled = !copy; };
-    offer(0, null);
-    offer(1, null);
-    const doc = this.lastDoc;
-    const selected = doc?.selectedImages() ?? [];
-    const image = selected.length === 1 ? selected[0] : null;
-    const working = doc && image ? doc.ready(image.id)?.working ?? null : null;
-    const roi = doc && image && doc.selectedRoi?.imageId === image.id ? image.rois.find((item) => item.id === doc.selectedRoi!.roiId) ?? null : null;
-    // Histograms and profiles are of grey values; the whole image's histogram is the Threshold section's.
-    const why = !image ? "Select one image, then a region on it, to chart it."
-      : !working ? "The image must be shown before it can be charted."
-      : working.channels !== 1 ? "Charts are of grey values; add a Convert to grey step to chart a colour image."
-      : !roi ? "Select a region on the image to chart it: its histogram, and the profile of a line or rectangle." : null;
-    if (why || !doc || !image || !working || !roi) {
-      histogramBody.append(createEmptyNote(why ?? ""));
-      return;
-    }
-    const scale = scaleAfterSteps(scaleOf(resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration), image.steps);
-    const histogram: HistogramResult | string = histogramOf(working, roi && roi.type !== "line" ? roiMask(roi, working) : null);
-    const options = this.chartSection(menu, "Options");
-    options.append(createCheckRow("Log scale", this.histogramLog, (on) => { this.histogramLog = on; this.renderCharts(); }));
-    if (roi.type !== "line") names[0].textContent = roi.name;
-    renderHistogram(this.tileSection(histogramBody), histogram, this.histogramLog);
-    offer(0, typeof histogram === "string" ? null : () => this.host.copyText(tableText(["Bin start", "Count"], histogram.counts.map((n, k) => [formatMeasure(k * histogram.binWidth), n])), "the histogram"));
-    if (!roi || (roi.type !== "line" && roi.type !== "rectangle")) {
-      profileBody.append(createEmptyNote("Select a line or a rectangle to see its profile."));
-      return;
-    }
-    const profile: Profile | string = roi.type === "line" ? lineProfile(working, roi.points, scale) : isBox(roi) ? laneProfile(working, roi, scale) : "";
-    const kind = roi.type === "line" ? "Line profile" : "Lane profile";
-    names[1].textContent = roi.name;
-    const span = typeof profile === "string" ? 0 : Math.max(...profile.values) - Math.min(...profile.values);
-    const minProminence = this.peakProminence ?? Math.round(span * 0.1 * 100) / 100;
-    const peaks = roi.type === "rectangle" && typeof profile !== "string" ? labelledPeaks(profile, minProminence) : undefined;
-    if (peaks) options.append(prominenceRow(minProminence, (text) => { this.peakProminence = Number(text); this.renderCharts(); }, (message) => this.host.report(message, "error")));
-    renderProfile(this.tileSection(profileBody), profile, kind, peaks);
-    offer(1, typeof profile === "string" ? null : () => this.host.copyText(tableText([`Distance (${profile.unit})`, "Value"], profile.values.map((v, i) => [profile.distances[i], v])), "the profile"));
-  }
 
   /** The image's calibration: its own, or the document's default it follows. */
   private renderImageCalibration(doc: PlotDocument, image: ProjectImage): void {
@@ -556,101 +452,6 @@ export class Inspector {
     // The threshold is the Threshold step's parameters, shown with the step list (renderStep). Labels appear once the
     // image has some (Document › Add label); its regions and measurements are in the bottom panel's Measure tab.
     if (image.labels?.length) this.renderLabels(image);
-  }
-
-  /** The bottom panel's Measure tab: the selected image's regions, what Measure takes, and its density standard. */
-  private measure: { pane: HTMLElement; menu: HTMLElement; regions: HTMLElement; layout: MenuPane } | null = null;
-  /** A menu pane: what Measure takes and the density standard in its menu, the image's regions in its tile. */
-  attachMeasure(pane: HTMLElement): void {
-    const menu = document.createElement("div"), regions = document.createElement("div");
-    this.measure = { pane, menu, regions, layout: createMenuPane(pane, { menu, subpanes: [[{ title: "Regions", actions: [], body: regions }]] }) };
-  }
-
-  renderMeasure(): void {
-    if (!this.measure || this.measure.pane.hidden) return;
-    const { menu, regions, layout } = this.measure;
-    layout.applyLayout();
-    menu.replaceChildren();
-    regions.replaceChildren();
-    const doc = this.lastDoc;
-    const selected = doc?.selectedImages() ?? [];
-    const image = doc && selected.length === 1 && doc.selection.size === 1 ? selected[0] : null;
-    if (!doc || !image) {
-      regions.append(createEmptyNote("Select one image to measure it and to list its regions."));
-      return;
-    }
-    const working = doc.ready(image.id)?.working ?? null;
-    const resolved = resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration;
-    const ready = doc.ready(image.id);
-    const current = doc.selectedRoi?.imageId === image.id ? image.rois.find((roi) => roi.id === doc.selectedRoi!.roiId) ?? null : null;
-    renderRegions(this.tileSection(regions), {
-      image, current, result: ready ? ready.working : null, scale: scaleAfterSteps(scaleOf(resolved), image.steps),
-      select: (id: string) => this.host.selectRoi(id), remove: (id: string) => this.host.removeRoi(id),
-      rename: (id: string, name: string) => this.host.renameRoi(id, name), change: (id: string, patch: Partial<Roi>) => this.host.changeRoi(id, patch),
-      cropTo: (id: string) => this.host.cropToRegion(id), report: (message: string) => this.host.report(message, "error"),
-    });
-    const imageSettings = effective(BUILT_IN_IMAGE, this.host.appImageSettings(), image.settings);
-    const measurements = this.chartSection(menu, "Measurements");
-    const grey = !!working && working.channels === 1;
-    measurements.append(createButtonGroup([
-      this.actionButton("Measure", true, !!working, () => this.host.measure(), working ? `Measure (${shortcutText(MEASURE_KEY)})` : "The image must be shown before it can be measured."),
-      ...(grey && !image.density ? [this.actionButton("OD standard", false, true, () => this.host.addDensityPoint(), "Calibrate optical density against a density standard: add its first point from the selected region's mean grey value.")] : []),
-    ]));
-    renderMeasurements(measurements, {
-      measurements: imageSettings.measurements, phases: stepPhases(image.steps).length,
-      limitToThreshold: imageSettings.limitToThreshold, setLimit: (on) => this.host.setImageSetting("limitToThreshold", on),
-      chooseInResults: () => this.host.showMeasurementSet(),
-    });
-    if (grey && image.density) this.renderDensity(image, doc, this.chartSection(menu, "Density standard"));
-  }
-
-  /** The density standard (I20): its actions first, its fit stated, then a row per point, each typed in as "grey OD". */
-  private renderDensity(image: ProjectImage, doc: PlotDocument, section: HTMLElement): void {
-    const standard = image.density;
-    const roi = doc.selectedRoi?.imageId === image.id ? image.rois.find((item) => item.id === doc.selectedRoi!.roiId) : undefined;
-    const add = createButton({ label: "Add point", onClick: () => this.host.addDensityPoint() });
-    setTip(add, roi && roi.type !== "line" ? `Add a point with the mean grey value of ${roi.name}; then type its known optical density.` : "Add a point with the mean grey value of the selected region (or of the image); then type its known optical density.");
-    const remove = createButton({ label: "Remove last", disabled: !standard?.points.length, onClick: () => this.host.setDensity(standard!.points.length > 1 ? { ...standard!, points: standard!.points.slice(0, -1) } : undefined) });
-    setTip(remove, "Remove the last point; removing the only one removes the standard.");
-    actionsFirst(section, createButtonGroup([add, remove]));
-    if (!standard) {
-      const none = createRow("Standard", "None");
-      setTip(none, "Without a standard, optical density is log10(M / v), M the depth's maximum: uncalibrated.");
-      section.append(none);
-      return;
-    }
-    // Readouts first: the fit found, as an equation, its R² and the grey values it covers; the detail is the tooltip.
-    const problem = densityProblem(standard);
-    if (problem) {
-      const row = createRow("Fit", "Not enough points");
-      setTip(row, `${problem} Until then, optical density stays uncalibrated.`);
-      section.append(row);
-    } else {
-      const fitted = fitDensity(standard);
-      const equation = describeFit(fitted, standard.points.length, formatMeasure);
-      const [a, b, c] = fitted.coefficients;
-      const term = (k: number, text: string) => ` ${k < 0 ? "−" : "+"} ${formatMeasure(Math.abs(k))}${text}`;
-      const od = createRow("OD", `${formatMeasure(a)}${term(b, " v")}${c === undefined ? "" : term(c, " v²")}`);
-      setTip(od, `${equation}. Grey values outside the standard's range are extrapolated.`);
-      const r2 = createRow("R²", formatMeasure(fitted.rSquared));
-      setTip(r2, "1 − residual over total sum of squares of the standard's points.");
-      const covers = createRow("Grey range", `${formatMeasure(fitted.low)} to ${formatMeasure(fitted.high)}`);
-      setTip(covers, "The grey values the standard covers; outside them the fit is extrapolated.");
-      section.append(od, r2, covers);
-    }
-    const fit = selectField("Fit", DENSITY_FITS.map((item) => [item, item === "linear" ? "Linear" : "Quadratic"]), standard.fit, (item) => this.host.setDensity({ ...standard, fit: item as DensityStandard["fit"] }));
-    setTip(fit, "Least squares of OD against the grey value: linear needs 2 grey values, quadratic 3.");
-    section.append(fit);
-    standard.points.forEach((point, index) => {
-      const row = createRow(`${index + 1}. Grey ${formatMeasure(point.grey)}`, `OD ${formatMeasure(point.od)}`, document, {
-        current: () => `${point.grey} ${point.od}`, label: "Grey value and OD",
-        validate: (text) => { const parts = text.trim().split(/[\s,]+/).map(Number); return parts.length === 2 && parts.every(Number.isFinite) && parts[0] >= 0 ? null : "Enter the grey value and its known optical density, separated by a space."; },
-        apply: (text) => { const [grey, od] = text.trim().split(/[\s,]+/).map(Number); this.host.setDensity({ ...standard, points: standard.points.map((item, i) => (i === index ? { grey, od } : item)) }); },
-        onError: (message) => this.host.report(message, "error"),
-      });
-      setTip(row, "A grey value of the standard and its known optical density. Click to type both, separated by a space.");
-      section.append(row);
-    });
   }
 
   /** Overlay text (I14): Add label and Remove as the first row, then each label, its text and its place typed in. */
