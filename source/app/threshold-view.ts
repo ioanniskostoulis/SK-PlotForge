@@ -11,22 +11,18 @@
 //   automatic methods; on a colour image the shell's colour picker, the tolerance and the ranges that follow.
 // - Mask step: its operation, its iterations when it repeats, and the phases it acts on: every phase's mask separately,
 //   or one phase's.
-import { createGroupHeading } from "forge-shell/app/builders";
-import { createRangeSlider } from "forge-shell/app/controls";
-import { createColourPicker } from "forge-shell/app/colour-picker";
 import { hsbToRgb, labToRgb, rgbToHex } from "forge-shell/app/colour-models";
+import { EYEDROPPER_SIZES, eyedropperSizeLabel } from "forge-shell/app/eyedropper";
 import { renderOutline } from "forge-shell/app/outline-list";
-import { setTip } from "forge-shell/app/tips";
-import { showContextMenu } from "forge-shell/app/context-menu";
+import type { GroupPart, RowPart } from "forge-shell/app/parts";
 import {
   COMPONENT_NAMES, COLOUR_MODELS, MASK_COLOURS, THRESHOLD_METHODS, MODEL_LIMITS, formatMeasure, histogram, imagePixels, maxValue, phaseNameProblem, rangesAround, MASK_OPERATION_KINDS, MAX_ITERATIONS, MAX_COUNT, REPEATED_OPERATIONS,
   type ColourModel3, type MaskColour, type MaskDisplay, type MaskOperation, type MaskOperationKind, type MaskStep, type ObjectKind, type Phase, type Range, type Raster, type Threshold, type ThresholdMethod,
 } from "../engine";
 import type { MaskState } from "./plot-document";
-import { actionsFirst } from "./section-actions";
 import { OPERATION_LABELS, OPERATION_TIPS, THRESHOLD_METHOD_LABELS } from "./step-wording";
 import { MASK_COLOUR_LABELS } from "./settings-view";
-import { buttonRow, checkRow, controlRow, numberValueRow, readRow, renameRow, selectRow, type Action } from "./fields";
+import { buttonRow, checkRow, numberValueRow, ownRow, rangeRow, readRow, renameRow, selectRow, type Action } from "./fields";
 
 // MARK: wording
 
@@ -112,134 +108,118 @@ export interface ThresholdViewOptions {
   beginPreview(): string;
   preview(next: Threshold): void;
   endPreview(before: string): void;
-  /** The eyedropper, a colour chosen in the picker ± a tolerance, and the eyedropper's size choice. */
+  /** The eyedropper, a colour chosen in the picker ± a tolerance, and the side of the square it averages. */
   pickColour(): void;
   pickFrom(rgb: [number, number, number], tolerance: number): void;
-  sizeSelect(): HTMLButtonElement;
+  setPickSize(size: number): void;
   report(message: string): void;
 }
 
 const percent = (count: number, total: number) => `${total ? (Math.round((count / total) * 1000) / 10).toFixed(1) : "0.0"}%`;
 
-export function renderThreshold(section: HTMLElement, options: ThresholdViewOptions): void {
+/** The Threshold step's rows, and its current phase as a group under the phase's name. */
+export function thresholdRows(options: ThresholdViewOptions): { rows: RowPart[]; groups: GroupPart[] } {
   const { phases, current, working, coverage } = options;
   const colourImage = !!working && working.channels === 3;
   const add: Action = { label: "Add", disabled: !working, tip: "Add a threshold as a new phase, in its own colour, starting from the image's threshold method.", onClick: () => options.addPhase() };
   const remove: Action = { label: "Remove", disabled: !current, tip: "Remove the current phase and its mask.", onClick: () => { if (current) options.removePhase(current.id); } };
   const pick: Action = { label: "Pick", disabled: !working, tip: "Click the image to keep the colours near the one under the pointer, in the current phase (or a new one).", onClick: () => options.pickColour() };
-  actionsFirst(section, buttonRow(colourImage ? [add, pick, remove] : [add, remove]));
-
-  if (working && !colourImage) section.append(histogramChart(working, phases, current, options.maskOf));
+  const rows: RowPart[] = [buttonRow(colourImage ? [add, pick, remove] : [add, remove])];
+  if (working && !colourImage) {
+    // app-owned: DEF-056
+    rows.push(ownRow("No histogram with a phase band (DEF-056).", `histogram ${working.widthPx}x${working.heightPx} ${phases.map((phase) => `${phase.id}${options.maskOf(phase)?.result?.low}-${options.maskOf(phase)?.result?.high}`).join(",")} ${current?.id}`,
+      () => { const box = document.createElement("div"); box.append(histogramChart(working, phases, current, options.maskOf)); return box; }));
+  }
   if (!phases.length) {
-    const none = readRow("Phases", "None");
-    setTip(none, colourImage ? "Add a phase, or pick a colour on the image." : "Add a phase to keep the pixels in a range of grey values.");
-    section.append(none);
-    return;
+    rows.push(readRow("Phases", "None", colourImage ? "Add a phase, or pick a colour on the image." : "Add a phase to keep the pixels in a range of grey values."));
+    return { rows, groups: [] };
   }
-  const list = document.createElement("div");
-  list.setAttribute("aria-label", "Phases");
-  renderOutline(list, phases.map((phase) => ({ title: phase.name, level: 1, id: phase.id })), current?.id ?? null, (id) => options.selectPhase(id));
-  section.append(list);
+  // app-owned: DEF-055
+  rows.push(ownRow("No list part (DEF-055).", `phases ${phases.map((phase) => `${phase.id}:${phase.name}`).join(",")} ${current?.id}`, () => {
+    const list = document.createElement("div");
+    list.setAttribute("aria-label", "Phases");
+    renderOutline(list, phases.map((phase) => ({ title: phase.name, level: 1, id: phase.id })), current?.id ?? null, (id) => options.selectPhase(id));
+    return list;
+  }));
   if (coverage) {
-    const unassigned = readRow("In no phase", percent(coverage.unassigned, coverage.pixels));
-    setTip(unassigned, `${coverage.unassigned} of ${coverage.pixels} px lie in no phase.`);
-    section.append(unassigned);
-    if (coverage.overlap) {
-      const overlap = readRow("In two or more", percent(coverage.overlap, coverage.pixels));
-      setTip(overlap, `${coverage.overlap} px lie in more than one phase and are counted in each, so the phases' fractions add up to more than 100%.`);
-      section.append(overlap);
-    }
+    rows.push(readRow("In no phase", percent(coverage.unassigned, coverage.pixels), `${coverage.unassigned} of ${coverage.pixels} px lie in no phase.`));
+    if (coverage.overlap) rows.push(readRow("In two or more", percent(coverage.overlap, coverage.pixels), `${coverage.overlap} px lie in more than one phase and are counted in each, so the phases' fractions add up to more than 100%.`));
   }
-  const displayRow = selectRow<MaskDisplay>("Show as", (["colours", "bw", "overUnder"] as const).map((mode) => [mode, DISPLAY_LABELS[mode]]), options.display, options.setDisplay);
-  setTip(displayRow, `${DISPLAY_TIPS[options.display]} Display only.`);
-  section.append(displayRow);
-  if (current) renderPhase(section, current, options);
+  rows.push(selectRow<MaskDisplay>("Show as", (["colours", "bw", "overUnder"] as const).map((mode) => [mode, DISPLAY_LABELS[mode]]), options.display, options.setDisplay, { tip: `${DISPLAY_TIPS[options.display]} Display only.` }));
+  return { rows, groups: current ? [{ key: "phase", title: current.name, rows: phaseRows(current, options) }] : [] };
 }
 
-/** The current phase under its own heading: readouts, then name, colour, method, and its range or colour. */
-function renderPhase(section: HTMLElement, phase: Phase, options: ThresholdViewOptions): void {
+/** The current phase's rows: readouts, then name, colour, method, and its range or colour. */
+function phaseRows(phase: Phase, options: ThresholdViewOptions): RowPart[] {
   const { working, mask } = options;
   const threshold = phase.threshold;
-  section.append(createGroupHeading(phase.name));
+  const rows: RowPart[] = [];
   const total = working ? imagePixels(working) : 0;
   if (mask?.result) {
-    const masked = readRow("Masked", `${percent(mask.result.count, total)}`);
-    setTip(masked, `${mask.result.count} of ${total} px; region measurements come with the results table.`);
-    section.append(masked);
-    if (mask.result.t !== null) {
-      const split = readRow("Split", String(mask.result.t));
-      setTip(split, "The grey value the method found; the range keeps one side of it.");
-      section.append(split);
-    }
+    rows.push(readRow("Masked", `${percent(mask.result.count, total)}`, `${mask.result.count} of ${total} px; region measurements come with the results table.`));
+    if (mask.result.t !== null) rows.push(readRow("Split", String(mask.result.t), "The grey value the method found; the range keeps one side of it."));
   } else if (mask?.problem) {
-    const row = readRow("Masked", "None");
-    setTip(row, mask.problem);
-    section.append(row);
+    rows.push(readRow("Masked", "None", mask.problem));
   }
-  const name = renameRow("Name", {
+  rows.push(renameRow("Name", {
     current: () => phase.name, label: "Phase name",
     validate: (text) => phaseNameProblem(text, options.phases.filter((other) => other.id !== phase.id)),
     apply: (text) => options.renamePhase(phase.id, text.trim()), onError: options.report,
-  });
-  setTip(name, "The phase's name, as results rows show it. Click to change it.");
+  }, "The phase's name, as results rows show it. Click to change it."));
   // B&W and Over/Under draw the image in fixed colours, so a phase's colour shows only with Show as Colours.
   const shown = options.display === "colours";
-  const colourRow = selectRow("Colour", Object.entries(MASK_COLOUR_LABELS) as [MaskColour, string][], phase.colour, (colour) => options.setColour(phase.id, colour), !shown);
-  setTip(colourRow, shown ? "The colour this phase is drawn in; display only." : `Not used while Show as is ${DISPLAY_LABELS[options.display]}; set Show as to Colours to draw each phase in its colour.`);
-  section.append(name, colourRow);
-  if (threshold.mode === "colour") { renderColourPhase(section, threshold, options); return; }
-  if (!working || working.channels !== 1) return;
+  rows.push(selectRow("Colour", Object.entries(MASK_COLOUR_LABELS) as [MaskColour, string][], phase.colour, (colour) => options.setColour(phase.id, colour), {
+    disabled: !shown, tip: shown ? "The colour this phase is drawn in; display only." : `Not used while Show as is ${DISPLAY_LABELS[options.display]}; set Show as to Colours to draw each phase in its colour.`,
+  }));
+  if (threshold.mode === "colour") return [...rows, ...colourPhaseRows(threshold, options)];
+  if (!working || working.channels !== 1) return rows;
 
   const M = maxValue(working.bitDepth);
   const methods = (["manual", ...THRESHOLD_METHODS] as const).map((value): [ThresholdChoice, string] => [value, THRESHOLD_LABELS[value]]);
-  const methodRow = selectRow("Method", methods, threshold.mode as ThresholdChoice, (choice) => options.set(startThreshold(choice, threshold, mask, M)!));
-  setTip(methodRow, threshold.mode === "manual" ? "Manual: the range set by the slider. Or let a method find the split." : METHOD_TIPS[threshold.mode]);
-  section.append(methodRow);
+  rows.push(selectRow("Method", methods, threshold.mode as ThresholdChoice, (choice) => options.set(startThreshold(choice, threshold, mask, M)!), {
+    tip: threshold.mode === "manual" ? "Manual: the range set by the slider. Or let a method find the split." : METHOD_TIPS[threshold.mode],
+  }));
   // The range in effect: the manual one, or the one the method found. Dragging it makes the range manual.
   const range: [number, number] = threshold.mode === "manual" ? [threshold.low, threshold.high] : mask?.result ? [mask.result.low, mask.result.high] : [0, M];
   let before = "";
   const operations = threshold.operations?.length ? { operations: threshold.operations } : {};
-  const { element: row } = createRangeSlider({
-    label: "Range", value: range, min: 0, max: M, step: 1, wrap: false, format: (v) => String(Math.round(v)), reset: [0, M], disabled: false,
+  rows.push(rangeRow({
+    label: "Range", value: range, min: 0, max: M, step: 1, format: (v) => String(Math.round(v)), reset: [0, M],
     undo: { begin: () => { before = options.beginPreview(); }, end: () => options.endPreview(before) },
     onChange: ([low, high]) => options.preview({ mode: "manual", low: Math.round(low), high: Math.round(high), ...operations }),
-  });
-  setTip(row, "The grey values kept, both ends included. Drag an end, or focus it and use the arrow keys or the wheel; the method becomes Manual.");
-  section.append(row);
+    tip: "The grey values kept, both ends included. Drag an end, or focus it and use the arrow keys or the wheel; the method becomes Manual.",
+  }));
   if (threshold.mode !== "manual") {
-    const dark = checkRow("Dark background", threshold.objects === "light", (on) => options.set({ ...threshold, objects: on ? "light" : "dark" }));
-    setTip(dark, "On: the objects are lighter than the background, so the values above the split are kept. Off: the split and the values below it.");
-    section.append(dark);
+    rows.push(checkRow("Dark background", threshold.objects === "light", (on) => options.set({ ...threshold, objects: on ? "light" : "dark" }),
+      { tip: "On: the objects are lighter than the background, so the values above the split are kept. Off: the split and the values below it." }));
   }
+  return rows;
 }
 
 /** A colour phase: model, the shell's colour picker (no target), the tolerance and pick size, then the ranges as readouts. */
-function renderColourPhase(section: HTMLElement, colour: Extract<Threshold, { mode: "colour" }>, options: ThresholdViewOptions): void {
-  const modelRow = selectRow("Model", COLOUR_MODELS.map((value): [ColourModel3, string] => [value, MODEL_LABELS[value]]), colour.model, (next) => {
+function colourPhaseRows(colour: Extract<Threshold, { mode: "colour" }>, options: ThresholdViewOptions): RowPart[] {
+  const rows: RowPart[] = [selectRow("Model", COLOUR_MODELS.map((value): [ColourModel3, string] => [value, MODEL_LABELS[value]]), colour.model, (next) => {
     options.set(colour.pick ? { ...colour, model: next, ranges: rangesAround(next, colour.pick.rgb, colour.pick.tolerance) } : { ...colour, model: next, ranges: MODEL_LIMITS[next].map((range) => [...range]) as [Range, Range, Range] });
-  });
-  setTip(modelRow, MODEL_TIPS[colour.model]);
-  section.append(modelRow);
+  }, { tip: MODEL_TIPS[colour.model] })];
   const tolerance = colour.pick?.tolerance ?? picker.tolerance;
   const shown = colour.pick?.rgb ?? rangesCentre(colour.model, colour.ranges);
-  const wheel = createColourPicker({
-    value: shown ? rgbToHex({ r: shown[0], g: shown[1], b: shown[2] }) : { h: 0, s: 0, b: 0.5 }, label: "Phase colour range",
-    onCommit: (chosen) => options.pickFrom([chosen.rgb.r, chosen.rgb.g, chosen.rgb.b], tolerance),
+  rows.push({
+    part: "colour",
+    spec: {
+      value: shown ? rgbToHex({ r: shown[0], g: shown[1], b: shown[2] }) : { h: 0, s: 0, b: 0.5 }, target: null, tolerance: null, samples: [], models: ["hex", "rgb"], disabled: false,
+      label: "Phase colour range", onChange: () => undefined, onCommit: (chosen) => options.pickFrom([chosen.rgb.r, chosen.rgb.g, chosen.rgb.b], tolerance),
+    },
   });
-  setTip(wheel.element, colour.pick ? "The colour the ranges are set around. Choose another to move them." : "The middle of the ranges. Choose a colour to set the ranges around it.");
-  section.append(wheel.element);
-  const toleranceRow = numberValueRow("Tolerance", tolerance, "%", (next) => (next >= 0 && next <= 100 ? null : "Enter a percentage from 0 to 100."),
-    (next) => { picker.tolerance = next; if (shown) options.pickFrom(shown, next); }, options.report);
-  setTip(toleranceRow, "How far each component may lie from the colour, in percent of its span. Click to change it.");
-  const size = controlRow("Pick size", options.sizeSelect());
-  setTip(size, "The square the eyedropper averages; the keys 1, 3 and 5 change it while picking.");
-  section.append(toleranceRow, size);
+  rows.push(numberValueRow("Tolerance", tolerance, "%", (next) => (next >= 0 && next <= 100 ? null : "Enter a percentage from 0 to 100."),
+    (next) => { picker.tolerance = next; if (shown) options.pickFrom(shown, next); }, options.report, "How far each component may lie from the colour, in percent of its span. Click to change it."));
+  rows.push(selectRow("Pick size", EYEDROPPER_SIZES.map((size): [string, string] => [String(size), eyedropperSizeLabel(size)]), String(picker.size), (size) => options.setPickSize(Number(size)),
+    { tip: "The square the eyedropper averages; the keys 1, 3 and 5 change it while picking." }));
   COMPONENT_NAMES[colour.model].forEach((name, k) => {
-    const row = readRow(name, rangeText(colour.ranges[k]));
     const [min, max] = MODEL_LIMITS[colour.model][k];
-    setTip(row, `The ${name.replace(/ \(.*\)/, "").toLowerCase()} values kept, both ends included, of ${min} to ${max}.${colour.model === "hsb" && k === 0 && colour.ranges[k][0] > colour.ranges[k][1] ? " The range wraps through 0°." : ""} Type exact ranges with threshold colour in Terminal.`);
-    section.append(row);
+    rows.push(readRow(name, rangeText(colour.ranges[k]),
+      `The ${name.replace(/ \(.*\)/, "").toLowerCase()} values kept, both ends included, of ${min} to ${max}.${colour.model === "hsb" && k === 0 && colour.ranges[k][0] > colour.ranges[k][1] ? " The range wraps through 0°." : ""} Type exact ranges with threshold colour in Terminal.`));
   });
+  return rows;
 }
 
 // MARK: the histogram with the phases' bands
@@ -248,7 +228,6 @@ const SVG = "http://www.w3.org/2000/svg";
 const CHART_W = 220, CHART_H = 64, BINS = 256;
 
 /** The grey histogram of the result, 256 bins, with each grey phase's range as a band in its colour; the current one outlined. */
-// app-owned: DEF-056
 function histogramChart(working: Raster, phases: readonly Phase[], current: Phase | null, maskOf: (phase: Phase) => MaskState | null): SVGSVGElement {
   const M = maxValue(working.bitDepth), counts = histogram(working);
   const bins = new Float64Array(BINS);
@@ -283,25 +262,19 @@ function histogramChart(working: Raster, phases: readonly Phase[], current: Phas
 // MARK: a mask step
 
 /** A mask step's parameters: its operation, its iterations when it repeats, and the phase it acts on (or every phase). */
-export function renderMaskStep(section: HTMLElement, step: MaskStep, phases: readonly Phase[], change: (patch: Partial<MaskStep>) => void, report: (message: string) => void): void {
-  const operation = selectRow<MaskOperationKind>("Operation", MASK_OPERATION_KINDS.map((kind) => [kind, OPERATION_LABELS[kind]]), step.operation, (kind) => change({ operation: kind }));
-  setTip(operation, OPERATION_TIPS[step.operation]);
-  section.append(operation);
+export function maskRows(step: MaskStep, phases: readonly Phase[], change: (patch: Partial<MaskStep>) => void, report: (message: string) => void): RowPart[] {
+  const rows: RowPart[] = [selectRow<MaskOperationKind>("Operation", MASK_OPERATION_KINDS.map((kind) => [kind, OPERATION_LABELS[kind]]), step.operation, (kind) => change({ operation: kind }), { tip: OPERATION_TIPS[step.operation] })];
   if (REPEATED_OPERATIONS.includes(step.operation)) {
     const whole = (most: number) => (next: number) => (Number.isInteger(next) && next >= 1 && next <= most ? null : `Enter a whole number from 1 to ${most}.`);
-    const iterations = numberValueRow("Iterations", step.iterations, null, whole(MAX_ITERATIONS), (next) => change({ iterations: next }), report);
-    setTip(iterations, "How many times the operation repeats. Click to change it.");
-    section.append(iterations);
-    const count = numberValueRow("Count", step.count ?? 1, null, whole(MAX_COUNT), (next) => change({ count: next === 1 ? undefined : next }), report);
-    setTip(count, "How many of the 8 neighbours must differ for a pixel to change: 1 (default) changes every edge pixel, higher counts only corners and specks. Click to change it.");
-    section.append(count);
+    rows.push(numberValueRow("Iterations", step.iterations, null, whole(MAX_ITERATIONS), (next) => change({ iterations: next }), report, "How many times the operation repeats. Click to change it."));
+    rows.push(numberValueRow("Count", step.count ?? 1, null, whole(MAX_COUNT), (next) => change({ count: next === 1 ? undefined : next }), report,
+      "How many of the 8 neighbours must differ for a pixel to change: 1 (default) changes every edge pixel, higher counts only corners and specks. Click to change it."));
   }
   // A phase the step names that is gone stays listed, so the choice shows what the step holds.
   const choices: [string, string][] = [["", "Every phase"], ...phases.map((phase): [string, string] => [phase.id, phase.name])];
   if (step.phase !== undefined && !phases.some((phase) => phase.id === step.phase)) choices.push([step.phase, "A removed phase"]);
-  const target = selectRow<string>("Acts on", choices, step.phase ?? "", (id) => change({ phase: id || undefined }));
-  setTip(target, "Every phase's mask, each on its own, so phases never mix; or only one phase's mask.");
-  section.append(target);
+  rows.push(selectRow<string>("Acts on", choices, step.phase ?? "", (id) => change({ phase: id || undefined }), { tip: "Every phase's mask, each on its own, so phases never mix; or only one phase's mask." }));
+  return rows;
 }
 
 // MARK: colour helpers

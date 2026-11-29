@@ -89,7 +89,7 @@ import { ChartsPane } from "./chart-view";
 import { MeasurePane } from "./measure-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
-import { parseAxisValue, plotExportBytes } from "./plot-view";
+import { parseAxisValue, plotExportBytes, plotMeasure } from "./plot-view";
 import { createHoverDetails } from "forge-shell/app/hover-details";
 import { PLOT_KIND_ICONS, PLOT_TOOL_KEYS, plotKindForKey } from "./plot-icons";
 import { FORMAT_LABELS as EXPORT_FORMAT_LABELS, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, scaleBarLengthChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
@@ -117,8 +117,6 @@ interface PlotSettings {
   imageSettings: Partial<ImageSettings>;
   /** The app's default calibration, beneath each document's; null: pixels. */
   appCalibration: Calibration | null;
-  /** The inspector folds a person changed; others keep their defaults. */
-  inspectorFolds: Record<string, boolean>;
   /** Plot templates (plot-template.ts), as stored records; a damaged one is left out when read. */
   plotTemplates: unknown[];
   /** The template new plots take, by name; null: the default look. */
@@ -143,17 +141,12 @@ function cleanPlotExport(raw: unknown): Partial<PlotExport> {
 }
 /** The frame's settings and PlotForge's, as `app.store.settings` reads them. */
 type Settings = FrameSettings & PlotSettings;
-/** A stored object of string keys, keeping only values of the expected kind. */
-function stringRecord<T>(raw: unknown, ok: (value: unknown) => value is T): Record<string, T> {
-  return raw && typeof raw === "object" ? Object.fromEntries(Object.entries(raw).filter(([, value]) => ok(value))) as Record<string, T> : {};
-}
 const APP_SETTINGS = {
-  defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, inspectorFolds: {}, plotTemplates: [], newPlotTemplate: null, plotText: {}, plotExport: {}, objectShadows: true, hoverCard: true } as PlotSettings,
+  defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, plotTemplates: [], newPlotTemplate: null, plotText: {}, plotExport: {}, objectShadows: true, hoverCard: true } as PlotSettings,
   parse: (stored: Record<string, unknown>): PlotSettings => ({
     exportOptions: cleanExportSettings(stored.exportOptions),
     imageSettings: cleanImageSettings(stored.imageSettings),
     appCalibration: (() => { try { return stored.appCalibration ? parseCalibration(stored.appCalibration) : null; } catch { return null; } })(),
-    inspectorFolds: stringRecord(stored.inspectorFolds, (value): value is boolean => typeof value === "boolean"),
     plotTemplates: Array.isArray(stored.plotTemplates) ? stored.plotTemplates.filter((item: unknown) => parseTemplate(item) !== null) : [],
     newPlotTemplate: typeof stored.newPlotTemplate === "string" ? stored.newPlotTemplate : null,
     plotText: cleanPlotText(stored.plotText),
@@ -1000,7 +993,7 @@ function cellsMenu(dataId: string, column: number | null, x: number, y: number):
       label: `Use ${rangeLabel(doc.project.ranges, item.cells, link.name, table).replace(/^.*!/, "")} as`,
       items: (item.numeric ? RANGE_ROLES : TEXT_ROLES).map((role: RangeRole) => ({
         label: RANGE_ROLE_NAMES[role], checked: role === item.role,
-        action: () => { doc.cellRoles.set(cellsKey(item.cells), role); inspector.render(doc); refreshMenus(); },
+        action: () => { doc.cellRoles.set(cellsKey(item.cells), role); refresh(); },
       })),
     });
   }
@@ -1112,9 +1105,8 @@ function choosePart(plotId: string, part: PlotPart): void {
   doc.plotPart = { plotId, part };
   workspace.markPart(plotId, null);
   workspace.draw();
-  inspector.render(doc);
+  refresh();
   refreshStatus();
-  refreshMenus();
 }
 
 /**
@@ -2531,6 +2523,12 @@ function turnImage(id: string, degrees: number): void {
   editActive((doc) => { const image = doc.image(id); if (!image) return; const angle = normalAngle(degrees); if (angle) image.angle = angle; else delete image.angle; });
 }
 
+/** The Console's Measure and Charts panes show the selection: they follow it each time the frame draws. */
+function renderPanes(): void {
+  chartsPane.render();
+  measurePane.render();
+}
+
 /** Bring every view up to date with the documents, the active one and its selection. */
 function refresh(): void {
   if (ready) app.refresh();
@@ -2554,7 +2552,7 @@ function showDocument(doc: PlotDocument | null): void {
   if (doc !== active) { active = doc; app.selectPane("terminal"); }
   if (frameOnly) return;
   if (active) reportStepProblems(active);
-  inspector.render(active);
+  renderPanes();
   resultsPanel.render();
   if (active) void syncTables(active);
   workspace.draw();
@@ -3732,9 +3730,6 @@ function refreshTools(): void {
   for (const [id, on] of Object.entries(enabled)) app.toolbar.setEnabled(id, on);
 }
 
-/** Set while only a fold is saved: the section animates itself, so the inspector is not rebuilt under it. */
-let foldOnly = false;
-
 /**
  * Draw plots with the app's text settings: once their fonts have loaded (a canvas draws in a fallback face until then,
  * and is not told when the face arrives), the work surface and inspector are drawn again.
@@ -3754,7 +3749,7 @@ function applyPlotText(): void {
   setPlotText(settings.plotText);
   const { font, mathFont } = plotText();
   void Promise.all([`10px "${font}"`, `10px "${mathFont}"`].map((face) => document.fonts.load(face).catch(() => [])))
-    .then(() => { workspace.draw(); inspector.render(active); });
+    .then(() => { workspace.draw(); refresh(); });
   workspace.draw();
 }
 
@@ -4051,6 +4046,8 @@ app = createApp<PlotDocument, PlotSettings>(PROFILE, {
   },
   // The work surface; the welcome screen covers it while no document is open.
   stage: (host) => { host.append(Object.assign(document.createElement("div"), { id: "work-surface", className: "work-surface" })); },
+  // The inspector as parts (forge-shell parts): the shell draws them and draws them again when the key changes.
+  inspector: { parts: () => (ready ? inspector.parts(active) : { key: "none", sections: [] }) },
   consolePanes: [
     // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
     { name: "measure", mode: "menu", menu: measurePane.spec, ready: (pane) => measurePane.ready(pane), onSelect: () => measurePane.render(true) },
@@ -4071,7 +4068,7 @@ settings = store.settings;
  * click on an image reads the colour of its result there, averaged over the square, for the colour threshold.
  */
 const eyedropper = createEyedropper(toolModes, {
-  surface: $("work-surface"), size: picker.size, onSize: (n) => { picker.size = n; inspector.render(active); },
+  surface: $("work-surface"), size: picker.size, onSize: (n) => { picker.size = n; refresh(); },
   scale: () => workspace.viewport().scale,
   toContent: (clientX, clientY) => {
     if (!active) return null;
@@ -4102,13 +4099,13 @@ const workspace = new Workspace($("work-surface"), {
     report(result.text, result.ok ? "info" : "error");
   },
   plotPartChosen: () => { inspector.revealPart(active); refreshStatus(); },
-  selectionChanged: () => { if (active?.selectedColumn && !active.selection.has(active.selectedColumn.id)) active.selectedColumn = null; inspector.render(active); refreshStatus(); refreshMenus(); },
+  selectionChanged: () => { if (active?.selectedColumn && !active.selection.has(active.selectedColumn.id)) active.selectedColumn = null; refresh(); refreshStatus(); },
   selectCells: (id, cells, key) => {
     if (!active) return;
     active.selectedColumn = cells || key ? { id, column: key, cells } : null;
     // The cells stay the last chosen while a plot is selected, so that a series can take them.
     if (active.selectedColumn && !selectionEmpty(cells)) active.lastCells = active.selectedColumn;
-    inspector.render(active); refreshStatus(); workspace.draw();
+    refresh(); refreshStatus(); workspace.draw();
   },
   chooseSheet: (id, sheet) => { const link = active?.dataLink(id); if (link && link.read.sheet !== sheet) { const result = setDataRead(id, { sheet, range: null }); if (result) report(result, "info"); } },
   reloadData: (id) => void reloadData(id),
@@ -4169,17 +4166,13 @@ const inspector = new Inspector($("inspector"), {
   saveTemplate: (id) => { const result = saveTemplate(id); report(result.text, result.ok ? "info" : "error"); },
   applyTemplate: (id, name) => { const result = applyTemplateTo(id, name); report(result.text, result.ok ? "info" : "error"); },
   batchPlot: (id, sheets) => { const result = batchPlot(id, sheets); report(result.text, result.ok ? "info" : "error"); },
-  setCellRole: (cells, role) => { active?.cellRoles.set(cellsKey(cells), role); inspector.render(active); refreshMenus(); },
+  setCellRole: (cells, role) => { active?.cellRoles.set(cellsKey(cells), role); refresh(); },
   addChosenToPlot: (id) => { const result = addChosenToPlot(id); report(result.text, result.ok ? "info" : "error"); },
   renameData,
   placeData,
   editPlot,
   exportSelection: runExport,
   appCalibration: () => settings.appCalibration,
-  foldOpen: (key) => settings.inspectorFolds[key],
-  // A fold is remembered without redrawing the inspector, which animates the section itself.
-  setFold: (key, open) => { foldOnly = true; store.updateSettings({ inspectorFolds: { ...settings.inspectorFolds, [key]: open } }); foldOnly = false; },
-  resetImageSetting: (key) => setImageSetting(key),
   setThreshold: (next) => { const result = setThreshold(next); if (result) report(result, "info"); },
   // While a slider moves, the mask is drawn without a new undo step; its release records one.
   setDisplay: (next) => { const image = stepImage(); if (image) editActive((doc) => { const target = doc.image(image.id)!; if (next) target.display = next; else delete target.display; }); },
@@ -4195,7 +4188,6 @@ const inspector = new Inspector($("inspector"), {
   selectPhase,
   changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
   setMaskDisplay,
-  addGreyStep: () => { const result = stepAction("document.step.add.grey"); if (result) report(result, "info"); },
   addFit: (plotId, seriesId, kind) => { addFit(plotId, seriesId, kind); },
   choosePart, markPart: (plotId, part) => workspace.markPart(plotId, part), partMenu: plotPartMenu,
   copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
@@ -4203,9 +4195,11 @@ const inspector = new Inspector($("inspector"), {
   calibrateFromLine: (roiId) => { const result = calibrateFromLine(roiId); if (result) report(result, "info"); },
   setCalibration: (target, next) => { const result = setCalibration(target, next); if (result) report(result, "info"); },
   report: (text, kind) => report(text, kind),
-  renderPanes: () => { chartsPane.render(); measurePane.render(); },
   pickColour, pickFrom,
-  eyedropperSizeSelect: () => eyedropper.sizeSelect(),
+  setPickSize: (size) => eyedropper.setSize(size),
+  changeRoi,
+  measure: () => plotMeasure(new OffscreenCanvas(1, 1).getContext("2d")!),
+  part: (id) => app.inspectorPart(id),
   addLabel: () => report(addLabel(), "info"),
   changeLabel,
   removeLabel: (id) => report(removeLabel(id), "info"),
@@ -4214,7 +4208,7 @@ ready = true;
 
 // The work surface is a canvas: it is drawn again when the theme changes (System follows the system's) or a panel moves.
 new MutationObserver(() => requestAnimationFrame(() => workspace.draw())).observe(document.body, { attributes: true, attributeFilter: ["data-theme", "data-inspector-side"] });
-store.onSettingsChange(() => { applyPlotText(); applyDataPalette(); applyObjectShadows(); requestAnimationFrame(() => workspace.draw()); if (!foldOnly) inspector.render(active); });
+store.onSettingsChange(() => { applyPlotText(); applyDataPalette(); applyObjectShadows(); requestAnimationFrame(() => workspace.draw()); app.redrawInspector(); });
 applyDataPalette();
 applyPlotText();
 applyObjectShadows();

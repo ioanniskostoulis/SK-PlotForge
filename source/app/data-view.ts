@@ -3,19 +3,19 @@
 // headings with designations, the Long Name and Units rows, its rows and a workbook's sheet tabs) on a translucent panel, and the inspector's
 // Data mode (the file, how it is read, its named ranges, the chosen column and its placement). The file is read-only,
 // shown as it is: columns by letter, rows by number. Names of its cells, read options and placement are the document's.
-import { createRow } from "forge-shell/app/builders";
+import { createValueRow } from "forge-shell/app/controls";
+import type { RowPart, SectionPart } from "forge-shell/app/parts";
 import { drawIcon } from "forge-shell/app/canvas-icons";
 import { roleFont } from "forge-shell/app/fonts";
-import { setTip } from "forge-shell/app/tips";
 import {
   columnLetters, headingText, ROWS_TOP, SHEET, tabLayout, sheetAxes, scrollAlong,
   columnTitle, DATA_EXTENSIONS, formatDate, DATA_FORMAT_LABELS, DELIMITER_NAMES, DELIMITERS, formatMeasure, parseRangeInput, cellsText,
   type DataColumn, type NamedRange, type DataTable, type DataReadOptions, type DecimalMark, type Delimiter, type LoadedData, type ProjectData,
   type SheetSelection,
 } from "../engine";
-import { readRow, selectRow, unitRow } from "./fields";
+import { ownRow, readRow, renameRow, selectRow, textValueRow, unitRow } from "./fields";
 import { crisp, drawAcrylic } from "./crisp";
-import { renderPlacement } from "./placement-view";
+import { placementRows } from "./placement-view";
 
 /** The raw deflate of an .xlsx archive, by the platform's DecompressionStream. */
 export async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
@@ -406,8 +406,8 @@ export function clampScroll(link: ProjectData, state: DataState | undefined, scr
 // MARK: the inspector's Data mode
 
 export interface DataSectionsHost {
-  section(title: string, key: "subject" | "reading" | "columns" | "column" | "placement"): HTMLElement;
-  nameRow(name: string, rename: { current(): string; validate(next: string): string | null; apply(next: string): void }): HTMLElement;
+  /** The worksheet's rows for the cells chosen in it (their roles and names, new plots), first in its section. */
+  actions(table: DataTable | null): RowPart[];
   setRead(id: string, patch: Partial<DataReadOptions>): void;
   /** Choose the cells of a named range in its worksheet. */
   selectName(name: NamedRange): void;
@@ -415,108 +415,101 @@ export interface DataSectionsHost {
   report(text: string, kind: "info" | "error"): void;
   fileSize(bytes: number): string;
   place(id: string, box: Partial<{ x: number; y: number; width: number; height: number }>): void;
-  /** The worksheet's action row (new plots of its columns), first in its section. */
-  actions(table: DataTable | null): HTMLElement;
 }
 
 const DECIMAL_NAMES: Record<DecimalMark, string> = { ".": "Point", ",": "Comma" };
 
-/** The Data section, Reading, Columns and, with a column chosen, Column. */
-export function renderDataSections(host: DataSectionsHost, link: ProjectData, others: readonly ProjectData[], state: DataState | undefined, column: string | null, names: readonly NamedRange[]): void {
+/** The worksheet's sections: Worksheet (with its Placement group), Reading, Names and, with a column chosen, Column. */
+export function dataSections(host: DataSectionsHost, link: ProjectData, others: readonly ProjectData[], state: DataState | undefined, column: string | null, names: readonly NamedRange[]): SectionPart[] {
   const loaded = state?.kind === "ready" ? state.loaded : null;
-  const name = host.nameRow(link.name, {
+  const name = renameRow("Name", {
     current: () => link.name,
     validate: (next) => (others.some((other) => other !== link && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
-    apply: (next) => host.rename(link.id, next.trim()),
+    apply: (next) => host.rename(link.id, next.trim()), onError: (message) => host.report(message, "error"),
   });
-  const file = readRow("File", link.file);
-  setTip(file, link.path ? `Read-only: shown as it is at ${link.path}, never written. Name its cells to label them in plots.` : "Read-only: shown as it is, never written; the browser preview gives no folder.");
-  const status = readRow("Status", STATUS_TEXT(state));
-  if (state?.kind === "unreadable") setTip(status, state.reason);
-  host.section("Worksheet", "subject").append(host.actions(loaded?.table ?? null), name, file, status,
-    readRow("Format", DATA_FORMAT_LABELS[link.source.format]),
-    readRow("Rows", loaded ? loaded.table.rows.toLocaleString("en") : "—"),
-    readRow("Columns", loaded ? String(loaded.table.columns.length) : "—"),
-    readRow("File size", host.fileSize(link.source.bytes)));
-  renderReading(host, link, state);
-  if (!loaded) return;
-  const own = names.filter((name) => name.data === link.id);
+  const file = readRow("File", link.file, link.path ? `Read-only: shown as it is at ${link.path}, never written. Name its cells to label them in plots.` : "Read-only: shown as it is, never written; the browser preview gives no folder.");
+  const status = readRow("Status", STATUS_TEXT(state), state?.kind === "unreadable" ? state.reason : null);
+  const sections: SectionPart[] = [{
+    key: "subject", title: "Worksheet", place: "properties",
+    rows: [...host.actions(loaded?.table ?? null), name, file, status,
+      readRow("Format", DATA_FORMAT_LABELS[link.source.format]),
+      readRow("Rows", loaded ? loaded.table.rows.toLocaleString("en") : "—"),
+      readRow("Columns", loaded ? String(loaded.table.columns.length) : "—"),
+      readRow("File size", host.fileSize(link.source.bytes))],
+    groups: [{
+      key: "placement", title: "Placement",
+      rows: placementRows({ noun: "the worksheet", box: link, min: { width: SHEET.minWidth, height: SHEET.minHeight }, apply: (key, value) => host.place(link.id, { [key]: value }) }),
+    }],
+  }, readingSection(host, link, state)];
+  if (!loaded) return sections;
+  const own = names.filter((item) => item.data === link.id);
   if (own.length) {
-    const section = host.section("Names", "columns");
-    for (const name of own) {
-      const row = readRow(name.unit ? `${name.name} (${name.unit})` : name.name, cellsText(name, loaded.table));
-      row.classList.add("data-column-row");
-      row.tabIndex = 0;
-      setTip(row, `${name.name} names ${cellsText(name, loaded.table)}. Select it to choose those cells.`);
-      row.addEventListener("click", () => host.selectName(name));
-      row.addEventListener("keydown", (event) => { if (event.key === "Enter") host.selectName(name); });
-      section.append(row);
-    }
+    // app-owned: DEF-055
+    sections.push({ key: "columns", title: "Names", place: "properties", rows: [ownRow("No list part (DEF-055).", `names ${own.map((item) => `${item.id}:${item.name}:${item.unit}:${cellsText(item, loaded.table)}`).join(",")}`, () => {
+      const list = document.createElement("div");
+      for (const item of own) {
+        const row = createValueRow({
+          label: item.unit ? `${item.name} (${item.unit})` : item.name, type: "text", value: cellsText(item, loaded.table), unit: null, editable: "no", step: null, width: null, disabled: false,
+          tip: `${item.name} names ${cellsText(item, loaded.table)}. Select it to choose those cells.`, onCommit: null,
+        }).element;
+        row.classList.add("data-column-row");
+        row.tabIndex = 0;
+        row.addEventListener("click", () => host.selectName(item));
+        row.addEventListener("keydown", (event) => { if (event.key === "Enter") host.selectName(item); });
+        list.append(row);
+      }
+      return list;
+    })] });
   }
   const chosen = loaded.table.columns.find((item) => item.key === column);
-  if (chosen) renderColumn(host, link, chosen, loaded.table);
-  renderSheetPlacement(host, link);
+  if (chosen) sections.push(columnSection(chosen, loaded.table));
+  return sections;
 }
 
-/** Where the worksheet sits and how big it is; folded, as for an image. */
-function renderSheetPlacement(host: DataSectionsHost, link: ProjectData): void {
-  renderPlacement(host.section("Placement", "placement"), {
-    noun: "the worksheet", box: link, min: { width: SHEET.minWidth, height: SHEET.minHeight },
-    apply: (key, value) => host.place(link.id, { [key]: value }),
-  });
-}
-
-function renderReading(host: DataSectionsHost, link: ProjectData, state: DataState | undefined): void {
-  const section = host.section("Reading", "reading");
+function readingSection(host: DataSectionsHost, link: ProjectData, state: DataState | undefined): SectionPart {
+  const rows: RowPart[] = [];
   const loaded = state?.kind === "ready" ? state.loaded : null;
   const read = link.read;
   if (link.source.format === "xlsx") {
     const sheets = loaded?.sheets ?? (read.sheet ? [read.sheet] : []);
     const first = sheets[0] ?? "";
     if (sheets.length) {
-      section.append(selectRow("Sheet", sheets.map((sheet) => [sheet, sheet] as const), read.sheet ?? first,
+      rows.push(selectRow("Sheet", sheets.map((sheet) => [sheet, sheet] as const), read.sheet ?? first,
         (sheet) => host.setRead(link.id, { sheet: sheet === first && read.sheet === null ? null : sheet, range: null })));
     }
-    const range = createRow("Range", read.range ?? "All", document, {
-      current: () => read.range ?? "", label: "Cell range",
-      validate: (next) => { try { parseRangeInput(next); return null; } catch (error) { return (error as Error).message; } },
-      apply: (next) => host.setRead(link.id, { range: parseRangeInput(next) }),
-      onError: (message) => host.report(message, "error"),
-    });
-    setTip(range, "The cells to read, as B2:F40; empty reads every used cell.");
-    section.append(range);
+    rows.push(textValueRow("Range", read.range ?? "All",
+      (next) => { try { parseRangeInput(next); return null; } catch (error) { return (error as Error).message; } },
+      (next) => host.setRead(link.id, { range: parseRangeInput(next) }), (message) => host.report(message, "error"),
+      { tip: "The cells to read, as B2:F40; empty reads every used cell.", editText: read.range ?? "" }));
   } else {
     const delimiter = read.delimiter ?? loaded?.delimiter ?? null;
-    section.append(selectRow<"auto" | Delimiter>("Delimiter",
+    rows.push(selectRow<"auto" | Delimiter>("Delimiter",
       [["auto", `Auto${loaded?.delimiter && read.delimiter === null ? ` (${loaded.delimiter === "\t" ? "tab" : loaded.delimiter})` : ""}`], ...DELIMITERS.map((item) => [item, DELIMITER_NAMES[item]] as const)],
       read.delimiter ?? "auto", (next) => host.setRead(link.id, { delimiter: next === "auto" ? null : next })));
-    section.append(selectRow<"auto" | DecimalMark>("Decimal mark",
+    rows.push(selectRow<"auto" | DecimalMark>("Decimal mark",
       [["auto", `Auto${loaded?.decimal && read.decimal === null ? ` (${loaded.decimal})` : ""}`], ...(Object.keys(DECIMAL_NAMES) as DecimalMark[]).map((item) => [item, DECIMAL_NAMES[item]] as const)],
-      read.decimal ?? "auto", (next) => host.setRead(link.id, { decimal: next === "auto" ? null : next }), delimiter === ","));
-    if (loaded?.encoding) section.append(readRow("Encoding", loaded.encoding));
+      read.decimal ?? "auto", (next) => host.setRead(link.id, { decimal: next === "auto" ? null : next }), { disabled: delimiter === "," }));
+    if (loaded?.encoding) rows.push(readRow("Encoding", loaded.encoding));
   }
   // The file is shown as it is: no row is a header. An older document that had one, set or guessed, can be read as it is.
   if (read.header !== false) {
-    const header = selectRow<"keep" | "no">("Header", [["keep", read.header === null ? "Guessed" : "First row"], ["no", "None (as it is)"]], "keep", (next) => { if (next === "no") host.setRead(link.id, { header: false }); });
-    setTip(header, "This document is from before files were shown as they are. None shows the file as it is: columns by letter, every row a row.");
-    section.append(header);
+    rows.push(selectRow<"keep" | "no">("Header", [["keep", read.header === null ? "Guessed" : "First row"], ["no", "None (as it is)"]], "keep", (next) => { if (next === "no") host.setRead(link.id, { header: false }); },
+      { tip: "This document is from before files were shown as they are. None shows the file as it is: columns by letter, every row a row." }));
   }
-  const skip = unitRow("Skip rows", read.skipRows, "", (value) => String(value), (text) => (/^\s*\d+\s*$/.test(text) ? Number(text) : NaN),
-    (value) => host.setRead(link.id, { skipRows: value }));
-  setTip(skip, "Rows to leave out at the top; blank rows at the top hold nothing and are left out.");
-  section.append(skip);
+  rows.push(unitRow("Skip rows", read.skipRows, "", (value) => String(value), (text) => (/^\s*\d+\s*$/.test(text) ? Number(text) : NaN),
+    (value) => host.setRead(link.id, { skipRows: value }), "Rows to leave out at the top; blank rows at the top hold nothing and are left out."));
+  return { key: "reading", title: "Reading", place: "properties", rows };
 }
 
 /** The chosen column, by its letter: what was read in it. */
-function renderColumn(host: DataSectionsHost, link: ProjectData, column: DataColumn, table: DataTable): void {
-  const section = host.section(`Column ${columnLetters(table.columns.indexOf(column))}`, "column");
+function columnSection(column: DataColumn, table: DataTable): SectionPart {
   const kind = { number: "Numbers", date: "Dates", text: "Text", empty: "Empty" }[column.kind];
   const stat = (value: number | null) => (value === null ? "—" : column.kind === "date" ? formatDate(value) : formatMeasure(value));
-  section.append(readRow("Kind", kind));
+  const rows: RowPart[] = [readRow("Kind", kind)];
   if (column.stats.count) {
     const { stats } = column;
-    section.append(readRow("Count", String(stats.count)), readRow("Missing", String(stats.missing)),
-      readRow("Min", stat(stats.min)), readRow("Max", stat(stats.max)));
-    if (column.kind !== "date") section.append(readRow("Mean", stat(stats.mean)), readRow("SD", stat(stats.sd)));
+    rows.push(readRow("Count", String(stats.count)), readRow("Missing", String(stats.missing)), readRow("Min", stat(stats.min)), readRow("Max", stat(stats.max)));
+    if (column.kind !== "date") rows.push(readRow("Mean", stat(stats.mean)), readRow("SD", stat(stats.sd)));
   }
+  return { key: "column", title: `Column ${columnLetters(table.columns.indexOf(column))}`, place: "properties", rows };
 }

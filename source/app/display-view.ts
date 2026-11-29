@@ -1,13 +1,10 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// The inspector's Display section: the lookup table of a grey image, Custom's colours, and the display range
+// The inspector's Display rows: the lookup table of a grey image, Custom's colours, and the display range
 // (brightness and contrast) as two sliders with a live preview, Auto (0.35% saturated) and Reset. Display only:
 // values, measurements and data exports never change.
-import { createTextField } from "forge-shell/app/controls";
-import { editableValue, sliderRow } from "forge-shell/app/inspector-widgets";
-import { setTip } from "forge-shell/app/tips";
+import type { RowPart } from "forge-shell/app/parts";
 import { autoRange, DEFAULT_DISPLAY, displayProblem, histogram, maxValue, type DisplaySettings, type LutName, type Raster } from "../engine";
-import { buttonRow, readRow, selectRow } from "./fields";
-import { actionsFirst } from "./section-actions";
+import { buttonRow, readRow, selectRow, sliderRow } from "./fields";
 
 export const LUT_LABELS: Record<LutName, string> = {
   grays: "Grays", inverted: "Inverted", blackWhite: "Black and white", fire: "Fire", ice: "Ice", spectrum: "Spectrum", custom: "Custom",
@@ -35,12 +32,15 @@ export interface DisplayViewOptions {
   preview(next: DisplaySettings): void;
   endPreview(before: string): void;
   report(message: string): void;
+  /** What the drawn slider with this id gave (`app.inspectorPart`), to show a value the preview kept from crossing the other end. */
+  slider(id: string): { set(value: number): void } | null;
 }
 
-export function renderDisplay(section: HTMLElement, options: DisplayViewOptions): void {
+/** The Display group's rows: Auto and Reset first, then the lookup table, Custom's colours and the display range. */
+export function displayRows(options: DisplayViewOptions): RowPart[] {
   const { working } = options;
   const display = options.display ?? DEFAULT_DISPLAY;
-  if (!working) { section.append(readRow("Display", "Not shown")); return; }
+  if (!working) return [readRow("Display", "Not shown")];
   const M = maxValue(working.bitDepth);
   const apply = (next: DisplaySettings) => {
     const problem = displayProblem(next, working.bitDepth);
@@ -48,52 +48,44 @@ export function renderDisplay(section: HTMLElement, options: DisplayViewOptions)
     const plain = next.lut === "grays" && next.min === null && next.max === null;
     options.set(plain ? undefined : next);
   };
-  if (working.channels === 1) {
-    const row = selectRow("Lookup table", Object.entries(LUT_LABELS) as [LutName, string][], display.lut, (lut) => apply({ ...display, lut }));
-    setTip(row, "The colours grey values are drawn in; display only.");
-    section.append(row);
-    if (display.lut === "custom") {
-      // The field's border is red while the text is not two to five colours; only valid text is applied.
-      const colours = createTextField({
-        label: "Colours", type: "text", value: display.stops.join(" "), width: "fill", disabled: false,
-        validate: (text) => !!parseStops(text), onCommit: (text) => apply({ ...display, stops: parseStops(String(text))! }),
-      }).element;
-      setTip(colours, "From the lowest value to the highest, spread evenly; two to five, written #rrggbb.");
-      section.append(colours);
-    }
-  } else {
-    const row = readRow("Lookup table", "Own colours");
-    setTip(row, "A colour image keeps its colours; the display range applies to each channel.");
-    section.append(row);
-  }
-  const min = display.min ?? 0, max = display.max ?? M;
-  for (const key of ["min", "max"] as const) {
-    let before = "";
-    const label = key === "min" ? "Minimum" : "Maximum";
-    const current = key === "min" ? min : max;
-    const { row, valueText } = sliderRow(label, current, 0, M, (value) => {
-      const next = { ...display, min, max, [key]: Math.round(value) };
-      if (next.min >= next.max) { if (key === "min") next.min = next.max - 1; else next.max = next.min + 1; }
-      valueText.textContent = String(next[key]);
-      options.preview(next);
-    }, true, [], { undo: { begin: () => { before = options.beginPreview(); }, end: () => options.endPreview(before) }, reset: () => (key === "min" ? 0 : M) });
-    valueText.textContent = String(current);
-    editableValue(valueText, () => String(current), (text) => {
-      const value = /^\s*\d+\s*$/.test(text) ? Number(text) : NaN;
-      const next = { ...display, min, max, [key]: value };
-      if (!(value >= 0 && value <= M) || next.min >= next.max) { options.report(`Invalid ${label.toLowerCase()}. Enter a whole number from 0 to ${M}, the minimum below the maximum.`); return false; }
-      apply(next);
-      return true;
-    }, label);
-    setTip(row, key === "min" ? "Values at or below this are drawn as the table's first colour." : "Values at or above this are drawn as the table's last colour.");
-    section.append(row);
-  }
-  actionsFirst(section, buttonRow([
+  const rows: RowPart[] = [buttonRow([
     { label: "Auto", tip: "Stretch the display over the values, leaving 0.35% of the pixels saturated.", onClick: () => {
       const range = autoRange(allCounts(working));
       if (!range) { options.report("The image has one value, so it has no range to stretch."); return; }
       apply({ ...display, ...range });
     } },
     { label: "Reset", disabled: !options.display, tip: "Draw the image plainly: Grays over its whole depth.", onClick: () => options.set(undefined) },
-  ]));
+  ], "group")];
+  if (working.channels === 1) {
+    rows.push(selectRow("Lookup table", Object.entries(LUT_LABELS) as [LutName, string][], display.lut, (lut) => apply({ ...display, lut }), { tip: "The colours grey values are drawn in; display only." }));
+    if (display.lut === "custom") {
+      // The field's border is red while the text is not two to five colours; only valid text is applied.
+      rows.push({
+        part: "text",
+        spec: {
+          label: "Colours", type: "text", value: display.stops.join(" "), width: "fill", disabled: false,
+          validate: (text) => !!parseStops(text), onCommit: (text) => apply({ ...display, stops: parseStops(String(text))! }),
+        },
+      });
+    }
+  } else {
+    rows.push(readRow("Lookup table", "Own colours", "A colour image keeps its colours; the display range applies to each channel."));
+  }
+  const min = display.min ?? 0, max = display.max ?? M;
+  for (const key of ["min", "max"] as const) {
+    let before = "";
+    const label = key === "min" ? "Minimum" : "Maximum";
+    const id = `display-${key}`;
+    rows.push(sliderRow({
+      id, label, value: key === "min" ? min : max, min: 0, max: M, step: 1, reset: key === "min" ? 0 : M, format: (value) => String(Math.round(value)),
+      undo: { begin: () => { before = options.beginPreview(); }, end: () => options.endPreview(before) },
+      onChange: (value) => {
+        const next = { ...display, min, max, [key]: Math.round(value) };
+        if (next.min >= next.max) { if (key === "min") next.min = next.max - 1; else next.max = next.min + 1; options.slider(id)?.set(next[key]); }
+        options.preview(next);
+      },
+      tip: key === "min" ? "Values at or below this are drawn as the table's first colour." : "Values at or above this are drawn as the table's last colour.",
+    }));
+  }
+  return rows;
 }

@@ -31,44 +31,56 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 
 | App code | Status | Shell part |
 | --- | --- | --- |
-| inspector.ts attachCharts/renderCharts, chartSection/tileSection | covered | `app/menu-pane` menu sections; `app/controls` createCheckbox |
-| chart-view.ts renderHistogram, renderProfile (SVG charts, peak labels; app.css .mini-chart, .chart-wrap, .peak-label) | covered | `app/menu-pane` graph sub-pane, `app/graph` GraphData (bars as x/xEnd + y, peaks as marks) |
-| chart-view.ts prominenceRow | covered | `app/controls` createValueRow |
+| inspector.ts attachCharts/renderCharts, chartSection/tileSection | covered, adopted | `app/menu-pane` menu sections; `app/controls` createCheckbox |
+| chart-view.ts renderHistogram, renderProfile (SVG charts, peak labels; app.css .mini-chart, .chart-wrap, .peak-label) | covered, adopted | `app/menu-pane` graph sub-pane, `app/graph` GraphData (bars as x/xEnd + y, peaks as marks) |
+| chart-view.ts prominenceRow | covered, adopted | `app/controls` createValueRow |
 | chart-view.ts tableText, histogram and profile data | domain: histogram and profile maths | |
-| Charts Copy values buttons | covered | sub-pane `actions` (PaneAction) |
-| results-view.ts ResultsPanel menu (Measurements check rows) | covered | `app/menu-pane` menu sections, `app/controls` createCheckbox |
+| Charts Copy values buttons | covered, adopted | sub-pane `actions` (PaneAction) |
+| results-view.ts ResultsPanel menu (Measurements check rows) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createCheckbox |
 | results-view.ts sortable, selectable results table (app.css .results-table, .results-sort) | missing: DEF-053 | stand-in `// app-owned: DEF-053`; its sort button on `app/controls` createButton now |
-| inspector.ts attachMeasure/renderMeasure menu (Measure, OD standard, Measurements, Density standard) | covered | `app/menu-pane` menu sections, `app/controls` createButton/createCheckbox/createValueRow |
-| roi-view.ts renderRegions list in the Measure pane | missing: DEF-054 | stand-in `// app-owned: DEF-054`; its rows on `app/properties` createPartList/partMenu now |
+| inspector.ts attachMeasure/renderMeasure menu (Measure, OD standard, Measurements, Density standard) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createButton/createCheckbox/createValueRow |
+| roi-view.ts renderRegions list in the Measure pane | missing: DEF-054 | stand-in `// app-owned: DEF-054`; its rows on `app/properties` createPartLine/createPartList/partMenu now |
+| roi-view.ts selected region rows under the list | covered, adopted | the Inspector's Region section: `value`, `unit` parts (`regionRows`) |
+| pane-controls.ts CheckControl (a menu row keeps one checkbox while its state changes) | missing: DEF-068 | stand-in `// app-owned: DEF-068`: createCheckbox has no `set` |
+| chart-view.ts the graph traces' combined notes (Pixels, Mean, Std dev, Min and max, Mode; the profile's) | missing: DEF-069 | stand-in `// app-owned: DEF-069` |
+| chart-view.ts the histogram's Log scale, log10(1 + count) | missing: DEF-070 | stand-in `// app-owned: DEF-070` |
+| measure-view.ts density standard Points row (one field per point, several in one row) | missing: DEF-071 | stand-in `// app-owned: DEF-071` |
+| chart-view.ts, measure-view.ts, results-view.ts menu rows given an empty label (the control carries its own, so the row's is not doubled) | missing: DEF-072 | stand-in `// app-owned: DEF-072` |
+| chart-view.ts Profile read-only row (the kind of profile: Line or Lane; kept because it says which of the two the region gives) | covered, adopted | `app/controls` createValueRow in the Selection menu section |
 
 ## Inspector
 
 | App code | Status | Shell part |
 | --- | --- | --- |
-| inspector.ts section drawing (InspectorSections, section(), NOTHING_SELECTED, createGroupHeading) | covered | `app/parts` sections, groups, `place`; `note` part |
-| fields.ts wrappers that forward to controls | covered | `app/parts` rows `{ part, spec }` with the `app/controls` specs |
-| section-actions.ts actionsFirst | covered | `buttons` part as a section's first row |
-| createRow, createButton, createButtonGroup, createCheckRow, createField, createEmptyNote (`app/builders`) in chart-view, data-view, fitting-view, inspector, plot-view, results-view, roi-view | covered | `value`, `buttons`, `check`, `note` parts (`app/controls`) |
-| inspector-widgets editableValue, sliderRow (display-view.ts, inspector.ts) | covered | `slider` part (createSlider typeable, openRange), `value` part |
-| display-view.ts lookup table, Custom colours, display range | covered | `dropdown`, `text` (DEF-044, adopted), `range`/`slider` parts |
-| placement-view.ts X, Y, Width, Height, angle | covered | `unit` part (createUnitField) in a Placement group |
-| calibration-view.ts scale rows | covered | `dropdown`, `value`, `unit`, `buttons`, `info` parts |
-| roi-view.ts selected region rows, unit field | covered | `value`, `unit`, `buttons` parts |
-| roi-view.ts regions outline (renderOutline) | missing: DEF-055 | stand-in `// app-owned: DEF-055` |
-| inspector.ts step list (createPartList, attachReorder, partMenu) | missing: DEF-055 | stand-in `// app-owned: DEF-055` |
-| fitting-view.ts fits list (createPartList) | missing: DEF-055 | stand-in `// app-owned: DEF-055` |
-| fitting-view.ts model rows, data colour | covered | `dropdown`, `value`, `check`, `colour` parts; createDataColourControl `custom: true` where Custom… stays |
-| threshold-view.ts phases list (renderOutline) | missing: DEF-055 | stand-in `// app-owned: DEF-055` |
-| threshold-view.ts range slider, colour picker, rows | covered | `range` part, `colour` part (createColourPicker `label`) |
-| threshold-view.ts histogram with the phase band (SVG; app.css .phase-band) | missing: DEF-056 | stand-in `// app-owned: DEF-056` |
-| data-view.ts worksheet Columns list (app.css .data-column-row) | missing: DEF-055 | stand-in `// app-owned: DEF-055` |
-| data-view.ts worksheet rows, Use as X/Y, Kind and Plot (app.css .inspector-action-rows, .plot-kind-row) | covered | `buttons` and `dropdown` parts; the two-row action grid and the Kind + Plot row go |
-| inspector.ts:874 Kernel textarea | covered | `app/inputs` makeTextArea wrapped by `app/text-field` textField |
-| plot-view.ts:598 series reference input (cell picking; app.css .picking, .reference-field) | covered | `app/inputs` makeInput wrapped by `app/text-field` textField (the app drives focus and picking) |
-| plot-view.ts series rows, axis Auto rows, number format, data colour, part lines | covered | `value` (allowEmpty, shownText, editText), `dropdown`, `colour` parts; `app/number-format` createNumberFormatField; `app/properties` createPartLine (no eye or swatch: Show/Hide in partMenu) |
-| Gamma slider | covered | `slider` part, typeable + openRange |
-| Import…/Export… panel buttons | covered | `buttons` part, createButton `command: "file.import" / "file.export"`, `label: null` |
-| app.css .overridden dot on shell .label and .slider-row .head | missing: DEF-057 | stand-in `// app-owned: DEF-057` |
+| main.ts Inspector (inspector.ts drew into #inspector) | covered, adopted | `app/create-app` `inspector: { parts() }`, `app/parts` InspectorParts, partsProblems; `Inspector.parts(doc)` (documentation/INSPECTOR-PARTS.md lists every section and row) |
+| inspector.ts section drawing (InspectorSections, section(), NOTHING_SELECTED, createGroupHeading) | covered, adopted | `app/parts` sections, groups, `place`; `note` part; the current phase is a group titled by its name |
+| fields.ts wrappers that forward to controls | covered, adopted | spec helpers returning `RowPart`s (`readRow`, `renameRow`, `unitRow`, `selectRow`, `checkRow`, `buttonRow`, `commandRow`, `sliderRow`, `rangeRow`, `textValueRow`, `numberValueRow`, `emptyNote`) |
+| section-actions.ts actionsFirst | covered, adopted | `buttons` part as a section's first row; the file is gone |
+| createRow, createButton, createButtonGroup, createCheckRow, createField, createEmptyNote (`app/builders`) in chart-view, data-view, fitting-view, inspector, plot-view, results-view, roi-view | covered, adopted | `value`, `buttons`, `check`, `note` parts (`app/controls`); no import of them remains |
+| inspector-widgets editableValue, sliderRow (display-view.ts, inspector.ts) | covered, adopted | `slider` part (createSlider typeable, openRange), `value` part |
+| display-view.ts lookup table, Custom colours, display range | covered, adopted | `dropdown`, `text` (DEF-044), `slider` parts; Display is a group of the Image section |
+| placement-view.ts X, Y, Width, Height, angle | covered, adopted | `unit` part (createUnitField) in a Placement group |
+| calibration-view.ts scale rows | covered, adopted | `dropdown`, `value`, `unit`, `buttons` parts |
+| roi-view.ts selected region rows, unit field | covered, adopted | `value`, `unit` parts in the Region section |
+| inspector.ts step list (createPartList, attachReorder, partMenu) | missing: DEF-055 | own part `// app-owned: DEF-055` |
+| fitting-view.ts fits list (createPartList) | missing: DEF-055 | own part `// app-owned: DEF-055`; Show and Hide are in the line's menu |
+| fitting-view.ts model rows | covered, adopted | `dropdown`, `value`, `check` parts; Model, Line, Label, Results (and Start values, Held parameters, Parameters for a long list) are sections |
+| fitting-view.ts, plot-view.ts data colour menu | missing: DEF-076 | own part around `app/data-colour` createDataColourControl (`custom: true`), reason "No data-colour part (DEF-076)." |
+| threshold-view.ts phases list (renderOutline) | missing: DEF-055 | own part `// app-owned: DEF-055` |
+| threshold-view.ts range slider, colour picker, pick size, rows | covered, adopted | `range` part, `colour` part (`label`), `dropdown` part (eyedropper `setSize`) |
+| threshold-view.ts histogram with the phase band (SVG; app.css .phase-band) | missing: DEF-056 | own part `// app-owned: DEF-056` |
+| data-view.ts worksheet Columns (Names) list (app.css .data-column-row) | missing: DEF-055 | own part `// app-owned: DEF-055` |
+| data-view.ts worksheet rows, Reading, Column | covered, adopted | `value`, `dropdown`, `unit`, `buttons` parts |
+| inspector.ts Kernel textarea | missing: DEF-075 | own part around `app/inputs` makeTextArea wrapped by `app/text-field` textField; TextFieldSpec is one line |
+| plot-view.ts series reference input (cell picking; app.css .picking, .reference-field) | missing: DEF-075 | own part around `app/inputs` makeInput wrapped by `app/text-field` textField; TextFieldSpec has no focus, blur or placeholder |
+| plot-view.ts axis number format | missing: DEF-076 | own part around `app/number-format` createNumberFormatField |
+| plot-view.ts series rows, axis Auto rows, part lines | covered, adopted | `value` (allowEmpty, shownText, editText), `dropdown` parts; `app/properties` createPartLine (no eye or swatch: Show and Hide in the menu) |
+| Gamma slider | covered, adopted | `slider` part, typeable + openRange |
+| Import…/Export… panel buttons | covered, adopted | `buttons` part, `command: "file.import" / "file.export"`, `label: null` |
+| inspector.ts reveal(section) (a menu's Properties…, a chosen part) and sections that start closed (Display, Placement) | missing: DEF-065, DEF-078 | stand-in `// app-owned: DEF-065` finds the drawn section by `data-section` and opens it; every section and group starts open, and what a person opens or closes is not kept between sessions |
+| app.css .overridden dot on shell .label and .slider-row .head | missing: DEF-057 | stand-in `/* app-owned: DEF-057 */`; no inspector row carries the class now (the Measure pane's settings rows did) |
+| tips on rows (a tip is in a value row's spec only) | missing: DEF-077 | `fields.ts` `applyDecorations` sets `aria-description` on the drawn row through `app.inspectorPart` |
+| shell check `selectionPropertiesProblems` (looks for `.properties(` calls in the source) | missing: DEF-074 | the Properties section is `properties: { path }` of a SectionPart; the check does not know it |
 
 ## Work surface and domain
 

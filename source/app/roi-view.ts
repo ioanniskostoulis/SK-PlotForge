@@ -2,14 +2,13 @@
 // Regions of interest in the Measure pane and the toolbar: the image's regions as the shell's part lines, the selected region's name, box, exact area, pixel count and perimeter or length, and the region
 // tools with their icons and keys. Fields come from the shell's kit.
 import { CANVAS_TOOLS, type CanvasTool } from "forge-shell/app/canvas-tools";
-import { createRow } from "forge-shell/app/builders";
 import { createNote } from "forge-shell/app/controls";
+import type { RowPart } from "forge-shell/app/parts";
 import { showFieldPopover } from "forge-shell/app/context-menu";
 import { createPartLine, createPartList, partMenu } from "forge-shell/app/properties";
 import { validateName } from "forge-shell/app/rename";
-import { setTip } from "forge-shell/app/tips";
 import { CANVAS_TOOL_ICONS } from "forge-shell/app/tool-icons";
-import { createUnitField } from "forge-shell/app/unit-field";
+import { readRow, renameRow, unitRow } from "./fields";
 import {
   formatArea, formatLength, formatMeasure, isBox, maskCount, roiArea, roiMask, roiPerimeter, type ProjectImage, type Roi, type RoiType, type Scale, type Shape,
 } from "../engine";
@@ -59,8 +58,9 @@ export interface RoiViewOptions {
 }
 
 /**
- * The image's regions as part lines (select, and a menu with Rename…, Crop to region and Remove), then the selected region's
- * rows under the list. The Measure pane hosts it in a sub-pane of its own, which the shell lacks for a list.
+ * The image's regions as part lines (select, and a menu with Rename…, Crop to region and Remove). The Measure pane hosts
+ * it in a sub-pane of its own, which the shell lacks for a list. The selected region's rows are the inspector's Region
+ * section (`regionRows`).
  */
 // app-owned: DEF-054
 export function renderRegions(section: HTMLElement, options: RoiViewOptions): void {
@@ -83,7 +83,6 @@ export function renderRegions(section: HTMLElement, options: RoiViewOptions): vo
   const list = createPartList("Regions", lines);
   if (!lines.length) list.append(createNote({ kind: "empty", text: "No regions." }));
   section.append(list);
-  if (current) renderRegion(section, { ...options, current });
 }
 
 /** Rename a region in the shell's field popover under its line. */
@@ -96,41 +95,27 @@ function renameRegion(roi: Roi, taken: readonly string[], x: number, y: number, 
   });
 }
 
-/** The selected region's rows: its name, box (rectangles and ellipses), area, pixels, and perimeter or length. */
-function renderRegion(section: HTMLElement, options: RoiViewOptions & { current: Roi }): void {
+/** The selected region's rows, for the inspector's Region section: its name, box (rectangles and ellipses), area, pixels, and perimeter or length. */
+export function regionRows(options: Pick<RoiViewOptions, "image" | "result" | "scale" | "rename" | "change" | "report"> & { current: Roi }): RowPart[] {
   const { current: roi, image, scale } = options;
-  section.append(createRow("Name", roi.name, document, {
+  const rows: RowPart[] = [renameRow("Name", {
     current: () => roi.name, label: "Region name",
     validate: (name) => validateName(name, { taken: image.rois.filter((other) => other !== roi).map((other) => other.name) }),
     apply: (name) => options.rename(roi.id, name.trim()), onError: options.report,
-  }));
-  section.append(createRow("Type", ROI_LABELS[roi.type]));
+  }), readRow("Type", ROI_LABELS[roi.type])];
   if (isBox(roi)) {
-    const parse = (text: string) => { const match = /^\s*(-?\d*\.?\d+)\s*(px)?\s*$/i.exec(text); return match ? Number(match[1]) : NaN; };
     for (const [key, label, tip] of [["x", "X", "The left edge, in pixels of the result of the steps."], ["y", "Y", "The top edge, in pixels of the result of the steps."],
       ["width", "Width", "The width, in pixels."], ["height", "Height", "The height, in pixels."]] as const) {
-      const field = createUnitField({
-        label, unit: "px", value: roi[key], format: (value, unit) => `${formatMeasure(value)} ${unit}`, parse,
-        apply: (value) => {
-          if ((key === "width" || key === "height") && !(value > 0)) { options.report(`Invalid ${label.toLowerCase()}. Enter a number above 0.`); return; }
-          options.change(roi.id, { [key]: value } as Partial<Roi>);
-        },
-        reportError: options.report, invalidMessage: `Invalid ${label.toLowerCase()}. Enter a number of pixels.`,
-      });
-      setTip(field.row, tip);
-      section.append(field.row);
+      const positive = key === "width" || key === "height";
+      rows.push(unitRow(label, roi[key], "px", (value, unit) => `${formatMeasure(value)} ${unit}`,
+        (text) => { const match = /^\s*(-?\d*\.?\d+)\s*(px)?\s*$/i.exec(text); const value = match ? Number(match[1]) : NaN; return positive && !(value > 0) ? NaN : value; },
+        (value) => options.change(roi.id, { [key]: value } as Partial<Roi>), tip));
     }
   }
-  if (roi.type === "line") {
-    section.append(createRow("Length", formatLength(roiPerimeter(roi, scale), scale.unit)));
-    return;
-  }
-  const area = createRow("Area", formatArea(roiArea(roi, scale), scale.unit));
-  setTip(area, "The exact area of the outline.");
-  section.append(area);
+  if (roi.type === "line") return [...rows, readRow("Length", formatLength(roiPerimeter(roi, scale), scale.unit))];
   const mask = options.result ? roiMask(roi, options.result) : null;
-  const pixels = createRow("Pixels", mask ? String(maskCount(mask)) : "Not shown");
-  setTip(pixels, "Pixels whose centres lie inside the region; measurements count these.");
-  section.append(pixels);
-  section.append(createRow("Perimeter", formatLength(roiPerimeter(roi, scale), scale.unit)));
+  rows.push(readRow("Area", formatArea(roiArea(roi, scale), scale.unit), "The exact area of the outline."),
+    readRow("Pixels", mask ? String(maskCount(mask)) : "Not shown", "Pixels whose centres lie inside the region; measurements count these."),
+    readRow("Perimeter", formatLength(roiPerimeter(roi, scale), scale.unit)));
+  return rows;
 }

@@ -1,8 +1,6 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // The wording of the app's settings and export options, which Settings (Images and Export pages, main.ts) shows as
-// the shell's rows, and the shell's select in the field layout that the inspector's choices use.
-import { createField } from "forge-shell/app/builders";
-import { createSelectControl } from "forge-shell/app/select-control";
+// the shell's rows.
 import { MASK_COLOURS, MAX_SCALE_BAR_BLOCKS, scaleBarNumber, type ExportOptions, type ImageSettings } from "../engine";
 import { GREY_METHOD_LABELS, THRESHOLD_METHOD_LABELS } from "./step-wording";
 
@@ -26,13 +24,3 @@ export function scaleBarLengthChoices(current: number | null): [string, string][
   return [["auto", "Automatic"], ...values.map((value): [string, string] => [scaleBarNumber(value), scaleBarNumber(value)])];
 }
 export const scaleBarBlockChoices = (): [string, string][] => Array.from({ length: MAX_SCALE_BAR_BLOCKS }, (_, i) => [String(i + 1), String(i + 1)]);
-
-/** The shell's select (its own menu, never the browser's list) of fixed choices, as `[value, label]`, in the shared field layout. */
-export function selectField<T extends string>(label: string, choices: readonly (readonly [T, string])[], value: T, onChoose: (value: T) => void, disabled = false): HTMLLabelElement {
-  const control = createSelectControl({
-    label, value, disabled, choices: choices.map(([key, text]) => ({ value: key, label: text })),
-    onChange: (chosen) => { if (chosen !== value) onChoose(chosen as T); },
-  });
-  return createField(label, control);
-}
-

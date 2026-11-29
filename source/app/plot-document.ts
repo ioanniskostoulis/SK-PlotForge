@@ -84,12 +84,16 @@ export class PlotDocument {
 
   snapshot(): string { return JSON.stringify(this.project); }
 
+  /** Counts every change to the project (an edit, an undo, a redo, a reload from disk): the inspector's key. */
+  revision = 0;
+
   /** Record the state before an edit; returns false when nothing changed. */
   record(before: string): boolean {
     if (before === this.snapshot()) return false;
     this.undoStack.push(before);
     if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
     this.redoStack = [];
+    this.revision++;
     return true;
   }
 
@@ -107,7 +111,9 @@ export class PlotDocument {
   setOption(change: (project: Project) => void): boolean {
     const before = this.snapshot();
     change(this.project);
-    return before !== this.snapshot();
+    const changed = before !== this.snapshot();
+    if (changed) this.revision++;
+    return changed;
   }
 
   undo(): boolean { return this.step(this.undoStack, this.redoStack); }
@@ -121,6 +127,7 @@ export class PlotDocument {
     this.project = JSON.parse(state) as Project;
     // The document's options are not content: the grid stays as it is now.
     this.project.grid = grid;
+    this.revision++;
     // Whatever is gone after the step leaves the selection; images, worksheets and plots that are still there stay in it.
     const present = new Set(this.objects().map((object) => object.id));
     for (const id of [...this.selection]) if (!present.has(id)) this.selection.delete(id);
@@ -142,6 +149,7 @@ export class PlotDocument {
     const before = this.snapshot();
     this.project = project;
     this.record(before);
+    this.revision++;
     const present = new Set(this.objects().map((object) => object.id));
     for (const id of [...this.selection]) if (!present.has(id)) this.selection.delete(id);
     if (this.selectedRoi && !this.roi(this.selectedRoi.imageId, this.selectedRoi.roiId)) this.selectedRoi = null;

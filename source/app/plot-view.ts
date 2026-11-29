@@ -2,8 +2,11 @@
 // Plots in the interface: each is drawn on the work surface as a figure on paper, white with black ink in every
 // appearance, at print size at 100% (plot.ts lays it out in points), and the inspector's Plot mode edits its title,
 // legend, axes, series and placement. The numbers come from the worksheets each time the plot is drawn.
-import { createRow } from "forge-shell/app/builders";
+import { createFieldRow } from "forge-shell/app/controls";
 import { createDataColourControl } from "forge-shell/app/data-colour";
+import { makeInput } from "forge-shell/app/inputs";
+import type { GroupPart, RowPart, SectionPart } from "forge-shell/app/parts";
+import { textField } from "forge-shell/app/text-field";
 import { setTip } from "forge-shell/app/tips";
 
 import { roleFont } from "forge-shell/app/fonts";
@@ -17,12 +20,12 @@ import {
   PT, resolvePlot, AXIS_FORMATS, AXIS_FORMAT_NAMES, type AxisFormat, LABEL_ANGLES, type LabelAngle, axisNumbers, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type SeriesXAxis, rowsText, parseRowsInput, SYMBOL_NAMES, SYMBOL_SHAPES, scaleLabel, SHEET, type AxisScale, minorParts, minorStepFits, tickLabel,
   type CellRange, type LineConnect, type PlotSources, type DrawnSeries, type SeriesData, type FitKind, type FitResult, type SeriesFit,
   pointMarker, chosenPoints, LEGEND_PLACES, LEGEND_BACKS, type LegendPlace, type LegendBack, swapAxes, textFamily, type PlotPart, DEFAULT_FIT, FIT_KINDS, FIT_NAMES, FIT_WINDOWS, hasOrder, isSmoothing, plotSheet, type LineDash, type MeasureText, type PlotAxis, type PlotKind, type PlotScene, type PlotSeries, type ProjectData, type ProjectPlot, type SceneItem,
-  type SeriesAxis, type SymbolShape, samePart, seriesColour, partName, type PlotAxisKey,
+  type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey,
 } from "../engine";
-import { renderPlacement as placementRows } from "./placement-view";
-import { buttonRow, checkRow, controlRow, readRow, selectRow, } from "./fields";
+import { placementRows } from "./placement-view";
+import { buttonRow, checkRow, emptyNote, ownRow, readRow, renameRow, selectRow, textValueRow } from "./fields";
 import { crisp } from "./crisp";
-import { modelName, plotColours, renderFit, renderSeriesFits } from "./fitting-view";
+import { dataColourRow, fitSections, plotColours, seriesFitRows } from "./fitting-view";
 
 const font = (px: number, family: string = PLOT_STYLE.font) => `${px}px ${family}`;
 
@@ -203,8 +206,6 @@ export async function plotExportBytes(plot: ProjectPlot, sources: PlotSources, j
 // MARK: the inspector's Plot mode
 
 export interface PlotSectionsHost {
-  /** The selected part's Properties section, its path first (`InspectorSections.properties`). */
-  properties(path: readonly PartStep[]): HTMLElement;
   /** The part of the plot chosen (the plot itself until a part is chosen). */
   part: PlotPart;
   /** Choose a part of the plot, as a click on it on the plot does: the inspector then shows its Properties. */
@@ -213,9 +214,6 @@ export interface PlotSectionsHost {
   mark(part: PlotPart | null): void;
   /** A part's context menu, the same on the plot and on its line (`partMenu`). */
   menu(part: PlotPart): MenuEntry[];
-  /** A group that folds under its heading inside a section (the shell's `InspectorSections.group`); returns its body. */
-  group(parent: HTMLElement, title: string, key: string): HTMLElement;
-  nameRow(name: string, rename: { current(): string; validate(next: string): string | null; apply(next: string): void }): HTMLElement;
   /** Change the plot as one undoable edit. */
   edit(id: string, change: (plot: ProjectPlot) => void): void;
   report(text: string, kind: "info" | "error"): void;
@@ -240,9 +238,9 @@ export interface PlotSectionsHost {
   batchOff: Set<string>;
   /** Add a fit of a kind to a series and make it the series' current fit. */
   addFit(plotId: string, seriesId: string, kind: FitKind): void;
-  /** Draw the inspector again (a fit chosen in a list, which is not an edit). */
-  refresh(): void;
   copy(text: string, what: string): void;
+  /** How the plot's text is measured, for the headroom its legend takes (a canvas in the page). */
+  measure(): MeasureText;
 }
 
 /** A number typed in a field, or null for empty or "auto"; NaN when it cannot be read. */
@@ -262,14 +260,18 @@ export function parseAxisValue(text: string): number | null {
 
 const AXIS_KEYS = { x: "xAxis", y: "yAxis", y2: "y2Axis", x2: "x2Axis" } as const;
 
+/** Sheets the batch group lists: a group holds 40 rows at most, so a longer list is offered by its first sheets. */
+const BATCH_SHEETS = 24;
+
 /**
- * The selected plot's Properties (forge-shell 9.0.0, Properties follow the selection): only the chosen part's rows, under
- * its path (Plot › Series 2). The plot itself lists its parts (title, legend, axes, series) as one line each, so the
- * inspector stays one screen tall however many series there are; a line or the part on the plot chooses it.
+ * The selected plot's sections (forge-shell Properties follow the selection): the chosen part's Properties, under its
+ * path (Plot › Series 2), and for a fit its Model, Line, Label and Results sections. The plot itself lists its parts
+ * (title, legend, axes, series) as one line each, so the inspector stays one screen tall however many series there are;
+ * a line or the part on the plot chooses it.
  */
-export function renderPlotSections(host: PlotSectionsHost, plot: ProjectPlot, others: readonly ProjectPlot[], sources: PlotSources): void {
+export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: readonly ProjectPlot[], sources: PlotSources): SectionPart[] {
   // The axes as drawn: with the headroom the scene left for the legend.
-  const headroom = plotScene(plot, sources, plotMeasure(new OffscreenCanvas(1, 1).getContext("2d")!)).headroom;
+  const headroom = plotScene(plot, sources, host.measure()).headroom;
   const { problems, x, y, y2, x2, columns, drawn } = resolvePlot(plot, sources, headroom);
   const label = (series: PlotSeries) => seriesName(series, rangeName(sources.names, series.y), seriesReference(series, sources));
   const axisLabels: Record<PlotAxisKey, string> = { x: x2 ? "Bottom X axis" : "X axis", x2: "Top X axis", y: y2 ? "Left Y axis" : "Y axis", y2: "Right Y axis" };
@@ -295,72 +297,67 @@ export function renderPlotSections(host: PlotSectionsHost, plot: ProjectPlot, ot
   }
   // The last step is the part itself, never a link.
   delete path[path.length - 1].select;
-  const section = host.properties(path);
-  const line = (target: PlotPart, name: string, options: { detail?: string; swatch?: string; shown?: boolean; onShow?: (on: boolean) => void } = {}) => createPartLine({
-    name, ...options, select: () => host.choose(target), hover: (on) => host.mark(on ? target : null), menu: () => host.menu(target),
+  const properties = (rows: readonly RowPart[], groups?: readonly GroupPart[]): SectionPart => ({ key: "subject", title: "Properties", place: "properties", rows, ...(groups ? { groups } : {}), properties: { path } });
+  const report = (message: string) => host.report(message, "error");
+  const line = (target: PlotPart, name: string, detail: string, extra: MenuEntry[] = []) => createPartLine({
+    name, detail, select: () => host.choose(target), hover: (on) => host.mark(on ? target : null), menu: () => [...extra, ...host.menu(target)],
   });
   if (chosen.kind === "plot") {
-    const name = host.nameRow(plot.name, {
-      current: () => plot.name,
-      validate: (next) => (others.some((other) => other !== plot && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
-      apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }),
-    });
-    const axisLine = (key: PlotAxisKey) => { const scale = scales[key]!; return line({ kind: "axis", axis: key }, axisLabels[key], { detail: scale.categories ? "Categories" : plot[AXIS_KEYS[key]].log ? "Log" : scale.format === "date" ? "Date" : "Linear" }); };
-    const parts = [
-      line({ kind: "title" }, "Title", { detail: plot.title || "None" }),
-      line({ kind: "legend" }, "Legend", { detail: LEGEND_PLACES[plot.legendPlace], shown: plot.legend, onShow: (on) => host.edit(plot.id, (target) => { target.legend = on; }) }),
-      axisLine("x"), ...(x2 ? [axisLine("x2")] : []), axisLine("y"), ...(y2 ? [axisLine("y2")] : []),
+    const axisDetail = (key: PlotAxisKey) => { const scale = scales[key]!; return scale.categories ? "Categories" : plot[AXIS_KEYS[key]].log ? "Log" : scale.format === "date" ? "Date" : "Linear"; };
+    const entries: { target: PlotPart; name: string; detail: string; extra?: MenuEntry[] }[] = [
+      { target: { kind: "title" }, name: "Title", detail: plot.title || "None" },
+      { target: { kind: "legend" }, name: "Legend", detail: LEGEND_PLACES[plot.legendPlace], extra: [{ label: plot.legend ? "Hide" : "Show", action: () => host.edit(plot.id, (target) => { target.legend = !plot.legend; }) }] },
+      ...(["x", ...(x2 ? ["x2"] : []), "y", ...(y2 ? ["y2"] : [])] as PlotAxisKey[]).map((key) => ({ target: { kind: "axis", axis: key } as PlotPart, name: axisLabels[key], detail: axisDetail(key) })),
       ...plot.series.map((series, index) => {
         const points = drawn.find((item) => item.series === series)?.data.xs.length;
         const problem = problems.find((item) => item.series === series);
-        return line({ kind: "series", series: series.id }, `${index + 1}. ${label(series)}`, { detail: problem ? "Not drawn" : points !== undefined ? `${points} point${points === 1 ? "" : "s"}` : "", swatch: seriesColour(plot, series) });
+        return { target: { kind: "series", series: series.id } as PlotPart, name: `${index + 1}. ${label(series)}`, detail: problem ? "Not drawn" : points !== undefined ? `${points} point${points === 1 ? "" : "s"}` : "" };
       }),
     ];
-    section.append(name, createPartList("Parts of the plot", parts), chooseCellsRow(host, plot));
-    renderBatch(host, host.group(section, "Template and batch", `${plot.id}/batch`), plot);
-    renderPlacement(host, host.group(section, "Placement", `${plot.id}/placement`), plot);
-    return;
+    const rows: RowPart[] = [chooseCellsRow(host, plot), renameRow("Name", {
+      current: () => plot.name, label: "Plot name",
+      validate: (next) => (others.some((other) => other !== plot && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
+      apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }), onError: report,
+    })];
+    // app-owned: DEF-055
+    rows.push(ownRow("No list part (DEF-055).", `parts ${entries.map((item) => `${item.name}|${item.detail}`).join(",")}`,
+      () => createPartList("Parts of the plot", entries.map((item) => line(item.target, item.name, item.detail, item.extra)))));
+    return [properties(rows, [batchGroup(host, plot), { key: "placement", title: "Placement", rows: placementRows({
+      noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
+      tips: { width: "The plot's width in pixels, 96 to the inch; drag its bottom-right corner to resize it.", height: "The plot's height in pixels, 96 to the inch; drag its bottom-right corner to resize it." },
+      apply: (key, value) => host.edit(plot.id, (target) => { target[key] = value; }),
+    }) }])];
   }
   if (chosen.kind === "title") {
-    const title = createRow("Title", plot.title || "None", document, {
-      current: () => plot.title, label: "Plot title", validate: () => null,
-      apply: (next) => host.edit(plot.id, (target) => { target.title = next.trim(); }),
-      onError: (message) => host.report(message, "error"),
-    });
-    setTip(title, "The title above the plot, in 11 pt; empty shows none.");
-    section.append(title);
-    return;
+    return [properties([textValueRow("Title", plot.title || "None", () => null, (next) => host.edit(plot.id, (target) => { target.title = next; }), report,
+      { tip: "The title above the plot, in 11 pt; empty shows none.", editText: plot.title })])];
   }
   if (chosen.kind === "legend") {
-    const legend = checkRow("Show legend", plot.legend, (on) => host.edit(plot.id, (target) => { target.legend = on; }));
-    setTip(legend, "Name each series in a corner of the plot area.");
-    const place = selectRow<LegendPlace>("Place", (Object.keys(LEGEND_PLACES) as LegendPlace[]).map((key) => [key, LEGEND_PLACES[key]] as const), plot.legendPlace, (next) => host.edit(plot.id, (target) => { target.legendPlace = next; }), !plot.legend);
-    setTip(place, "Auto takes the top corner that covers less of the data; or a corner of the plot area.");
-    const back = selectRow<LegendBack>("Background", (Object.keys(LEGEND_BACKS) as LegendBack[]).map((key) => [key, LEGEND_BACKS[key]] as const), plot.legendBack, (next) => host.edit(plot.id, (target) => { target.legendBack = next; }), !plot.legend);
-    setTip(back, "White backs the legend with the paper, so it reads over the data; None lets the data show through.");
-    section.append(legend, place, back);
-    return;
+    return [properties([
+      checkRow("Show legend", plot.legend, (on) => host.edit(plot.id, (target) => { target.legend = on; }), { tip: "Name each series in a corner of the plot area." }),
+      selectRow<LegendPlace>("Place", (Object.keys(LEGEND_PLACES) as LegendPlace[]).map((key) => [key, LEGEND_PLACES[key]] as const), plot.legendPlace, (next) => host.edit(plot.id, (target) => { target.legendPlace = next; }),
+        { disabled: !plot.legend, tip: "Auto takes the top corner that covers less of the data; or a corner of the plot area." }),
+      selectRow<LegendBack>("Background", (Object.keys(LEGEND_BACKS) as LegendBack[]).map((key) => [key, LEGEND_BACKS[key]] as const), plot.legendBack, (next) => host.edit(plot.id, (target) => { target.legendBack = next; }),
+        { disabled: !plot.legend, tip: "White backs the legend with the paper, so it reads over the data; None lets the data show through." }),
+    ])];
   }
-  if (chosen.kind === "axis") {
-    renderAxis(host, plot, AXIS_KEYS[chosen.axis], axisLabels[chosen.axis], section, scales[chosen.axis]!, axisColumns[chosen.axis], label);
-    return;
-  }
-  if (!partSeries) return;
+  if (chosen.kind === "axis") return [properties(axisRows(host, plot, AXIS_KEYS[chosen.axis], axisLabels[chosen.axis], scales[chosen.axis]!, axisColumns[chosen.axis], label))];
+  if (!partSeries) return [properties([])];
   const fitHost = {
-    group: (parent: HTMLElement, title: string, key: string) => host.group(parent, title, key), editPlot: (change: (plot: ProjectPlot) => void) => host.edit(plot.id, change), editSeries: () => undefined,
-    addFit: (seriesId: string, kind: FitKind) => host.addFit(plot.id, seriesId, kind), refresh: () => host.refresh(), report: (text: string, kind: "info" | "error") => host.report(text, kind), copy: (text: string, what: string) => host.copy(text, what),
+    editPlot: (change: (plot: ProjectPlot) => void) => host.edit(plot.id, change), editSeries: () => undefined,
+    addFit: (seriesId: string, kind: FitKind) => host.addFit(plot.id, seriesId, kind), report: (text: string, kind: "info" | "error") => host.report(text, kind), copy: (text: string, what: string) => host.copy(text, what),
     seriesColour: "", name: "", dataPalette: host.dataPalette, usedColours: [],
   };
   if (chosen.kind === "fit" && partFit) {
-    renderFit(fitHost, section, plot, partSeries, partFit, drawn, () => host.choose({ kind: "series", series: partSeries.id }));
-    return;
+    const fit = fitSections(fitHost, plot, partSeries, partFit, drawn, () => host.choose({ kind: "series", series: partSeries.id }));
+    return [properties(fit.rows), ...fit.sections];
   }
-  renderOneSeries(host, section, plot, partSeries, seriesIndex, sources, problems, drawn);
-  // A series' fits fold inside it, closed until opened (GUIDELINES-CORE: a part's less used rows), one line each.
-  renderSeriesFits(fitHost, host.group(section, "Fitting", `${plot.id}/${partSeries.id}/fitting`), plot, partSeries, drawn, (fit) => ({
+  // A series' fits are a group of it, one line each.
+  const fits = seriesFitRows(fitHost, plot, partSeries, (fit) => ({
     select: () => host.choose({ kind: "fit", of: partSeries.id, fit: fit.id }), hover: (on: boolean) => host.mark(on ? { kind: "fit", of: partSeries.id, fit: fit.id } : null),
     menu: () => host.menu({ kind: "fit", of: partSeries.id, fit: fit.id }),
-  }));
+  }), drawn);
+  return [properties(seriesRows(host, plot, partSeries, seriesIndex, sources, problems, drawn), [{ key: "fitting", title: "Fitting", rows: fits }])];
 }
 
 /**
@@ -368,7 +365,7 @@ export function renderPlotSections(host: PlotSectionsHost, plot: ProjectPlot, ot
  * series on a new one (a menu asks which while there are several); on the top or right one, Remove puts its series
  * back on the main axis, keeping the secondary axis' settings for when one is added again.
  */
-function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", seriesLabel: (series: PlotSeries) => string): HTMLElement[] {
+function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", seriesLabel: (series: PlotSeries) => string): RowPart[] {
   const horizontal = key === "xAxis" || key === "x2Axis";
   const on = (series: PlotSeries) => (horizontal ? series.xAxis === "x2" : series.axis === "y2");
   const move = (ids: readonly string[], secondary: boolean) => host.edit(plot.id, (target) => {
@@ -389,193 +386,182 @@ function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis
     tip: candidates.length ? `Draw a series against a ${name} with its own range and title, as Excel's secondary axis.` : "Add a series first.",
     onClick: (button) => {
       if (candidates.length === 1) { move([candidates[0].id], true); return; }
-      const rect = button.getBoundingClientRect();
-      showContextMenu(rect.left, rect.bottom + 2, candidates.map((series, index) => ({ label: `${index + 1}. ${seriesLabel(series)}`, action: () => move([series.id], true) })), rect.top);
+      const rect = button()?.getBoundingClientRect();
+      if (rect) showContextMenu(rect.left, rect.bottom + 2, candidates.map((series, index) => ({ label: `${index + 1}. ${seriesLabel(series)}`, action: () => move([series.id], true) })), rect.top);
     },
   }])];
 }
 
-function renderAxis(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", label: string, into: HTMLElement, scale: AxisScale, column: { name: string; unit: string } | null, seriesLabel: (series: PlotSeries) => string): void {
+function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", label: string, scale: AxisScale, column: { name: string; unit: string } | null, seriesLabel: (series: PlotSeries) => string): RowPart[] {
   // `column` is the named range the axis is titled from (ranges.ts).
   const axis = plot[key], shown = axisTitle(axis, column);
   const target = (change: (axis: PlotAxis) => void) => host.edit(plot.id, (next) => change(next[key]));
-  const title = createRow("Title", shown || "None", document, {
-    current: () => shown, label: `${label} title`, validate: () => null,
-    apply: (next) => target((item) => { const text = next.trim(); item.title = !text || (column && text === axisTitle({ ...item, title: null }, column)) ? null : text; }),
-    onError: (message) => host.report(message, "error"),
-  });
-  setTip(title, column ? `Empty takes the range's name and unit: ${axisTitle({ ...axis, title: null }, column)}.` : "The axis title; empty takes the name and unit of the first series' range, once it is named.");
+  const report = (message: string) => host.report(message, "error");
+  const title = textValueRow("Title", shown || "None", () => null,
+    (next) => target((item) => { item.title = !next || (column && next === axisTitle({ ...item, title: null }, column)) ? null : next; }), report,
+    { tip: column ? `Empty takes the range's name and unit: ${axisTitle({ ...axis, title: null }, column)}.` : "The axis title; empty takes the name and unit of the first series' range, once it is named.", editText: shown });
   // On a date axis the ends are dates (2026-03-01) and the step is in days, as Excel's date axis.
   const dated = scale.format === "date";
   const isoOf = (value: number) => new Date(value).toISOString().slice(0, 16).replace("T", " ").replace(/ 00:00$/, "");
   const shownValue = (field: "min" | "max" | "step", value: number) => (dated && field !== "step" ? isoOf(value) : String(value));
   const parse = (field: "min" | "max" | "step", text: string) => (dated && field !== "step" ? parseAxisDate(text) : parseAxisValue(text));
-  const number = (field: "min" | "max" | "step", text: string, auto: number) => {
+  const number = (field: "min" | "max" | "step", text: string, auto: number): RowPart => {
     const automatic = field === "step" && axis.log ? "decade" : field === "step" && dated ? `${Number((auto / 86400000).toPrecision(6))} d` : scaleLabel(scale, auto);
-    const row = createRow(text, axis[field] === null ? `Auto (${automatic})` : shownValue(field, axis[field]!), document, {
-      current: () => (axis[field] === null ? "" : shownValue(field, axis[field]!)), label: `${label} ${text.toLowerCase()}`,
-      validate: (next) => { const value = parse(field, next); return Number.isNaN(value) || (field === "step" && value !== null && value <= 0) ? `Invalid ${text.toLowerCase()}. Enter ${dated && field !== "step" ? "a date such as 2026-03-01" : `a number${field === "step" ? (dated ? " of days above 0" : " above 0") : ""}`}, or leave it empty for auto.` : null; },
-      apply: (next) => target((item) => { item[field] = parse(field, next); }),
-      onError: (message) => host.report(message, "error"),
-    });
-    setTip(row, field === "step" ? "The distance between major ticks; empty picks a round step." : `The axis' ${field === "min" ? "start" : "end"}; empty rounds the data's ${field === "min" ? "least" : "greatest"} value out to a major tick.`);
-    return row;
+    const tip = field === "step" ? "The distance between major ticks; empty picks a round step." : `The axis' ${field === "min" ? "start" : "end"}; empty rounds the data's ${field === "min" ? "least" : "greatest"} value out to a major tick.`;
+    const problem = (next: string) => {
+      const value = parse(field, next);
+      return Number.isNaN(value) || (field === "step" && value !== null && value <= 0) ? `Invalid ${text.toLowerCase()}. Enter ${dated && field !== "step" ? "a date such as 2026-03-01" : `a number${field === "step" ? (dated ? " of days above 0" : " above 0") : ""}`}, or leave it empty for auto.` : null;
+    };
+    const apply = (next: string) => target((item) => { item[field] = parse(field, next); });
+    // A date is typed as text; a number as the shell's stepped value, empty (auto) shown as Auto (the step).
+    if (dated && field !== "step") return textValueRow(text, axis[field] === null ? `Auto (${automatic})` : shownValue(field, axis[field]!), problem, apply, report, { tip, editText: axis[field] === null ? "" : shownValue(field, axis[field]!) });
+    return {
+      part: "value",
+      spec: {
+        label: text, type: "number", value: axis[field] ?? "", unit: null, editable: "step", step: 1, width: "fill", disabled: false, tip,
+        allowEmpty: true, shownText: (value) => (value === "" ? `Auto (${automatic})` : String(value)), editText: (value) => (value === "" ? "" : String(value)),
+        onCommit: (value) => { const next = String(value).trim(), why = problem(next); if (why) { report(why); return false; } apply(next); return true; },
+      },
+    };
   };
-  const minor = minorField(axis, scale, label, target, host);
+  const minor = minorField(axis, scale, target, report);
   // The tick labels' turn, for long numbers, dates or categories.
   const angle = selectRow<`${LabelAngle}`>("Label angle", LABEL_ANGLES.map((item) => [`${item}`, `${item}°`] as const), `${axis.angle ?? 0}`, (next) => target((item) => {
     const turn = Number(next) as LabelAngle;
     if (turn) item.angle = turn; else delete item.angle;
-  }));
-  setTip(angle, "Turns the tick labels counter-clockwise, so that long numbers, dates or categories fit side by side; the axis makes room for them.");
+  }), { tip: "Turns the tick labels counter-clockwise, so that long numbers, dates or categories fit side by side; the axis makes room for them." });
   // A category axis (text X) is placed by its categories: it has a title, and nothing to set of its range.
   if (scale.categories) {
-    const count = readRow("Categories", String(scale.categories.length));
-    setTip(count, `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`);
-    into.append(title, count, angle, ...secondaryActions(host, plot, key, seriesLabel));
-    return;
+    return [...secondaryActions(host, plot, key, seriesLabel), title,
+      readRow("Categories", String(scale.categories.length), `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`), angle];
   }
-  const log = selectRow<"linear" | "log">("Scale", [["linear", "Linear"], ["log", "Log"]], axis.log ? "log" : "linear", (next) => target((item) => { item.log = next === "log"; }));
-  setTip(log, "Log spaces powers of ten equally, with 2 to 9 times each between them; values at or below 0 are left out.");
+  const log = selectRow<"linear" | "log">("Scale", [["linear", "Linear"], ["log", "Log"]], axis.log ? "log" : "linear", (next) => target((item) => { item.log = next === "log"; }),
+    { tip: "Log spaces powers of ten equally, with 2 to 9 times each between them; values at or below 0 are left out." });
   const format = selectRow<AxisFormat>("Format", AXIS_FORMATS.map((item) => [item, AXIS_FORMAT_NAMES[item]] as const), axis.format ?? "auto", (next) => target((item) => {
     // The ends and step mean other things in another format, so they turn automatic.
     if ((next === "date") !== (scale.format === "date")) { item.min = null; item.max = null; item.step = null; }
     item.format = next === "auto" ? undefined : next;
-  }));
-  setTip(format, "How tick labels read: Automatic shows dates for date cells, else numbers; Percentage shows 0.25 as 25%.");
+  }), { tip: "How tick labels read: Automatic shows dates for date cells, else numbers; Percentage shows 0.25 as 25%." });
   // How the numbers are written (forge-shell number-format); automatic takes the step's decimals. Dates have their own.
-  const numbers = dated ? [] : [createNumberFormatField({
-    value: axis.numbers ?? DEFAULT_NUMBER_FORMAT, sample: scale.max * (scale.format === "percent" ? 100 : 1), label: `${label} numbers`,
-    onChange: (next) => target((item) => { const kept = axisNumbers(next); if (kept) item.numbers = kept; else delete item.numbers; }),
-  }).element];
-  if (numbers[0]) setTip(numbers[0], "How the tick labels' numbers are written: Automatic notation and decimals take as many decimals as the step has; Fixed, Scientific, Engineering or SI prefix (4.7 k, 12 µ) with set decimals write every label alike.");
-  into.append(title, format, ...numbers, angle, log, number("min", "Min", scale.min), number("max", "Max", scale.max), ...(axis.log ? [] : [number("step", "Step", scale.step)]), minor, ...secondaryActions(host, plot, key, seriesLabel));
+  // app-owned: DEF-076
+  const numbers: RowPart[] = dated ? [] : [ownRow("No number-format part (DEF-076).", `numbers ${JSON.stringify(axis.numbers ?? null)} ${scale.max}`, () => {
+    const field = createNumberFormatField({
+      value: axis.numbers ?? DEFAULT_NUMBER_FORMAT, sample: scale.max * (scale.format === "percent" ? 100 : 1), label: `${label} numbers`,
+      onChange: (next) => target((item) => { const kept = axisNumbers(next); if (kept) item.numbers = kept; else delete item.numbers; }),
+    }).element;
+    setTip(field, "How the tick labels' numbers are written: Automatic notation and decimals take as many decimals as the step has; Fixed, Scientific, Engineering or SI prefix (4.7 k, 12 µ) with set decimals write every label alike.");
+    return field;
+  })];
+  return [...secondaryActions(host, plot, key, seriesLabel), title, format, ...numbers, angle, log, number("min", "Min", scale.min), number("max", "Max", scale.max), ...(axis.log ? [] : [number("step", "Step", scale.step)]), minor];
 }
 
 /**
  * Minor ticks, as Excel's minor unit: a step that divides the major step evenly; empty is automatic (a round fifth,
  * quarter, half or third of it), None shows none. On a log axis: 2 to 9 times each power of ten, or none.
  */
-function minorField(axis: PlotAxis, scale: AxisScale, label: string, target: (change: (axis: PlotAxis) => void) => void, host: PlotSectionsHost): HTMLElement {
+function minorField(axis: PlotAxis, scale: AxisScale, target: (change: (axis: PlotAxis) => void) => void, report: (message: string) => void): RowPart {
   if (axis.log) {
-    const field = selectRow<"auto" | "none">("Minor ticks", [["auto", "2 to 9 × each power"], ["none", "None"]], axis.minorStep === 0 ? "none" : "auto", (next) => target((item) => { item.minorStep = next === "none" ? 0 : null; }));
-    setTip(field, "Minor ticks at 2 to 9 times each power of ten, drawn inside the plot area.");
-    return field;
+    return selectRow<"auto" | "none">("Minor ticks", [["auto", "2 to 9 × each power"], ["none", "None"]], axis.minorStep === 0 ? "none" : "auto", (next) => target((item) => { item.minorStep = next === "none" ? 0 : null; }),
+      { tip: "Minor ticks at 2 to 9 times each power of ten, drawn inside the plot area." });
   }
   const auto = scale.step / minorParts(scale.step, null);
   const fits = axis.minorStep === null || axis.minorStep === 0 || minorStepFits(scale.step, axis.minorStep);
   const shown = axis.minorStep === null ? (minorParts(scale.step, null) > 1 ? `Auto (${tickLabel(auto, auto)})` : "Auto (none)") : axis.minorStep === 0 ? "None" : fits ? String(axis.minorStep) : `${axis.minorStep}, uneven: Auto`;
-  const row = createRow("Minor step", shown, document, {
-    current: () => (axis.minorStep === null ? "" : axis.minorStep === 0 ? "none" : String(axis.minorStep)), label: `${label} minor step`,
-    validate: (next) => {
+  return textValueRow("Minor step", shown,
+    (next) => {
       if (/^\s*none\s*$/i.test(next)) return null;
       const value = parseAxisValue(next);
       if (value === null) return null;
       if (Number.isNaN(value) || value <= 0) return "Invalid minor step. Enter a number above 0, none, or leave it empty for auto.";
       return minorStepFits(scale.step, value) ? null : `A minor step of ${value} does not divide the major step ${scaleLabel(scale, scale.step)} evenly. Enter a part of it, such as ${tickLabel(auto, auto)}.`;
     },
-    apply: (next) => target((item) => { item.minorStep = /^\s*none\s*$/i.test(next) ? 0 : parseAxisValue(next); }),
-    onError: (message) => host.report(message, "error"),
-  });
-  setTip(row, fits
-    ? "The distance between minor ticks, drawn inside the plot area; it divides the major step evenly. Empty takes a round fifth, quarter or half of it; none shows none."
-    : `${axis.minorStep} does not divide the major step ${scaleLabel(scale, scale.step)} evenly, so the automatic minor step is drawn.`);
-  return row;
+    (next) => target((item) => { item.minorStep = /^\s*none\s*$/i.test(next) ? 0 : parseAxisValue(next); }), report,
+    { tip: fits
+      ? "The distance between minor ticks, drawn inside the plot area; it divides the major step evenly. Empty takes a round fifth, quarter or half of it; none shows none."
+      : `${axis.minorStep} does not divide the major step ${scaleLabel(scale, scale.step)} evenly, so the automatic minor step is drawn.`,
+    editText: axis.minorStep === null ? "" : axis.minorStep === 0 ? "none" : String(axis.minorStep) });
 }
 
-/**
- * The Series section, as Origin's Plot Setup: each series' Y and X cells (a named range, the cells chosen in a
- * worksheet, or for X the row number), the rows it takes, its axis, kind, how its points are joined and its look.
- * Choose cells adds the cells chosen in a worksheet as series, or waits for them; Remove takes a series out.
- */
 /**
  * Choose cells: one action for new series, always the same accented full-width button: cells already chosen in a
  * worksheet are added at once; otherwise it waits for the next cells chosen in any worksheet (an empty plot from the
  * toolbar starts waiting), and a second click or Esc stops waiting.
  */
-function chooseCellsRow(host: PlotSectionsHost, plot: ProjectPlot): HTMLElement {
+function chooseCellsRow(host: PlotSectionsHost, plot: ProjectPlot): RowPart {
   const chosen = host.chosenCells();
   const waiting = host.picking?.seriesId === null;
-  const row = buttonRow([{
-    label: waiting ? "Choosing cells…" : "Choose cells", primary: true,
+  return buttonRow([{
+    label: waiting ? "Choosing cells…" : "Choose cells", primary: true, className: waiting ? "picking" : undefined,
     tip: waiting ? "Choose cells in any worksheet to add them as series; one range plots against the row number. Esc stops."
       : chosen ? `Add ${chosen.text} as series: one range is a Y against the first series' X; with more, the first is X.`
       : "Then choose cells in any worksheet to add them as series: one range plots against the row number; with more, the first is X.",
     onClick: () => (waiting ? host.pick(plot.id, null, null) : chosen ? host.addChosen(plot.id) : host.pick(plot.id, null, "y")),
   }]);
-  row.querySelector("button")!.classList.toggle("picking", waiting);
-  return row;
 }
 
-/** A series' own rows: its name, cells, rows, axes, kind and look, then Remove. */
-function renderOneSeries(host: PlotSectionsHost, body: HTMLElement, plot: ProjectPlot, series: PlotSeries, index: number, sources: PlotSources, problems: readonly { series: PlotSeries; reason: string }[], drawn: readonly DrawnSeries[]): void {
+/**
+ * A series' rows, as Origin's Plot Setup: its name, each Y and X cells (a named range, the cells chosen in a worksheet, or
+ * for X the row number), the rows it takes, its axis, kind, how its points are joined and its look, then Remove.
+ */
+function seriesRows(host: PlotSectionsHost, plot: ProjectPlot, series: PlotSeries, index: number, sources: PlotSources, problems: readonly { series: PlotSeries; reason: string }[], drawn: readonly DrawnSeries[]): RowPart[] {
   const problem = problems.find((item) => item.series === series);
   const label = seriesName(series, rangeName(sources.names, series.y), seriesReference(series, sources));
-  const status = problem ? readRow("Status", "Not drawn") : null;
-  if (status && problem) setTip(status, problem.reason);
+  const report = (message: string) => host.report(message, "error");
   const edit = (change: (target: PlotSeries) => void) => host.edit(plot.id, (target) => { const found = target.series.find((item) => item.id === series.id); if (found) change(found); });
-  // The series' own name, shown in the legend; empty gives it back its cells' name.
-  const ownName = createRow("Name", label, document, {
-    current: () => series.name ?? "", label: `Series ${index + 1} name`, validate: () => null,
-    apply: (next) => edit((target) => { target.name = next.trim() || null; }),
-    onError: (message) => host.report(message, "error"),
-  });
-  setTip(ownName, series.name !== null ? "The series' name in the legend; empty gives it back its cells' name." : "The series' name in the legend, now its cells' name; type another to rename it.");
   // Each range has its own rows (typed in its field, or chosen in a worksheet while it has the focus); All rows sets them together, and says Mixed while they differ.
   const ranges = [series.y, series.x, series.error, series.labels].filter((item): item is CellRange => item !== null);
   const same = ranges.every((item) => rowsText(item.rows) === rowsText(series.y.rows));
-  const rows = createRow("All rows", same ? rowsText(series.y.rows) : "Mixed", document, {
-    current: () => (same && series.y.rows ? rowsText(series.y.rows) : ""), label: `Series ${index + 1} rows`,
-    validate: (next) => { try { parseRowsInput(next); return null; } catch (error) { return (error as Error).message; } },
-    apply: (next) => edit((target) => setSeriesRows(target, parseRowsInput(next))),
-    onError: (message) => host.report(message, "error"),
-  });
-  setTip(rows, same ? "The worksheet rows of the series' X, Y, error and labels, counted from 1, such as 2–40; empty or all takes every row. Type a range's own rows in its field (B2:B20) to set them apart." : "The series' ranges have rows of their own (see each field). Type rows here, such as 2–40, to give them all the same.");
   // Points paired, and when the ranges differ in length, how many each gave: the longer are cut to the shortest.
   const counts = drawn.find((item) => item.series === series)?.data.counts;
-  const pointsRow = counts ? pointsField(counts) : null;
-  // The data colour menu (forge-shell data-colour): Automatic, the palette chosen in Settings by place, the colours this
-  // plot already uses, and Custom…, which opens the colour picker.
-  const colour = controlRow("Colour", createDataColourControl({
-    label: "Colour", palette: host.dataPalette, index, count: plot.series.length, colour: series.colour, used: plotColours(plot),
-    onChange: (next) => edit((target) => { target.colour = next; }),
-  }).element);
-  const connect = selectRow<LineConnect>("Connect", LINE_CONNECTS.map((item) => [item, CONNECT_NAMES[item]] as const), series.connect, (next) => edit((target) => { target.connect = next; }));
-  setTip(connect, "How the line joins the points: straight; Spline, a smooth curve through every point; B-spline and Bezier, smooth curves the points steer; Step, across then up or down.");
-  // A curve the points only steer is said so, so that it is not read as the data in a report.
-  const steered = series.kind !== "scatter" && (series.connect === "bspline" || series.connect === "bezier");
-  const curve = readRow("Curve", "Near the points");
-  setTip(curve, "This curve is pulled toward the points but does not pass through them; use Spline for a smooth line through every point.");
-  const remove = buttonRow([{ label: "Remove", tip: `Take ${label} out of ${plot.name}; its cells are unchanged. A plot may be left empty.`,
-    onClick: () => host.edit(plot.id, (target) => { target.series = target.series.filter((item) => item.id !== series.id); }) }]);
   const pickOf = (which: "x" | "y" | "error" | "labels") => ({ waiting: host.picking?.seriesId === series.id && host.picking.which === which, pick: (on: boolean) => host.pick(plot.id, series.id, on ? which : null) });
   // A series' axes are chosen only while the plot has a top or right one; Add top X axis or Add right Y axis makes it.
   const top = plot.series.some((item) => item.xAxis === "x2"), right = plot.series.some((item) => item.axis === "y2");
-  body.append(...(status ? [status] : []), ownName,
-    referenceField(host, "X", series.x, "Row number", sources, series.y.data, pickOf("x"), (next) => edit((target) => { target.x = next; })),
-    referenceField(host, "Y", series.y, null, sources, series.y.data, pickOf("y"), (next) => edit((target) => { if (next) target.y = next; })),
-    referenceField(host, "Error", series.error, "None", sources, series.y.data, pickOf("error"), (next) => edit((target) => { target.error = next; })),
-    referenceField(host, "Labels", series.labels, "None", sources, series.y.data, pickOf("labels"), (next) => edit((target) => { target.labels = next; })),
-    rows,
-    ...(pointsRow ? [pointsRow] : []),
-    ...(top ? [xAxisField(series, (next) => edit((target) => { target.xAxis = next; }))] : []),
-    ...(right ? [axisField(series, (next) => edit((target) => { target.axis = next; }))] : []),
+  // A curve the points only steer is said so, so that it is not read as the data in a report.
+  const steered = series.kind !== "scatter" && (series.connect === "bspline" || series.connect === "bezier");
+  return [
+    ...(problem ? [readRow("Status", "Not drawn", problem.reason)] : []),
+    // The series' own name, shown in the legend; empty gives it back its cells' name.
+    textValueRow("Name", label, () => null, (next) => edit((target) => { target.name = next || null; }), report,
+      { tip: series.name !== null ? "The series' name in the legend; empty gives it back its cells' name." : "The series' name in the legend, now its cells' name; type another to rename it.", editText: series.name ?? "" }),
+    referenceRow(host, "X", series.x, "Row number", sources, series.y.data, pickOf("x"), (next) => edit((target) => { target.x = next; })),
+    referenceRow(host, "Y", series.y, null, sources, series.y.data, pickOf("y"), (next) => edit((target) => { if (next) target.y = next; })),
+    referenceRow(host, "Error", series.error, "None", sources, series.y.data, pickOf("error"), (next) => edit((target) => { target.error = next; })),
+    referenceRow(host, "Labels", series.labels, "None", sources, series.y.data, pickOf("labels"), (next) => edit((target) => { target.labels = next; })),
+    textValueRow("All rows", same ? rowsText(series.y.rows) : "Mixed",
+      (next) => { try { parseRowsInput(next); return null; } catch (error) { return (error as Error).message; } },
+      (next) => edit((target) => setSeriesRows(target, parseRowsInput(next))), report,
+      { tip: same ? "The worksheet rows of the series' X, Y, error and labels, counted from 1, such as 2–40; empty or all takes every row. Type a range's own rows in its field (B2:B20) to set them apart." : "The series' ranges have rows of their own (see each field). Type rows here, such as 2–40, to give them all the same.",
+        editText: same && series.y.rows ? rowsText(series.y.rows) : "" }),
+    ...(counts ? [pointsRow(counts)] : []),
+    ...(top ? [selectRow<SeriesXAxis>("X axis", SERIES_X_AXES.map((axis) => [axis, SERIES_X_AXIS_NAMES[axis]] as const), series.xAxis, (next) => edit((target) => { target.xAxis = next; }),
+      { tip: "The X axis the series is drawn against: the bottom one, or a top one with its own range, as Excel's secondary horizontal axis." })] : []),
+    ...(right ? [selectRow<SeriesAxis>("Y axis", SERIES_AXES.map((axis) => [axis, SERIES_AXIS_NAMES[axis]] as const), series.axis, (next) => edit((target) => { target.axis = next; }),
+      { tip: "The Y axis the series is drawn against: the left one, or a right one with its own range, as Excel's secondary axis." })] : []),
     selectRow<PlotKind>("Kind", PLOT_KINDS.map((kind) => [kind, PLOT_KIND_NAMES[kind]] as const), series.kind, (next) => edit((target) => { target.kind = next; })),
-    colour,
+    // The data colour menu (forge-shell data-colour): Automatic, the palette chosen in Settings by place, the colours this
+    // plot already uses, and Custom…, which opens the colour picker.
+    dataColourRow("Colour", "The series' colour; Automatic takes the palette chosen in Settings.", `${series.colour} ${index} ${plot.series.length} ${host.dataPalette} ${plotColours(plot).join(",")}`, () => createDataColourControl({
+      label: "Colour", palette: host.dataPalette, index, count: plot.series.length, colour: series.colour, used: plotColours(plot), custom: true,
+      onChange: (next) => edit((target) => { target.colour = next; }),
+    }).element),
     ...(series.kind === "line" || series.kind === "column" ? [] : [selectRow<SymbolShape>("Symbol", SYMBOL_SHAPES.map((shape) => [shape, SYMBOL_NAMES[shape]] as const), series.symbol, (next) => edit((target) => { target.symbol = next; }))]),
-    ...(series.kind === "scatter" || series.kind === "column" ? [] : [selectRow<LineDash>("Line", LINE_DASHES.map((dash) => [dash, DASH_NAMES[dash]] as const), series.dash, (next) => edit((target) => { target.dash = next; })), connect]),
-    ...(steered ? [curve] : []),
-    remove);
+    ...(series.kind === "scatter" || series.kind === "column" ? [] : [
+      selectRow<LineDash>("Line", LINE_DASHES.map((dash) => [dash, DASH_NAMES[dash]] as const), series.dash, (next) => edit((target) => { target.dash = next; })),
+      selectRow<LineConnect>("Connect", LINE_CONNECTS.map((item) => [item, CONNECT_NAMES[item]] as const), series.connect, (next) => edit((target) => { target.connect = next; }),
+        { tip: "How the line joins the points: straight; Spline, a smooth curve through every point; B-spline and Bezier, smooth curves the points steer; Step, across then up or down." })]),
+    ...(steered ? [readRow("Curve", "Near the points", "This curve is pulled toward the points but does not pass through them; use Spline for a smooth line through every point.")] : []),
+    buttonRow([{ label: "Remove", tip: `Take ${label} out of ${plot.name}; its cells are unchanged. A plot may be left empty.`,
+      onClick: () => host.edit(plot.id, (target) => { target.series = target.series.filter((item) => item.id !== series.id); }) }]),
+  ];
 }
 
 /** Points paired, and when the ranges differ in length, how many each gave: the longer are cut to the shortest. */
-function pointsField(counts: SeriesData["counts"]): HTMLElement {
+function pointsRow(counts: SeriesData["counts"]): RowPart {
   const given = [counts.x, counts.y, counts.error, counts.labels].filter((value): value is number => value !== null);
   const same = given.every((value) => value === given[0]);
   const parts = [counts.x !== null ? `X ${counts.x}` : null, `Y ${counts.y}`, counts.error !== null ? `error ${counts.error}` : null, counts.labels !== null ? `labels ${counts.labels}` : null].filter(Boolean);
-  const row = readRow("Points", same ? String(given[0]) : `${Math.min(counts.x ?? Infinity, counts.y, counts.error ?? Infinity)} (${parts.join(", ")})`);
-  setTip(row, same ? "The points the series draws." : "The ranges differ in length; the series pairs them in order and stops at the shortest of X, Y and error. Labels beyond the points are not shown.");
-  return row;
+  return readRow("Points", same ? String(given[0]) : `${Math.min(counts.x ?? Infinity, counts.y, counts.error ?? Infinity)} (${parts.join(", ")})`,
+    same ? "The points the series draws." : "The ranges differ in length; the series pairs them in order and stops at the shortest of X, Y and error. Labels beyond the points are not shown.");
 }
 
 /** Cells as the interface calls them: their name, or "Sheet!B2:B40". */
@@ -586,108 +572,83 @@ function cellsLabel(cells: CellRange, sources: PlotSources): string {
 /**
  * A series' X, Y, error or labels cells in a text field, as Excel's reference boxes: type a name of the document, or
  * cells of one column, B2:B40 in the series' own sheet or Sheet!B2:B40 in any; empty is the row number (X), no error
- * bars or no labels. While the field has the focus, cells chosen in any worksheet fill it instead.
+ * bars or no labels. While the field has the focus, cells chosen in any worksheet fill it instead. The shell's text
+ * field (`makeInput` drawn by `textField`) is the input; the text part has no focus or blur, nor a placeholder, which
+ * the picking needs, so the app draws the row.
  */
-function referenceField(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labels", current: CellRange | null, empty: string | null, sources: PlotSources, sheet: string, picker: { waiting: boolean; pick: (on: boolean) => void }, apply: (cells: CellRange | null) => void): HTMLElement {
+function referenceRow(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labels", current: CellRange | null, empty: string | null, sources: PlotSources, sheet: string, picker: { waiting: boolean; pick: (on: boolean) => void }, apply: (cells: CellRange | null) => void): RowPart {
   const shown = current ? cellsLabel(current, sources) : "";
-  const row = document.createElement("label");
-  row.className = "field reference-field";
-  const caption = document.createElement("span");
-  caption.className = "label";
-  caption.textContent = label;
-  const input = document.createElement("input");
-  input.type = "text";
-  input.spellcheck = false;
-  input.value = shown;
-  input.placeholder = empty ?? "";
-  input.setAttribute("aria-label", `Series ${label}`);
-  if (picker.waiting) input.classList.add("picking");
-  row.append(caption, input);
   const names = sources.names.map((name) => name.name).join(", ");
   const none = label === "Labels" ? "no labels" : label === "Error" ? "no error bars" : "the row number";
-  setTip(row, `Click here, then choose the cells in any worksheet; or type a name${names ? ` (${names})` : ""}, or cells such as B2:B40 or Sheet!B2:B40, each with its own rows${empty ? `; empty is ${none}` : ""}.`);
-  // A press on the work surface while the field has the focus is the cells being chosen: the field keeps waiting for
-  // them through its blur, until the press ends (cells chosen fill it then). Any other press ends the wait.
-  let surface = false;
-  const down = (event: PointerEvent) => {
-    surface = event.target instanceof HTMLCanvasElement;
-    if (surface) window.addEventListener("pointerup", () => setTimeout(() => picker.pick(false)), { once: true });
-  };
-  const commit = () => {
-    const text = input.value.trim();
-    if (text === shown) return;
-    if (!text && !empty) { input.value = shown; host.report("A series needs its Y cells.", "error"); return; }
-    const read = text ? parseReference(text, host.sheets, sources.names, sheet) : null;
-    if (typeof read === "string") { input.value = shown; input.classList.add("invalid"); host.report(read, "error"); return; }
-    apply(read);
-  };
-  input.addEventListener("focus", () => {
-    surface = false;
-    document.addEventListener("pointerdown", down, true);
-    input.select();
-    input.classList.add("picking");
-    picker.pick(true);
+  // app-owned: DEF-075
+  return ownRow("No text part with focus and blur, nor a placeholder (DEF-075).", `reference ${label} ${shown} ${picker.waiting}`, () => {
+    const input = makeInput({ type: "text", className: "reference-field", label: `Series ${label}`, hint: null });
+    input.spellcheck = false;
+    input.value = shown;
+    input.placeholder = empty ?? "";
+    if (picker.waiting) input.classList.add("picking");
+    const row = createFieldRow({ label, control: textField(input, { size: "sm", width: "fill", text: "value", icon: null }), width: "fill", disabled: false });
+    setTip(row, `Click here, then choose the cells in any worksheet; or type a name${names ? ` (${names})` : ""}, or cells such as B2:B40 or Sheet!B2:B40, each with its own rows${empty ? `; empty is ${none}` : ""}.`);
+    // A press on the work surface while the field has the focus is the cells being chosen: the field keeps waiting for
+    // them through its blur, until the press ends (cells chosen fill it then). Any other press ends the wait.
+    let surface = false;
+    const down = (event: PointerEvent) => {
+      surface = event.target instanceof HTMLCanvasElement;
+      if (surface) window.addEventListener("pointerup", () => setTimeout(() => picker.pick(false)), { once: true });
+    };
+    const commit = () => {
+      const text = input.value.trim();
+      if (text === shown) return;
+      if (!text && !empty) { input.value = shown; host.report("A series needs its Y cells.", "error"); return; }
+      const read = text ? parseReference(text, host.sheets, sources.names, sheet) : null;
+      if (typeof read === "string") { input.value = shown; input.classList.add("invalid"); host.report(read, "error"); return; }
+      apply(read);
+    };
+    input.addEventListener("focus", () => {
+      surface = false;
+      document.addEventListener("pointerdown", down, true);
+      input.select();
+      input.classList.add("picking");
+      picker.pick(true);
+    });
+    input.addEventListener("blur", () => {
+      document.removeEventListener("pointerdown", down, true);
+      input.classList.remove("picking");
+      if (surface) return;
+      picker.pick(false);
+      commit();
+    });
+    input.addEventListener("input", () => input.classList.remove("invalid"));
+    input.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      if (event.key === "Enter") { event.preventDefault(); input.blur(); }
+      else if (event.key === "Escape") { event.preventDefault(); input.value = shown; input.blur(); }
+    });
+    return row;
   });
-  input.addEventListener("blur", () => {
-    document.removeEventListener("pointerdown", down, true);
-    input.classList.remove("picking");
-    if (surface) return;
-    picker.pick(false);
-    commit();
-  });
-  input.addEventListener("input", () => input.classList.remove("invalid"));
-  input.addEventListener("keydown", (event) => {
-    event.stopPropagation();
-    if (event.key === "Enter") { event.preventDefault(); input.blur(); }
-    else if (event.key === "Escape") { event.preventDefault(); input.value = shown; input.blur(); }
-  });
-  return row;
 }
 
 /**
- * Template and batch: Save as template (this plot's look, under its name, for any document) and Apply a saved one, as
- * Excel's chart templates; then the other worksheets, ticked, and Plot alike, as Origin's batch plotting: the same
- * plot of each, its cells at the same columns and rows. "{sheet}" in the title becomes each sheet's name.
+ * Template and batch, a group of the plot: Save as template (this plot's look, under its name, for any document) and Apply
+ * a saved one, as Excel's chart templates; then the other worksheets, ticked, and Plot alike, as Origin's batch plotting:
+ * the same plot of each, its cells at the same columns and rows. "{sheet}" in the title becomes each sheet's name.
  */
-function renderBatch(host: PlotSectionsHost, section: HTMLElement, plot: ProjectPlot): void {
-  section.append(buttonRow([{ label: "Save as template", onClick: () => host.saveTemplate(plot.id),
-    tip: `Save ${plot.name}'s size, axes, legend, export and series styles as the template ${plot.name}, for plots in any document. Rename the plot to name the template.` }], "group"));
+function batchGroup(host: PlotSectionsHost, plot: ProjectPlot): GroupPart {
+  const rows: RowPart[] = [buttonRow([{ label: "Save as template", onClick: () => host.saveTemplate(plot.id),
+    tip: `Save ${plot.name}'s size, axes, legend, export and series styles as the template ${plot.name}, for plots in any document. Rename the plot to name the template.` }], "group")];
   if (host.templates.length) {
-    const apply = selectRow("Apply", [["", "Choose a template…"], ...host.templates.map((name) => [name, name] as const)], "", (name) => { if (name) host.applyTemplate(plot.id, name); });
-    setTip(apply, "Give this plot a saved template's look, keeping its cells, place and name.");
-    section.append(apply);
+    rows.push(selectRow("Apply", [["", "Choose a template…"], ...host.templates.map((name) => [name, name] as const)], "", (name) => { if (name) host.applyTemplate(plot.id, name); },
+      { tip: "Give this plot a saved template's look, keeping its cells, place and name." }));
   }
   const own = plotSheet(plot);
   const others = host.sheets.filter((sheet) => sheet.id !== own);
-  if (!others.length) return;
-  for (const sheet of others) {
-    const row = checkRow(sheet.name, !host.batchOff.has(sheet.id), (on) => { if (on) host.batchOff.delete(sheet.id); else host.batchOff.add(sheet.id); });
-    setTip(row, `Plot ${sheet.name} alike: the same columns and rows of it.`);
-    section.append(row);
+  if (!others.length) return { key: "batch", title: "Template and batch", rows };
+  for (const sheet of others.slice(0, BATCH_SHEETS)) {
+    rows.push(checkRow(sheet.name, !host.batchOff.has(sheet.id), (on) => { if (on) host.batchOff.delete(sheet.id); else host.batchOff.add(sheet.id); }, { tip: `Plot ${sheet.name} alike: the same columns and rows of it.` }));
   }
+  if (others.length > BATCH_SHEETS) rows.push(emptyNote(`${others.length - BATCH_SHEETS} more worksheets follow the ticked ones.`));
   const ticked = () => others.filter((sheet) => !host.batchOff.has(sheet.id)).map((sheet) => sheet.id);
-  section.append(buttonRow([{ label: "Plot alike", onClick: () => host.batchPlot(plot.id, ticked()),
+  rows.push(buttonRow([{ label: "Plot alike", onClick: () => host.batchPlot(plot.id, ticked()),
     tip: `Make ${plot.name} of each ticked worksheet, its cells at the same columns and rows, placed below it. Write {sheet} in the title to name each plot's sheet.` }], "group"));
-}
-
-/** A series' X axis: Bottom or Top. */
-function xAxisField(series: PlotSeries, apply: (axis: SeriesXAxis) => void): HTMLElement {
-  const field = selectRow<SeriesXAxis>("X axis", SERIES_X_AXES.map((axis) => [axis, SERIES_X_AXIS_NAMES[axis]] as const), series.xAxis, apply);
-  setTip(field, "The X axis the series is drawn against: the bottom one, or a top one with its own range, as Excel's secondary horizontal axis.");
-  return field;
-}
-
-/** A series' Y axis: Left or Right. */
-function axisField(series: PlotSeries, apply: (axis: SeriesAxis) => void): HTMLElement {
-  const field = selectRow<SeriesAxis>("Y axis", SERIES_AXES.map((axis) => [axis, SERIES_AXIS_NAMES[axis]] as const), series.axis, apply);
-  setTip(field, "The Y axis the series is drawn against: the left one, or a right one with its own range, as Excel's secondary axis.");
-  return field;
-}
-
-function renderPlacement(host: PlotSectionsHost, into: HTMLElement, plot: ProjectPlot): void {
-  placementRows(into, {
-    noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
-    tips: { width: "The plot's width in pixels, 96 to the inch; drag its bottom-right corner to resize it.", height: "The plot's height in pixels, 96 to the inch; drag its bottom-right corner to resize it." },
-    apply: (key, value) => host.edit(plot.id, (target) => { target[key] = value; }),
-  });
+  return { key: "batch", title: "Template and batch", rows };
 }
