@@ -122,6 +122,8 @@ export interface InspectorHost {
   changeRoi(roiId: string, patch: Partial<Roi>): void;
   /** How a plot's text is measured, for the headroom its legend takes (a canvas in the page). */
   measure(): MeasureText;
+  /** Open a section of the inspector and bring it into view (`app.revealInspector`). */
+  reveal(section: SectionKey): void;
   /** What the drawn part with this id built (`app.inspectorPart`): a slider's `set`. */
   part<T = unknown>(id: string): T | null;
 }
@@ -247,22 +249,7 @@ export class Inspector {
   /** Open and show the chosen part's Properties (a part chosen on the plot, a fit added, Properties…). */
   revealPart(doc: PlotDocument | null): void {
     if (!doc?.selectedPlot()) return;
-    this.reveal("subject");
-  }
-
-  /**
-   * Open a section and bring it into view, keeping the scroll the person then has. The shell draws its sections by key
-   * (`data-section`) but offers no call to reveal one from the app.
-   */
-  // app-owned: OPEN-097
-  reveal(key: SectionKey): void {
-    const section = this.root.querySelector<HTMLElement>(`.section[data-section="${CSS.escape(key)}"]`);
-    if (!section) return;
-    const toggle = section.firstElementChild as HTMLElement | null;
-    if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
-    section.scrollIntoView({ block: "nearest" });
-    toggle?.focus({ preventScroll: true });
-    requestAnimationFrame(() => { this.wantedScroll = this.placedScroll = this.root.scrollTop; });
+    this.host.reveal("subject");
   }
 
   // MARK: the Document section

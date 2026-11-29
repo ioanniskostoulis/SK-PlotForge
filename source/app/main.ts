@@ -1027,7 +1027,7 @@ function arrangeEntries(): MenuEntry[] {
 function plotPartMenu(plotId: string, part: PlotPart): MenuEntry[] {
   const doc = active, plot = doc?.plot(plotId);
   if (!doc || !plot) return [];
-  const properties = () => { choosePart(plotId, part); inspector.reveal("subject"); };
+  const properties = () => { choosePart(plotId, part); app.revealInspector("subject"); };
   if (part.kind === "legend") return partMenu({ actions: legendEntries(plotId), properties });
   if (part.kind === "series" || part.kind === "point" || part.kind === "points") {
     const series = plot.series.find((item) => item.id === part.series);
@@ -1079,7 +1079,7 @@ function objectMenu(id: string): MenuEntry[] {
       { label: "Duplicate", key: "CmdOrCtrl+D", action: () => run("edit.duplicate") }, { label: "Delete", key: "Backspace", action: () => run("edit.delete") },
     ],
     arrange: arrangeEntries(),
-    properties: () => inspector.reveal("subject"),
+    properties: () => app.revealInspector("subject"),
   });
 }
 
@@ -1093,7 +1093,7 @@ function surfaceMenu(): MenuEntry[] {
     ],
     edit: [{ label: "Paste", action: () => run("edit.paste") }, { label: "Select all", action: () => run("edit.selectAll") }],
     view: [{ label: "Fit", action: () => run("view.fit") }, { label: "Snap to grid", checked: !!doc?.project.grid.snap, action: () => run("view.snap") }],
-    project: () => { if (!doc) return; doc.selection = new Set(); doc.plotPart = null; refresh(); inspector.reveal("document"); },
+    project: () => { if (!doc) return; doc.selection = new Set(); doc.plotPart = null; refresh(); app.revealInspector("document"); },
   });
 }
 
@@ -4199,6 +4199,7 @@ const inspector = new Inspector($("inspector"), {
   setPickSize: (size) => eyedropper.setSize(size),
   changeRoi,
   measure: () => plotMeasure(new OffscreenCanvas(1, 1).getContext("2d")!),
+  reveal: (section) => app.revealInspector(section),
   part: (id) => app.inspectorPart(id),
   addLabel: () => report(addLabel(), "info"),
   changeLabel,
