@@ -19,7 +19,7 @@ import type { PlotDocument } from "./plot-document";
 export function histogramGraph(result: HistogramResult, log: boolean, colour: string): GraphData {
   const { counts, binWidth } = result;
   const stat = (value: number | null) => (value === null ? "None" : formatMeasure(value));
-  // app-owned: DEF-069
+  // app-owned: OPEN-099
   const note = [
     `Pixels ${result.count}`, `Mean ${stat(result.mean)}`, `Std dev ${stat(result.stdDev)}`,
     `Min and max ${result.min === null ? "None" : `${result.min} to ${result.max}`}`, `Mode ${stat(result.modal)}`,
@@ -27,7 +27,7 @@ export function histogramGraph(result: HistogramResult, log: boolean, colour: st
   return {
     x: { lo: 0, hi: counts.length * binWidth, unit: "grey", name: "grey value" },
     traces: [{
-      // app-owned: DEF-070
+      // app-owned: OPEN-101
       name: "Histogram", unit: log ? "log10(1 + count)" : "count", colour, note,
       x: counts.map((_, k) => k * binWidth), xEnd: counts.map((_, k) => (k + 1) * binWidth), y: counts.map((n) => (log ? Math.log10(1 + n) : n)),
     }],
@@ -38,7 +38,7 @@ export function histogramGraph(result: HistogramResult, log: boolean, colour: st
 export function profileGraph(profile: Profile, kind: string, peaks: readonly LabelledPeak[] | undefined, colour: string): GraphData {
   const length = profile.distances.at(-1) || 1;
   const low = Math.min(...profile.values), high = Math.max(...profile.values);
-  // app-owned: DEF-069
+  // app-owned: OPEN-099
   const note = [
     `Samples ${profile.values.length}`, `Length ${formatMeasure(length)} ${profile.unit}`, `Range ${formatMeasure(low)} to ${formatMeasure(high)}`,
     ...(peaks ?? []).map((peak) => `Peak ${peak.label} at ${formatMeasure(peak.distance)} ${profile.unit}, area ${formatMeasure(peak.area)}`),
@@ -84,7 +84,7 @@ export class ChartsPane {
   private readonly copies: [(() => void) | null, (() => void) | null] = [null, null];
   private readonly names = [document.createElement("span"), document.createElement("span")] as const;
   private pane: MenuPane | null = null;
-  // app-owned: DEF-070
+  // app-owned: OPEN-101
   private readonly log = new CheckControl("On", "Draw the counts as log10(1 + count).", (on) => { this.histogramLog = on; this.render(); });
   // app-owned: DEF-072
   private readonly prominence = createValueRow({

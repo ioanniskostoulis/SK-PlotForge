@@ -45,7 +45,7 @@ const elementOf = (built: unknown): HTMLElement | null => {
 };
 
 /** Set the tips and classes of `prepared` on the rows the shell drew. */
-// app-owned: DEF-077
+// app-owned: OPEN-096
 export function applyDecorations(prepared: Prepared): void {
   for (const [id, item] of prepared.decorations) {
     const element = elementOf(partOf(id));
@@ -189,7 +189,7 @@ export function buttonRow(actions: readonly Action[], width: "full" | "group" = 
 /** A row the app draws itself, for a part the shell lacks: `reason` names it; `shown` is what it holds, for the key. */
 export function ownRow(reason: string, shown: string, draw: () => HTMLElement): RowPart {
   current.owned.push(shown);
-  // app-owned: DEF-055, DEF-056, DEF-075, DEF-076: the one place an own part is made; each call names the missing part in its reason
+  // app-owned: OPEN-098, OPEN-100: the one place an own part is made; each call names the missing part in its reason
   return { part: "own", reason, draw };
 }
 

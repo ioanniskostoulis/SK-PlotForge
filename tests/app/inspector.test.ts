@@ -75,7 +75,7 @@ test("one image with steps lists them as the one own part, and Import and Export
   const { doc } = imageDocument(["grey", "levels"]);
   const list = parts(doc);
   assert.deepEqual(partsProblems(list), []);
-  assert.deepEqual(ownParts(list).filter((own) => own.section === "Steps").map((own) => own.reason), ["No list part (DEF-055)."]);
+  assert.deepEqual(ownParts(list).filter((own) => own.section === "Steps").map((own) => own.reason), ["No list part (OPEN-098)."]);
   const buttons = rows(list, "document")[0];
   assert.equal(buttons.part, "buttons");
   assert.deepEqual(buttons.part === "buttons" ? buttons.buttons.map((button) => [button.label, button.command]) : [], [[null, "file.import"], [null, "file.export"]]);
@@ -201,7 +201,7 @@ test("a shown grey image has its Display group and its Threshold step with the h
     const list = parts(doc);
     assert.deepEqual(partsProblems(list), []);
     assert.deepEqual(list.sections.find((section) => section.key === "subject")?.groups?.map((group) => group.title), ["Display", "Placement"]);
-    assert.deepEqual(ownParts(list).filter((own) => own.section === "Threshold").map((own) => own.reason), ["No histogram with a phase band (DEF-056).", "No list part (DEF-055)."]);
+    assert.deepEqual(ownParts(list).filter((own) => own.section === "Threshold").map((own) => own.reason), ["No histogram with a phase band (OPEN-098).", "No list part (OPEN-098)."]);
     assert.ok(list.sections.find((section) => section.key === "step")?.groups?.some((group) => group.key === "phase"));
   }
 });

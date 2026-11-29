@@ -81,13 +81,13 @@ Not in the specs: the shell's controls carry a tip only on a value row, so the a
 #### steps: Steps (place properties)
 
 - buttons Add step / Remove
-- own No list part (DEF-055).
+- own No list part (OPEN-098).
 
 #### step: Threshold (place properties)
 
 - buttons Add / Remove
-- own No histogram with a phase band (DEF-056).
-- own No list part (DEF-055).
+- own No histogram with a phase band (OPEN-098).
+- own No list part (OPEN-098).
 - value (no) In no phase
 - dropdown Show as
 - group phase: Phase 1
@@ -122,7 +122,7 @@ Not in the specs: the shell's controls carry a tip only on a value row, so the a
 #### step: Threshold (place properties)
 
 - buttons Add / Pick / Remove
-- own No list part (DEF-055).
+- own No list part (OPEN-098).
 - value (no) In no phase
 - dropdown Show as
 - group phase: Phase 1
@@ -218,7 +218,7 @@ Not in the specs: the shell's controls carry a tip only on a value row, so the a
 **threshold**
 
 - buttons Add / Remove
-- own No list part (DEF-055).
+- own No list part (OPEN-098).
 - dropdown Show as
 
 **mask**
@@ -273,7 +273,7 @@ Not in the specs: the shell's controls carry a tip only on a value row, so the a
 
 #### columns: Names (place properties)
 
-- own No list part (DEF-055).
+- own No list part (OPEN-098).
 
 #### column: Column A (place properties)
 
@@ -293,7 +293,7 @@ Not in the specs: the shell's controls carry a tip only on a value row, so the a
 
 - buttons Choose cells
 - value (rename) Name
-- own No list part (DEF-055).
+- own No list part (OPEN-098).
 - group batch: Template and batch
   - buttons Save as template
   - dropdown Apply
@@ -349,7 +349,7 @@ Not in the specs: the shell's controls carry a tip only on a value row, so the a
 - buttons Remove
 - group fitting: Fitting
   - buttons Add fit
-  - own No list part (DEF-055).
+  - own No list part (OPEN-098).
 
 ### A fit (a sum of two Gaussians)
 
@@ -402,9 +402,9 @@ Not in the specs: the shell's controls carry a tip only on a value row, so the a
 
 ## Own parts, with their reasons
 
-- No list part (DEF-055). in Steps, Threshold, Properties, Names
+- No list part (OPEN-098). in Steps, Threshold, Properties, Names
 - No multi-line text part. in Convolve
-- No histogram with a phase band (DEF-056). in Threshold
+- No histogram with a phase band (OPEN-098). in Threshold
 - No text part with focus and blur, nor a placeholder. in Properties
 - No data-colour part. in Properties
 - No number-format part. in Properties

@@ -257,7 +257,7 @@ export class Inspector {
    * Open a section and bring it into view, keeping the scroll the person then has. The shell draws its sections by key
    * (`data-section`) but offers no call to reveal one from the app.
    */
-  // app-owned: DEF-065, DEF-078
+  // app-owned: OPEN-097
   reveal(key: SectionKey): void {
     const section = this.root.querySelector<HTMLElement>(`.section[data-section="${CSS.escape(key)}"]`);
     if (!section) return;
@@ -522,8 +522,8 @@ export class Inspector {
     // Each step is a part line: its number and name, its summary; a click, Enter or Space makes it current, a right-click
     // opens its menu (which holds Step enabled), and a drag reorders the list.
     if (image.steps.length) {
-      // app-owned: DEF-055
-      rows.push(ownRow("No list part (DEF-055).", `steps ${image.steps.map((step, index) => `${step.id}:${stepName(step)}:${step.enabled}:${details[index]}`).join(",")} ${current}`, () => {
+      // app-owned: OPEN-098
+      rows.push(ownRow("No list part (OPEN-098).", `steps ${image.steps.map((step, index) => `${step.id}:${stepName(step)}:${step.enabled}:${details[index]}`).join(",")} ${current}`, () => {
         const lines = image.steps.map((step, index) => {
           const problem = problems.get(step.id);
           const line = createPartLine({
@@ -671,8 +671,8 @@ export class Inspector {
     if (step.filter === "convolve") {
       const n = Math.round(Math.sqrt(step.kernel.length));
       // The text part is one line; the kernel is a block of lines, so the shell's text field draws a text area in a row of its own.
-      // app-owned: DEF-075
-      rows.push(ownRow("No multi-line text part (DEF-075).", `kernel ${kernelText(step.kernel)}`, () => {
+      // app-owned: OPEN-100
+      rows.push(ownRow("No multi-line text part (OPEN-100).", `kernel ${kernelText(step.kernel)}`, () => {
         const text = makeTextArea({ className: null, rows: Math.min(7, n), label: "Kernel", hint: null });
         text.spellcheck = false;
         text.value = kernelText(step.kernel);

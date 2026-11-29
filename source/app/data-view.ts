@@ -444,8 +444,8 @@ export function dataSections(host: DataSectionsHost, link: ProjectData, others: 
   if (!loaded) return sections;
   const own = names.filter((item) => item.data === link.id);
   if (own.length) {
-    // app-owned: DEF-055
-    sections.push({ key: "columns", title: "Names", place: "properties", rows: [ownRow("No list part (DEF-055).", `names ${own.map((item) => `${item.id}:${item.name}:${item.unit}:${cellsText(item, loaded.table)}`).join(",")}`, () => {
+    // app-owned: OPEN-098
+    sections.push({ key: "columns", title: "Names", place: "properties", rows: [ownRow("No list part (OPEN-098).", `names ${own.map((item) => `${item.id}:${item.name}:${item.unit}:${cellsText(item, loaded.table)}`).join(",")}`, () => {
       const list = document.createElement("div");
       for (const item of own) {
         const row = createValueRow({

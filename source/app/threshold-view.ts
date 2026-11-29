@@ -126,16 +126,16 @@ export function thresholdRows(options: ThresholdViewOptions): { rows: RowPart[];
   const pick: Action = { label: "Pick", disabled: !working, tip: "Click the image to keep the colours near the one under the pointer, in the current phase (or a new one).", onClick: () => options.pickColour() };
   const rows: RowPart[] = [buttonRow(colourImage ? [add, pick, remove] : [add, remove])];
   if (working && !colourImage) {
-    // app-owned: DEF-056
-    rows.push(ownRow("No histogram with a phase band (DEF-056).", `histogram ${working.widthPx}x${working.heightPx} ${phases.map((phase) => `${phase.id}${options.maskOf(phase)?.result?.low}-${options.maskOf(phase)?.result?.high}`).join(",")} ${current?.id}`,
+    // app-owned: OPEN-098
+    rows.push(ownRow("No histogram with a phase band (OPEN-098).", `histogram ${working.widthPx}x${working.heightPx} ${phases.map((phase) => `${phase.id}${options.maskOf(phase)?.result?.low}-${options.maskOf(phase)?.result?.high}`).join(",")} ${current?.id}`,
       () => { const box = document.createElement("div"); box.append(histogramChart(working, phases, current, options.maskOf)); return box; }));
   }
   if (!phases.length) {
     rows.push(readRow("Phases", "None", colourImage ? "Add a phase, or pick a colour on the image." : "Add a phase to keep the pixels in a range of grey values."));
     return { rows, groups: [] };
   }
-  // app-owned: DEF-055
-  rows.push(ownRow("No list part (DEF-055).", `phases ${phases.map((phase) => `${phase.id}:${phase.name}`).join(",")} ${current?.id}`, () => {
+  // app-owned: OPEN-098
+  rows.push(ownRow("No list part (OPEN-098).", `phases ${phases.map((phase) => `${phase.id}:${phase.name}`).join(",")} ${current?.id}`, () => {
     const list = document.createElement("div");
     list.setAttribute("aria-label", "Phases");
     renderOutline(list, phases.map((phase) => ({ title: phase.name, level: 1, id: phase.id })), current?.id ?? null, (id) => options.selectPhase(id));

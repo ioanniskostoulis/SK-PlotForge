@@ -319,8 +319,8 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
       validate: (next) => (others.some((other) => other !== plot && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
       apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }), onError: report,
     })];
-    // app-owned: DEF-055
-    rows.push(ownRow("No list part (DEF-055).", `parts ${entries.map((item) => `${item.name}|${item.detail}`).join(",")}`,
+    // app-owned: OPEN-098
+    rows.push(ownRow("No list part (OPEN-098).", `parts ${entries.map((item) => `${item.name}|${item.detail}`).join(",")}`,
       () => createPartList("Parts of the plot", entries.map((item) => line(item.target, item.name, item.detail, item.extra)))));
     return [properties(rows, [batchGroup(host, plot), { key: "placement", title: "Placement", rows: placementRows({
       noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
@@ -443,8 +443,8 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
     item.format = next === "auto" ? undefined : next;
   }), { tip: "How tick labels read: Automatic shows dates for date cells, else numbers; Percentage shows 0.25 as 25%." });
   // How the numbers are written (forge-shell number-format); automatic takes the step's decimals. Dates have their own.
-  // app-owned: DEF-076
-  const numbers: RowPart[] = dated ? [] : [ownRow("No number-format part (DEF-076).", `numbers ${JSON.stringify(axis.numbers ?? null)} ${scale.max}`, () => {
+  // app-owned: OPEN-100
+  const numbers: RowPart[] = dated ? [] : [ownRow("No number-format part (OPEN-100).", `numbers ${JSON.stringify(axis.numbers ?? null)} ${scale.max}`, () => {
     const field = createNumberFormatField({
       value: axis.numbers ?? DEFAULT_NUMBER_FORMAT, sample: scale.max * (scale.format === "percent" ? 100 : 1), label: `${label} numbers`,
       onChange: (next) => target((item) => { const kept = axisNumbers(next); if (kept) item.numbers = kept; else delete item.numbers; }),
@@ -580,8 +580,8 @@ function referenceRow(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labe
   const shown = current ? cellsLabel(current, sources) : "";
   const names = sources.names.map((name) => name.name).join(", ");
   const none = label === "Labels" ? "no labels" : label === "Error" ? "no error bars" : "the row number";
-  // app-owned: DEF-075
-  return ownRow("No text part with focus and blur, nor a placeholder (DEF-075).", `reference ${label} ${shown} ${picker.waiting}`, () => {
+  // app-owned: OPEN-100
+  return ownRow("No text part with focus and blur, nor a placeholder (OPEN-100).", `reference ${label} ${shown} ${picker.waiting}`, () => {
     const input = makeInput({ type: "text", className: "reference-field", label: `Series ${label}`, hint: null });
     input.spellcheck = false;
     input.value = shown;

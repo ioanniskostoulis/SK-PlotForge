@@ -159,8 +159,8 @@ export function seriesFitRows(given: FittingHost, plot: ProjectPlot, series: Plo
     const result = fits?.find((item) => item.fit === fit)?.result ?? null;
     return `${index + 1}. ${modelName(fit)}|${result === null ? "" : typeof result === "string" ? "Not drawn" : result.r2 !== null ? `R² ${result.r2.toFixed(4)}` : ""}|${fit.enabled}`;
   });
-  // app-owned: DEF-055
-  rows.push(ownRow("No list part (DEF-055).", `fits ${lines.join(",")}`, () => createPartList("Fits", series.fits.map((fit, index) => {
+  // app-owned: OPEN-098
+  rows.push(ownRow("No list part (OPEN-098).", `fits ${lines.join(",")}`, () => createPartList("Fits", series.fits.map((fit, index) => {
     const result = fits?.find((item) => item.fit === fit)?.result ?? null;
     const actions = lineOf(fit);
     return createPartLine({
@@ -286,8 +286,8 @@ function lineRows(host: FittingHost, fit: SeriesFit, set: (patch: Partial<Series
 
 /** A data colour menu as a row: the shell has no part for it, so the app draws the shell's menu in a row of its own. */
 export function dataColourRow(label: string, tip: string, shown: string, control: () => HTMLElement): RowPart {
-  // app-owned: DEF-076
-  return ownRow("No data-colour part (DEF-076).", `colour ${shown}`, () => {
+  // app-owned: OPEN-100
+  return ownRow("No data-colour part (OPEN-100).", `colour ${shown}`, () => {
     const row = createFieldRow({ label, control: control(), width: "fill", disabled: false });
     setTip(row, tip);
     return row;

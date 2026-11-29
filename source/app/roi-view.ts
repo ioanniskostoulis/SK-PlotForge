@@ -62,7 +62,7 @@ export interface RoiViewOptions {
  * it in a sub-pane of its own, which the shell lacks for a list. The selected region's rows are the inspector's Region
  * section (`regionRows`).
  */
-// app-owned: DEF-054
+// app-owned: OPEN-099
 export function renderRegions(section: HTMLElement, options: RoiViewOptions): void {
   const current = options.current;
   const taken = (roi: Roi) => options.image.rois.filter((other) => other !== roi).map((other) => other.name);

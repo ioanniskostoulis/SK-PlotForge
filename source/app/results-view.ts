@@ -95,7 +95,7 @@ export class ResultsPanel {
     this.layer.show(rows.length ? this.table(rows) : null);
   }
 
-  // app-owned: DEF-053
+  // app-owned: OPEN-099
   private table(rows: readonly ResultRow[]): HTMLTableElement {
     const columns = visibleColumns(rows), decimals = this.host.decimals();
     const table = document.createElement("table");

@@ -68,7 +68,7 @@ export class MeasurePane {
     onChange: (item) => { const standard = this.image?.density; if (standard && item !== standard.fit) this.host.setDensity({ ...standard, fit: item as DensityStandard["fit"] }); },
   });
   /** The standard's points, one field each. */
-  // app-owned: DEF-071
+  // app-owned: OPEN-099
   private readonly points = document.createElement("div");
 
   private readonly rows = {

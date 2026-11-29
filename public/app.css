@@ -16,7 +16,7 @@ body.no-docs .work-surface { display: none; }
 
 /* MARK: results */
 
-/* app-owned: DEF-053 */
+/* app-owned: OPEN-099 */
 /* A layer over a preview sub-pane that holds the app's table or list, which the preview would pan instead of click. */
 .pane-layer { position: absolute; inset: 0; overflow: auto; }
 .pane-layer[hidden] { display: none; }
@@ -36,13 +36,13 @@ body.no-docs .work-surface { display: none; }
 
 /* MARK: settings layers */
 
-/* app-owned: DEF-057 */
+/* app-owned: OPEN-100 */
 /* An option set for this image or this export, over the app setting, carries a dot in the accent before its label. */
 .overridden > .label::before, .slider-row.overridden .head > span:first-child::before {
   content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--accent); vertical-align: 1px;
 }
 
-/* app-owned: DEF-056 */
+/* app-owned: OPEN-098 */
 /* The Threshold section's histogram, drawn by the app (the shell has no histogram with a phase band). */
 .mini-chart { display: block; width: 100%; height: 80px; border-radius: var(--radius); background: var(--control); }
 .mini-chart-fill { fill: var(--accent-light); }
@@ -51,7 +51,7 @@ body.no-docs .work-surface { display: none; }
 
 /* MARK: data */
 
-/* app-owned: DEF-055 */
+/* app-owned: OPEN-098 */
 /* The inspector's Columns list for the selected worksheet: a row per column; the chosen one has the quiet selection fill. */
 .data-column-row { border-radius: var(--radius); cursor: default; outline: none; }
 .data-column-row:hover { background: var(--control); }

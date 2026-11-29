@@ -9,7 +9,7 @@ import { setTip } from "forge-shell/app/tips";
  * The control of a menu row that holds one shell checkbox. A menu is made once, so the row keeps this element and
  * `set` draws the checkbox again only when its state is not the one it shows (a click is already shown).
  */
-// app-owned: DEF-068
+// app-owned: OPEN-100
 export class CheckControl {
   readonly element = document.createElement("div");
   private shown: boolean | null = null;
@@ -32,7 +32,7 @@ export class CheckControl {
  * shown in it (or put in its body) never gets a click; this layer sits in the sub-pane's tile beside the preview, which
  * is shown with an empty element while the layer has content so that the shell hides its note.
  */
-// app-owned: DEF-053
+// app-owned: OPEN-099
 export class PaneLayer {
   private readonly layer = Object.assign(document.createElement("div"), { className: "pane-layer", hidden: true });
   private readonly placeholder = document.createElement("div");
