@@ -1,4 +1,4 @@
-# PlotForge adoption inventory (forge-shell 2.7.12)
+# PlotForge adoption inventory (forge-shell 2.7.14)
 
 Every PlotForge source module and app-drawn interface block, set against the shell export that covers it (R65).
 **covered**: the shell has it and this migration moves the app onto it, deleting the app's own code. **domain**: app
@@ -12,12 +12,12 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 | App code | Status | Shell part |
 | --- | --- | --- |
 | main.ts createApp call (frame, documents, stage, run, status, menuState, messages) | covered, adopted | `app/create-app` createApp |
-| main.ts Inspector (none given to createApp; inspector.ts draws into #inspector) | covered | `app/create-app` `inspector: { parts() }`, `app/parts` InspectorParts, partsProblems |
-| main.ts consolePanes measure, results, charts (`mount: () => {}`) | covered | `app/create-app` AppConsolePane `mode: "menu"`, `app/menu-pane` createMenuPane |
+| main.ts Inspector (inspector.ts once drew into #inspector) | covered, adopted | `app/create-app` `inspector: { parts() }`, `app/parts` InspectorParts, partsProblems |
+| main.ts consolePanes measure, results, charts (once `mount: () => {}`) | covered, adopted | `app/create-app` AppConsolePane `mode: "menu"`, `app/menu-pane` createMenuPane |
 | menu-bar.ts menus and shortcut registry | covered, adopted | `app/menu-bar` defineMenuBar, `app/standard-items` |
 | commands.ts Terminal catalogue | covered, adopted | `app/command-definition` defineCommand, `app/shared-commands`, `app/item-command`, `app/workspace-commands` |
 | Settings pages (main.ts defineSettings, settings-view.ts wording) | covered, adopted | `app/settings-block` defineSettings, `app/export-settings`, `app/font-choice` |
-| settings-view.ts createSelectControl in createField | covered | `app/controls` createDropDown + createFieldRow (dropdown part) |
+| settings-view.ts createSelectControl in createField | covered, adopted | `app/controls` createDropDown + createFieldRow (dropdown part) |
 | about.ts About section | covered, adopted | `app/about` HelpSection via createApp `about` |
 | Open, save, export, recent, autosave, recovery, external change, file drop (main.ts) | covered, adopted | `app/file-open`, `app/file-save`, `app/export-files`, `app/saving`, `app/external-change`, `app/file-drop`, `app/dialogs` |
 | Context menus, field popover, part menu, workspace menu (main.ts, plot-view.ts, fitting-view.ts, threshold-view.ts) | covered, adopted | `app/context-menu` showContextMenu/showFieldPopover, `app/properties` partMenu/workspaceMenu |
@@ -37,15 +37,15 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 | chart-view.ts tableText, histogram and profile data | domain: histogram and profile maths | |
 | Charts Copy values buttons | covered, adopted | sub-pane `actions` (PaneAction) |
 | results-view.ts ResultsPanel menu (Measurements check rows) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createCheckbox |
-| results-view.ts sortable, selectable results table (app.css .results-table, .results-sort) | missing: OPEN-099 | stand-in `// app-owned: OPEN-099`; its sort button on `app/controls` createButton now |
+| results-view.ts sortable, selectable results table (app.css .results-table, .results-sort, .pane-layer) | missing: table sub-pane columns that change with the rows | stand-in in a preview sub-pane (pane-controls.ts PaneLayer, `// app-owned: domain: …`): the Results table shows only the columns some row measured, with units in the headings, and the shell's `kind: "table"` takes `columns` at creation only (`set` has `rows`, `sort`, `selected`). Left as it is |
 | inspector.ts attachMeasure/renderMeasure menu (Measure, OD standard, Measurements, Density standard) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createButton/createCheckbox/createValueRow |
-| roi-view.ts renderRegions list in the Measure pane | missing: OPEN-099 | stand-in `// app-owned: OPEN-099`; its rows on `app/properties` createPartLine/createPartList/partMenu now |
+| roi-view.ts renderRegions list in the Measure pane | covered, adopted | `app/menu-pane` sub-pane `kind: "list"` (`items`, `menu` made with `partMenu`, `selected`, `onSelect`, `set`, `setNote`); Rename… opens its field under the line, which the app finds by its place in the list |
 | roi-view.ts selected region rows under the list | covered, adopted | the Inspector's Region section: `value`, `unit` parts (`regionRows`) |
-| pane-controls.ts CheckControl (a menu row keeps one checkbox while its state changes) | missing: OPEN-100 | stand-in `// app-owned: OPEN-100`: createCheckbox has no `set` |
-| chart-view.ts the graph traces' combined notes (Pixels, Mean, Std dev, Min and max, Mode; the profile's) | missing: OPEN-099 | stand-in `// app-owned: OPEN-099` |
-| chart-view.ts the histogram's Log scale, log10(1 + count) | missing: OPEN-101 | stand-in `// app-owned: OPEN-101` |
-| measure-view.ts density standard Points row (one field per point, several in one row) | missing: OPEN-099 | stand-in `// app-owned: OPEN-099` |
-| chart-view.ts, measure-view.ts, results-view.ts menu rows given an empty label (the control carries its own, so the row's is not doubled) | missing: DEF-072 | stand-in `// app-owned: DEF-072` |
+| pane-controls.ts CheckControl (a menu row keeps one checkbox while its state changes) | covered, adopted | `app/controls` createCheckbox returns `{ element, set }`; the callers keep it |
+| chart-view.ts the graph traces' combined notes (Pixels, Mean, Std dev, Min and max, Mode; the profile's) | covered, adopted | `GraphTrace.note`; each graph sub-pane's `setNote` says why it is empty (no region, not shown, colour image, no line or rectangle) |
+| chart-view.ts the histogram's Log scale | covered, adopted | `GraphData.ranges` with `log: true`, the counts as they are |
+| measure-view.ts density standard Points row (one field per point) | covered, adopted | `MenuPane.setRows("Density standard", rows)`, a `createTextField` row for each point |
+| chart-view.ts, measure-view.ts, results-view.ts menu rows given an empty label | covered, adopted | a control with its own label spans the row (DEF-072): the value rows and checkboxes carry their labels; a row of buttons keeps an empty one |
 | chart-view.ts Profile read-only row (the kind of profile: Line or Lane; kept because it says which of the two the region gives) | covered, adopted | `app/controls` createValueRow in the Selection menu section |
 
 ## Inspector
@@ -62,25 +62,26 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 | placement-view.ts X, Y, Width, Height, angle | covered, adopted | `unit` part (createUnitField) in a Placement group |
 | calibration-view.ts scale rows | covered, adopted | `dropdown`, `value`, `unit`, `buttons` parts |
 | roi-view.ts selected region rows, unit field | covered, adopted | `value`, `unit` parts in the Region section |
-| inspector.ts step list (createPartList, attachReorder, partMenu) | missing: OPEN-098 | own part `// app-owned: OPEN-098` |
-| fitting-view.ts fits list (createPartList) | missing: OPEN-098 | own part `// app-owned: OPEN-098`; Show and Hide are in the line's menu |
+| inspector.ts step list (createPartList, attachReorder, partMenu) | covered, adopted | `list` part with `menu` (partMenu), `reorder` and `empty`; a step that did not run says "Not run" in its detail, but a line has no tip for the reason (Messages has it) |
+| fitting-view.ts fits list (createPartList) | covered, adopted | `list` part, each line with its `hover` and its own menu (Show and Hide, then the part's) |
 | fitting-view.ts model rows | covered, adopted | `dropdown`, `value`, `check` parts; Model, Line, Label, Results (and Start values, Held parameters, Parameters for a long list) are sections |
-| fitting-view.ts, plot-view.ts data colour menu | missing: OPEN-100 | own part around `app/data-colour` createDataColourControl (`custom: true`), reason "No data-colour part (OPEN-100)." |
-| threshold-view.ts phases list (renderOutline) | missing: OPEN-098 | own part `// app-owned: OPEN-098` |
+| fitting-view.ts, plot-view.ts data colour menu | covered, adopted | `dataColour` part (`custom: true`, `automatic` for a fit's Series colour) in a field row with its tip |
+| threshold-view.ts phases list (renderOutline) | covered, adopted | `list` part |
 | threshold-view.ts range slider, colour picker, pick size, rows | covered, adopted | `range` part, `colour` part (`label`), `dropdown` part (eyedropper `setSize`) |
-| threshold-view.ts histogram with the phase band (SVG; app.css .phase-band) | missing: OPEN-098 | own part `// app-owned: OPEN-098` |
-| data-view.ts worksheet Columns (Names) list (app.css .data-column-row) | missing: OPEN-098 | own part `// app-owned: OPEN-098` |
+| threshold-view.ts histogram with the phase band (SVG; app.css .phase-band) | covered, adopted | `graph` part with `band` across the current phase's range; the shell draws one band in the accent, so the other phases' bands in their colours are not drawn |
+| data-view.ts worksheet Columns (Names) list (app.css .data-column-row) | covered, adopted | `list` part; a line has no tip, so the cells are its detail |
 | data-view.ts worksheet rows, Reading, Column | covered, adopted | `value`, `dropdown`, `unit`, `buttons` parts |
-| inspector.ts Kernel textarea | missing: OPEN-100 | own part around `app/inputs` makeTextArea wrapped by `app/text-field` textField; TextFieldSpec is one line |
-| plot-view.ts series reference input (cell picking; app.css .picking, .reference-field) | missing: OPEN-100 | own part around `app/inputs` makeInput wrapped by `app/text-field` textField; TextFieldSpec has no focus, blur or placeholder |
-| plot-view.ts axis number format | missing: OPEN-100 | own part around `app/number-format` createNumberFormatField |
+| inspector.ts Kernel textarea | covered, adopted | `text` part with `multiline`; text that is not a kernel is reported and put back |
+| plot-view.ts series reference input (cell picking; app.css .picking) | covered, adopted | `text` part with `placeholder`, `onFocus` and `onBlur`; the focus asks the worksheet for cells and the blur gives up |
+| plot-view.ts axis number format | covered, adopted | `numberFormat` part; it takes no `tip`, so the field has none |
 | plot-view.ts series rows, axis Auto rows, part lines | covered, adopted | `value` (allowEmpty, shownText, editText), `dropdown` parts; `app/properties` createPartLine (no eye or swatch: Show and Hide in the menu) |
 | Gamma slider | covered, adopted | `slider` part, typeable + openRange |
 | Import…/Export… panel buttons | covered, adopted | `buttons` part, `command: "file.import" / "file.export"`, `label: null` |
-| inspector.ts reveal(section) (a menu's Properties…, a chosen part) and sections that start closed (Display, Placement) | missing: OPEN-097 | stand-in `// app-owned: OPEN-097` finds the drawn section by `data-section` and opens it; every section and group starts open, and what a person opens or closes is not kept between sessions |
-| app.css .overridden dot on shell .label and .slider-row .head | missing: OPEN-100 | stand-in `/* app-owned: OPEN-100 */`; no inspector row carries the class now (the Measure pane's settings rows did) |
-| tips on rows (a tip is in a value row's spec only) | missing: OPEN-096 | `fields.ts` `applyDecorations` sets `aria-description` on the drawn row through `app.inspectorPart` |
-| shell check `selectionPropertiesProblems` (looks for `.properties(` calls in the source) | missing: DEF-074 | the Properties section is `properties: { path }` of a SectionPart; the check does not know it |
+| inspector.ts reveal(section) (a menu's Properties…, a chosen part) | covered, adopted | createApp `revealInspector(sectionKey)`; the folds are the frame setting `inspectorFolds`, which createApp owns, so the app keeps none |
+| sections and groups that start folded (Display, Placement) | missing: no default folds | every section and group starts open and the person's folds are kept |
+| app.css .overridden dot on shell .label and .slider-row .head | covered, adopted | the specs' `overridden`; no inspector row sets it now and the rules are gone |
+| tips on rows | covered, adopted | `tip` in each row and control spec (a row's `row.tip` for a drop-down); `fields.ts` keeps only the class of a button that waits for cells (`// app-owned: domain: …`), which a button spec cannot carry |
+| shell check `selectionPropertiesProblems` (looks for `.properties(` calls in the source) | covered, adopted | the Properties section is `properties: { path }` of a SectionPart, which the check now accepts (DEF-074) |
 
 ## Work surface and domain
 
