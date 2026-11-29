@@ -2,7 +2,7 @@
 // The Measure pane, drawn by the shell in its menu mode: the Measurements (Measure, the OD standard, what Measure takes and
 // Limit to threshold) and the Density standard in its menu, the selected image's regions in its one sub-pane. The menu is
 // made once; a row that does not apply to the selection is greyed, and `render` updates the controls in place.
-import { createButton, createButtonRow, createDropDown, createTextField, createValueRow, setButtonState, setDropDownValue } from "forge-shell/app/controls";
+import { createButton, createButtonRow, createCheckbox, createDropDown, createTextField, createValueRow, setButtonState, setDropDownValue } from "forge-shell/app/controls";
 import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
 import { shortcutText } from "forge-shell/app/menus";
 import { setTip } from "forge-shell/app/tips";
@@ -10,7 +10,7 @@ import {
   BUILT_IN_IMAGE, DENSITY_FITS, describeFit, densityProblem, effective, fitDensity, formatMeasure, resolveCalibration, scaleAfterSteps, scaleOf, stepPhases,
   type Calibration, type DensityStandard, type ImageSettings, type ProjectImage, type Roi,
 } from "../engine";
-import { CheckControl, PaneLayer } from "./pane-controls";
+import { PaneLayer } from "./pane-controls";
 import type { PlotDocument } from "./plot-document";
 import { MEASURE_KEY, MEASURE_LABELS } from "./results-view";
 import { renderRegions } from "./roi-view";
@@ -52,8 +52,8 @@ export class MeasurePane {
   private readonly odStandard = button("OD standard", "button", [1, 1], () => this.host.addDensityPoint());
   private readonly takes = readValue();
   private readonly phases = readValue();
-  private readonly limit = new CheckControl("Limit to threshold", "Take the grey statistics over the phase's pixels of the region only, not all of its pixels.",
-    (on) => this.host.setImageSetting("limitToThreshold", on));
+  private readonly limit = createCheckbox({ label: "Limit to threshold", checked: false, disabled: false,
+    tip: "Take the grey statistics over the phase's pixels of the region only, not all of its pixels.", onChange: (on) => this.host.setImageSetting("limitToThreshold", on) });
   private readonly addPoint = button("Add point", "button", [2, 1], () => this.host.addDensityPoint());
   private readonly removePoint = button("Remove last", "button", [2, 2], () => {
     const standard = this.image?.density;
@@ -90,7 +90,6 @@ export class MeasurePane {
 
   constructor(private readonly host: MeasureHost) {
     const r = this.rows;
-    this.limit.set(false);
     this.spec = {
       menu: [
         { title: "Measurements", rows: [r.measure, r.odStandard, r.takes, r.phases, r.limit] },

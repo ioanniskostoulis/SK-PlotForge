@@ -2,19 +2,14 @@
 // Plots in the interface: each is drawn on the work surface as a figure on paper, white with black ink in every
 // appearance, at print size at 100% (plot.ts lays it out in points), and the inspector's Plot mode edits its title,
 // legend, axes, series and placement. The numbers come from the worksheets each time the plot is drawn.
-import { createFieldRow } from "forge-shell/app/controls";
-import { createDataColourControl } from "forge-shell/app/data-colour";
-import { makeInput } from "forge-shell/app/inputs";
 import type { GroupPart, RowPart, SectionPart } from "forge-shell/app/parts";
-import { textField } from "forge-shell/app/text-field";
-import { setTip } from "forge-shell/app/tips";
 
 import { roleFont } from "forge-shell/app/fonts";
 import { drawTextRuns } from "forge-shell/app/text-math";
 import { canvasBytes, rasterSize } from "forge-shell/app/raster-export";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { createPartLine, createPartList, type PartStep } from "forge-shell/app/properties";
-import { createNumberFormatField, DEFAULT_NUMBER_FORMAT } from "forge-shell/app/number-format";
+import { DEFAULT_NUMBER_FORMAT } from "forge-shell/app/number-format";
 import {
   axisTitle, CONNECT_NAMES, DASH_NAMES, LINE_CONNECTS, rangeLabel, rangeName, parseReference, type ReferenceSheet, seriesName, seriesReference, setSeriesRows, LINE_DASHES, PLOT_KIND_NAMES, PLOT_KINDS, PLOT_SIZE, PLOT_STYLE, plotScene, plotSvg,
   PT, resolvePlot, AXIS_FORMATS, AXIS_FORMAT_NAMES, type AxisFormat, LABEL_ANGLES, type LabelAngle, axisNumbers, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type SeriesXAxis, rowsText, parseRowsInput, SYMBOL_NAMES, SYMBOL_SHAPES, scaleLabel, SHEET, type AxisScale, minorParts, minorStepFits, tickLabel,
@@ -23,7 +18,7 @@ import {
   type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey,
 } from "../engine";
 import { placementRows } from "./placement-view";
-import { buttonRow, checkRow, emptyNote, ownRow, readRow, renameRow, selectRow, textValueRow } from "./fields";
+import { buttonRow, checkRow, drawnPart, emptyNote, ownRow, readRow, renameRow, selectRow, textValueRow } from "./fields";
 import { crisp } from "./crisp";
 import { dataColourRow, fitSections, plotColours, seriesFitRows } from "./fitting-view";
 
@@ -443,15 +438,13 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
     item.format = next === "auto" ? undefined : next;
   }), { tip: "How tick labels read: Automatic shows dates for date cells, else numbers; Percentage shows 0.25 as 25%." });
   // How the numbers are written (forge-shell number-format); automatic takes the step's decimals. Dates have their own.
-  // app-owned: OPEN-100
-  const numbers: RowPart[] = dated ? [] : [ownRow("No number-format part (OPEN-100).", `numbers ${JSON.stringify(axis.numbers ?? null)} ${scale.max}`, () => {
-    const field = createNumberFormatField({
+  const numbers: RowPart[] = dated ? [] : [{
+    part: "numberFormat",
+    spec: {
       value: axis.numbers ?? DEFAULT_NUMBER_FORMAT, sample: scale.max * (scale.format === "percent" ? 100 : 1), label: `${label} numbers`,
       onChange: (next) => target((item) => { const kept = axisNumbers(next); if (kept) item.numbers = kept; else delete item.numbers; }),
-    }).element;
-    setTip(field, "How the tick labels' numbers are written: Automatic notation and decimals take as many decimals as the step has; Fixed, Scientific, Engineering or SI prefix (4.7 k, 12 µ) with set decimals write every label alike.");
-    return field;
-  })];
+    },
+  }];
   return [...secondaryActions(host, plot, key, seriesLabel), title, format, ...numbers, angle, log, number("min", "Min", scale.min), number("max", "Max", scale.max), ...(axis.log ? [] : [number("step", "Step", scale.step)]), minor];
 }
 
@@ -540,10 +533,10 @@ function seriesRows(host: PlotSectionsHost, plot: ProjectPlot, series: PlotSerie
     selectRow<PlotKind>("Kind", PLOT_KINDS.map((kind) => [kind, PLOT_KIND_NAMES[kind]] as const), series.kind, (next) => edit((target) => { target.kind = next; })),
     // The data colour menu (forge-shell data-colour): Automatic, the palette chosen in Settings by place, the colours this
     // plot already uses, and Custom…, which opens the colour picker.
-    dataColourRow("Colour", "The series' colour; Automatic takes the palette chosen in Settings.", `${series.colour} ${index} ${plot.series.length} ${host.dataPalette} ${plotColours(plot).join(",")}`, () => createDataColourControl({
+    dataColourRow("The series' colour; Automatic takes the palette chosen in Settings.", {
       label: "Colour", palette: host.dataPalette, index, count: plot.series.length, colour: series.colour, used: plotColours(plot), custom: true,
       onChange: (next) => edit((target) => { target.colour = next; }),
-    }).element),
+    }),
     ...(series.kind === "line" || series.kind === "column" ? [] : [selectRow<SymbolShape>("Symbol", SYMBOL_SHAPES.map((shape) => [shape, SYMBOL_NAMES[shape]] as const), series.symbol, (next) => edit((target) => { target.symbol = next; }))]),
     ...(series.kind === "scatter" || series.kind === "column" ? [] : [
       selectRow<LineDash>("Line", LINE_DASHES.map((dash) => [dash, DASH_NAMES[dash]] as const), series.dash, (next) => edit((target) => { target.dash = next; })),
@@ -572,60 +565,51 @@ function cellsLabel(cells: CellRange, sources: PlotSources): string {
 /**
  * A series' X, Y, error or labels cells in a text field, as Excel's reference boxes: type a name of the document, or
  * cells of one column, B2:B40 in the series' own sheet or Sheet!B2:B40 in any; empty is the row number (X), no error
- * bars or no labels. While the field has the focus, cells chosen in any worksheet fill it instead. The shell's text
- * field (`makeInput` drawn by `textField`) is the input; the text part has no focus or blur, nor a placeholder, which
- * the picking needs, so the app draws the row.
+ * bars or no labels. While the field has the focus, cells chosen in any worksheet fill it instead: the shell's text part
+ * reports the focus it takes and gives up (`onFocus`, `onBlur`), and its `placeholder` says what empty means.
  */
 function referenceRow(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labels", current: CellRange | null, empty: string | null, sources: PlotSources, sheet: string, picker: { waiting: boolean; pick: (on: boolean) => void }, apply: (cells: CellRange | null) => void): RowPart {
   const shown = current ? cellsLabel(current, sources) : "";
   const names = sources.names.map((name) => name.name).join(", ");
   const none = label === "Labels" ? "no labels" : label === "Error" ? "no error bars" : "the row number";
-  // app-owned: OPEN-100
-  return ownRow("No text part with focus and blur, nor a placeholder (OPEN-100).", `reference ${label} ${shown} ${picker.waiting}`, () => {
-    const input = makeInput({ type: "text", className: "reference-field", label: `Series ${label}`, hint: null });
-    input.spellcheck = false;
-    input.value = shown;
-    input.placeholder = empty ?? "";
-    if (picker.waiting) input.classList.add("picking");
-    const row = createFieldRow({ label, control: textField(input, { size: "sm", width: "fill", text: "value", icon: null }), width: "fill", disabled: false });
-    setTip(row, `Click here, then choose the cells in any worksheet; or type a name${names ? ` (${names})` : ""}, or cells such as B2:B40 or Sheet!B2:B40, each with its own rows${empty ? `; empty is ${none}` : ""}.`);
-    // A press on the work surface while the field has the focus is the cells being chosen: the field keeps waiting for
-    // them through its blur, until the press ends (cells chosen fill it then). Any other press ends the wait.
-    let surface = false;
-    const down = (event: PointerEvent) => {
-      surface = event.target instanceof HTMLCanvasElement;
-      if (surface) window.addEventListener("pointerup", () => setTimeout(() => picker.pick(false)), { once: true });
-    };
-    const commit = () => {
-      const text = input.value.trim();
-      if (text === shown) return;
-      if (!text && !empty) { input.value = shown; host.report("A series needs its Y cells.", "error"); return; }
-      const read = text ? parseReference(text, host.sheets, sources.names, sheet) : null;
-      if (typeof read === "string") { input.value = shown; input.classList.add("invalid"); host.report(read, "error"); return; }
-      apply(read);
-    };
-    input.addEventListener("focus", () => {
-      surface = false;
-      document.addEventListener("pointerdown", down, true);
-      input.select();
-      input.classList.add("picking");
-      picker.pick(true);
-    });
-    input.addEventListener("blur", () => {
-      document.removeEventListener("pointerdown", down, true);
-      input.classList.remove("picking");
-      if (surface) return;
-      picker.pick(false);
-      commit();
-    });
-    input.addEventListener("input", () => input.classList.remove("invalid"));
-    input.addEventListener("keydown", (event) => {
-      event.stopPropagation();
-      if (event.key === "Enter") { event.preventDefault(); input.blur(); }
-      else if (event.key === "Escape") { event.preventDefault(); input.value = shown; input.blur(); }
-    });
-    return row;
-  });
+  const id = `reference-${label.toLowerCase()}`;
+  const field = () => drawnPart<{ element: HTMLElement; set(value: string): void }>(id);
+  const input = () => field()?.element.querySelector("input") ?? null;
+  // A press on the work surface while the field has the focus is the cells being chosen: the field keeps waiting for
+  // them through its blur, until the press ends (cells chosen fill it then). Any other press ends the wait.
+  let surface = false;
+  const down = (event: PointerEvent) => {
+    surface = event.target instanceof HTMLCanvasElement;
+    if (surface) window.addEventListener("pointerup", () => setTimeout(() => picker.pick(false)), { once: true });
+  };
+  const refuse = (message: string) => { host.report(message, "error"); field()?.set(shown); };
+  return {
+    id, part: "text",
+    spec: {
+      label, type: "text", value: shown, width: "fill", disabled: false, placeholder: empty ?? "", validate: () => true,
+      tip: `Click here, then choose the cells in any worksheet; or type a name${names ? ` (${names})` : ""}, or cells such as B2:B40 or Sheet!B2:B40, each with its own rows${empty ? `; empty is ${none}` : ""}.`,
+      onCommit: (value) => {
+        const text = String(value).trim();
+        if (!text && !empty) { refuse("A series needs its Y cells."); return; }
+        const read = text ? parseReference(text, host.sheets, sources.names, sheet) : null;
+        if (typeof read === "string") { refuse(read); return; }
+        apply(read);
+      },
+      onFocus: () => {
+        surface = false;
+        document.addEventListener("pointerdown", down, true);
+        input()?.select();
+        input()?.classList.add("picking");
+        picker.pick(true);
+      },
+      onBlur: () => {
+        document.removeEventListener("pointerdown", down, true);
+        input()?.classList.remove("picking");
+        if (surface) return;
+        picker.pick(false);
+      },
+    },
+  };
 }
 
 /**

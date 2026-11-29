@@ -8,10 +8,7 @@ import type { GroupPart, InspectorParts, RowPart, SectionPart } from "forge-shel
 import { createPartLine, createPartList, partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { attachReorder } from "forge-shell/app/reorder";
-import { createFieldRow } from "forge-shell/app/controls";
-import { makeTextArea } from "forge-shell/app/inputs";
 import { shortcutText } from "forge-shell/app/menus";
-import { textField } from "forge-shell/app/text-field";
 import { setTip } from "forge-shell/app/tips";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
 import { applyDecorations, beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, ownRow, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, type Prepared } from "./fields";
@@ -669,23 +666,21 @@ export class Inspector {
     const sigma = SIGMA_FILTERS.includes(step.filter);
     for (const key of FILTER_VALUES[step.filter]) numberField(...(key === "radius" && sigma ? FILTER_FIELDS.sigma : FILTER_FIELDS[key]));
     if (step.filter === "convolve") {
-      const n = Math.round(Math.sqrt(step.kernel.length));
-      // The text part is one line; the kernel is a block of lines, so the shell's text field draws a text area in a row of its own.
-      // app-owned: OPEN-100
-      rows.push(ownRow("No multi-line text part (OPEN-100).", `kernel ${kernelText(step.kernel)}`, () => {
-        const text = makeTextArea({ className: null, rows: Math.min(7, n), label: "Kernel", hint: null });
-        text.spellcheck = false;
-        text.value = kernelText(step.kernel);
-        text.addEventListener("change", () => {
-          const kernel = parseKernel(text.value);
-          if (!kernel) { report("Invalid kernel. Enter an odd square of numbers, one row per line, such as 3 rows of 3."); text.value = kernelText(step.kernel); return; }
-          change({ kernel } as Partial<Step>);
-        });
-        const row = createFieldRow({ label: "Kernel", control: textField(text, { size: "sm", width: "fill", text: "value", icon: null }), width: "fill", disabled: false });
-        row.classList.add("area");
-        setTip(row, "One row per line, weights separated by spaces; applied as written, centred on each pixel.");
-        return row;
-      }));
+      // The kernel is a block of lines: the text part with `multiline`. Text that is not a kernel is reported and put back.
+      const kernel = kernelText(step.kernel);
+      rows.push({
+        id: "kernel", part: "text",
+        spec: {
+          label: "Kernel", type: "text", value: kernel, width: "fill", disabled: false, multiline: true, validate: () => true,
+          tip: "One row per line, weights separated by spaces; applied as written, centred on each pixel.",
+          onCommit: (text) => {
+            const parsed = parseKernel(String(text));
+            if (parsed) { change({ kernel: parsed } as Partial<Step>); return; }
+            report("Invalid kernel. Enter an odd square of numbers, one row per line, such as 3 rows of 3.");
+            this.host.part<{ set(value: string): void }>("kernel")?.set(kernel);
+          },
+        },
+      });
       rows.push(checkRow("Normalise", step.normalize, (on) => change({ normalize: on } as Partial<Step>), { tip: "Divide by the sum of the weights, when it is not 0, so the brightness stays the same." }));
     }
     return rows;

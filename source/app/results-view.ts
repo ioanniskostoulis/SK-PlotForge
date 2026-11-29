@@ -4,8 +4,9 @@
 // are shown. Numbers keep four significant digits on screen, or the decimal places set in the Measurements section;
 // the CSV keeps every digit.
 import { makeButton } from "forge-shell/app/button";
+import { createCheckbox } from "forge-shell/app/controls";
 import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
-import { CheckControl, PaneLayer } from "./pane-controls";
+import { PaneLayer } from "./pane-controls";
 import { cellValue, columnHeading, formatDecimals, formatMeasure, MEASURE_KEYS, RESULT_COLUMNS, type MeasureKey, type ResultRow } from "../engine";
 
 /** Document › Measure is PlotForge's own command, on the App tier. */
@@ -60,17 +61,17 @@ export class ResultsPanel {
   private pane: MenuPane | null = null;
   private layer: PaneLayer | null = null;
   private readonly count = document.createElement("span");
-  private readonly checks = new Map<MeasureKey, CheckControl>();
+  private readonly checks = new Map<MeasureKey, ReturnType<typeof createCheckbox>>();
 
   /** The pane's spec for createApp: what Measure takes in its menu, the table in its sub-pane. */
   readonly spec: MenuPaneSpec;
 
   constructor(private readonly host: ResultsHost) {
     const rows: MenuRow[] = MEASURE_KEYS.map((key) => {
-      const check = new CheckControl(MEASURE_LABELS[key], MEASURE_TIPS[key], (on) => {
+      const check = createCheckbox({ label: MEASURE_LABELS[key], checked: false, disabled: false, tip: MEASURE_TIPS[key] ?? null, onChange: (on) => {
         const takes = this.host.measurements();
         this.host.setMeasurements(MEASURE_KEYS.filter((item) => (item === key ? on : takes.includes(item))));
-      });
+      } });
       this.checks.set(key, check);
       return { label: "", control: check.element, disabled: false }; // app-owned: DEF-072
     });

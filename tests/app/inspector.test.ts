@@ -135,7 +135,9 @@ test("a plot lists its parts, and each part chosen has no problem", async () => 
     list = parts(doc);
     assert.deepEqual(partsProblems(list), [], JSON.stringify(part));
   }
-  assert.ok(ownParts(list).some((own) => own.reason.startsWith("No text part with focus and blur")), "the series' cells fields are own parts");
+  const cells = list.sections.flatMap((section) => [...section.rows, ...(section.groups?.flatMap((group) => group.rows) ?? [])]).filter((row) => row.id?.startsWith("reference-"));
+  assert.deepEqual(cells.map((row) => row.part === "text" && row.spec.placeholder), ["Row number", "", "None", "None"], "the series' cells fields are text parts that say what empty means");
+  assert.ok(cells.every((row) => row.part === "text" && row.spec.onFocus && row.spec.onBlur), "and report the focus they take and give up");
 });
 
 test("every kind of fit chosen has no problem, however many parameters it has", async () => {

@@ -57,6 +57,11 @@ export function applyDecorations(prepared: Prepared): void {
   }
 }
 
+/** What the shell drew for the part with this `id` (`{ element, set }` of a field, say); null before it is drawn. */
+export function drawnPart<T = unknown>(id: string): T | null {
+  return partOf(id) as T | null;
+}
+
 /** The row's drawn button `index`, for a menu to open under; null before the row is drawn. */
 export function buttonOf(id: string, index: number): HTMLElement | null {
   return [...(elementOf(partOf(id))?.querySelectorAll("button") ?? [])][index] ?? null;

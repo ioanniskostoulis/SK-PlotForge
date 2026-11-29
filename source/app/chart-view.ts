@@ -3,14 +3,13 @@
 // sub-panes. The histogram is of the working image or of the selected region; the profile is along the selected line, or
 // across the selected rectangle as a gel lane. The pane's graphs say what to select while they are empty.
 import { dataColour } from "forge-shell/app/colour-palettes";
-import { createValueRow } from "forge-shell/app/controls";
+import { createCheckbox, createValueRow } from "forge-shell/app/controls";
 import type { GraphData } from "forge-shell/app/graph";
 import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
 import {
   formatMeasure, histogramOf, isBox, labelledPeaks, laneProfile, lineProfile, resolveCalibration, roiMask, scaleAfterSteps, scaleOf,
   type Calibration, type HistogramResult, type LabelledPeak, type Profile, type ProjectImage, type Roi,
 } from "../engine";
-import { CheckControl } from "./pane-controls";
 import type { PlotDocument } from "./plot-document";
 
 // MARK: the graphs' data
@@ -85,7 +84,7 @@ export class ChartsPane {
   private readonly names = [document.createElement("span"), document.createElement("span")] as const;
   private pane: MenuPane | null = null;
   // app-owned: OPEN-101
-  private readonly log = new CheckControl("On", "Draw the counts as log10(1 + count).", (on) => { this.histogramLog = on; this.render(); });
+  private readonly log = createCheckbox({ label: "On", checked: false, disabled: false, tip: "Draw the counts as log10(1 + count).", onChange: (on) => { this.histogramLog = on; this.render(); } });
   // app-owned: DEF-072
   private readonly prominence = createValueRow({
     label: "", type: "number", value: 0, unit: null, editable: "step", step: 1, width: "fill", disabled: false,

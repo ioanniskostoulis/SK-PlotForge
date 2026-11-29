@@ -34,14 +34,6 @@ body.no-docs .work-surface { display: none; }
 .results-table tbody tr:hover { background: var(--control); }
 .results-table tbody tr:focus-visible { box-shadow: inset 0 0 0 var(--line-thin) var(--accent-light); }
 
-/* MARK: settings layers */
-
-/* app-owned: OPEN-100 */
-/* An option set for this image or this export, over the app setting, carries a dot in the accent before its label. */
-.overridden > .label::before, .slider-row.overridden .head > span:first-child::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--accent); vertical-align: 1px;
-}
-
 /* app-owned: OPEN-098 */
 /* The Threshold section's histogram, drawn by the app (the shell has no histogram with a phase band). */
 .mini-chart { display: block; width: 100%; height: 80px; border-radius: var(--radius); background: var(--control); }
@@ -60,6 +52,3 @@ body.no-docs .work-surface { display: none; }
 
 /* A series field waiting for cells chosen in a worksheet (while it has the focus): its value in the accent colour. */
 .picking { color: var(--accent); }
-
-/* A series' reference field: a text field as Excel's reference boxes, its placeholder (Row number, None) quiet. */
-.reference-field input::placeholder { color: var(--text3); }

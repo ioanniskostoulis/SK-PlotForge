@@ -6,12 +6,10 @@
 // SSE, RMSE and the points, with Copy and the residual plot). A fit belongs to its series and is computed from the
 // series' cells on every change, so what is shown is always the fit as it is now. It replaces the Fits pane of
 // 2026-11-18, which stood beside Results.
-import { createFieldRow } from "forge-shell/app/controls";
 import { createPartLine, createPartList } from "forge-shell/app/properties";
-import { createDataColourControl } from "forge-shell/app/data-colour";
+import type { DataColourControlOptions } from "forge-shell/app/data-colour";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import type { RowPart, SectionPart } from "forge-shell/app/parts";
-import { setTip } from "forge-shell/app/tips";
 import type { ConsoleRow } from "forge-shell/app/terminal";
 import {
   DASH_NAMES, FIT_FORMATS, FIT_GROUPS, FIT_LABEL_BACKS, FIT_LABEL_PLACES, FIT_NAMES, FIT_WEIGHT_NAMES, FIT_WEIGHTS, FIT_WINDOWS, LINE_DASHES,
@@ -262,12 +260,12 @@ function textRow(host: FittingHost, label: string, shown: string, current: strin
  * A fit line's colour: the data colour menu (forge-shell data-colour) with Series colour as its Automatic, since a fit
  * follows its series, then the palette chosen in Settings by place, the colours the plot already uses, and Custom….
  */
-function fitColourControl(host: FittingHost, current: string | null, onChange: (colour: string | null) => void): HTMLElement {
-  return createDataColourControl({
+function fitColourRow(host: FittingHost, current: string | null, onChange: (colour: string | null) => void): RowPart {
+  return dataColourRow(`The fit line's colour; Series colour follows its series (now ${host.seriesColour}).`, {
     label: "Colour", palette: host.dataPalette, index: 0, count: 1, colour: current, used: host.usedColours, custom: true,
     automatic: { label: "Series colour", colour: host.seriesColour },
     onChange: (next) => { if (next !== current) onChange(next); },
-  }).element;
+  });
 }
 
 /** The colours a plot's series and fits are given (not Automatic), offered again by the colour menus. */
@@ -277,21 +275,16 @@ export function plotColours(plot: ProjectPlot): string[] {
 
 function lineRows(host: FittingHost, fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): RowPart[] {
   return [
-    dataColourRow("Colour", `The fit line's colour; Series colour follows its series (now ${host.seriesColour}).`, `${fit.colour} ${host.seriesColour} ${host.dataPalette}`, () => fitColourControl(host, fit.colour, (next) => set({ colour: next }))),
+    fitColourRow(host, fit.colour, (next) => set({ colour: next })),
     selectRow("Width", [[SERIES, "Series width"] as const, ...FIT_WIDTHS.map((w) => [String(w), `${w} pt`] as const)], fit.lineWidth === null ? SERIES : String(fit.lineWidth), (next) => set({ lineWidth: next === SERIES ? null : Number(next) }), { tip: "The fit line's width in points; Series width follows its series." }),
     selectRow<LineDash>("Dash", LINE_DASHES.map((item) => [item, DASH_NAMES[item]] as const), fit.dash, (next) => set({ dash: next }), { tip: "Solid, or dashed so that the fit reads apart from the data's own line." }),
     checkRow("Show in legend", fit.legend, (on) => set({ legend: on }), { tip: "Give the fit a row of its own in the legend, under its series, drawn as its line." }),
   ];
 }
 
-/** A data colour menu as a row: the shell has no part for it, so the app draws the shell's menu in a row of its own. */
-export function dataColourRow(label: string, tip: string, shown: string, control: () => HTMLElement): RowPart {
-  // app-owned: OPEN-100
-  return ownRow("No data-colour part (OPEN-100).", `colour ${shown}`, () => {
-    const row = createFieldRow({ label, control: control(), width: "fill", disabled: false });
-    setTip(row, tip);
-    return row;
-  });
+/** A data colour menu as a row (forge-shell `dataColour` part), with its tip. */
+export function dataColourRow(tip: string, spec: Omit<DataColourControlOptions, "doc">): RowPart {
+  return { part: "dataColour", row: { label: spec.label, width: "fill", disabled: false, tip }, spec };
 }
 
 function labelRows(fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): RowPart[] {
