@@ -1,36 +1,23 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // The inspector's rows as the shell's parts (`forge-shell/app/parts`): spec helpers that fill the keys that are the same
 // throughout the inspector and return a `RowPart` for a section's `rows`. They draw nothing; the shell draws each row
-// with its controls.ts builder.
-//
-// The specs of the shell's controls carry no tooltip except a value row's. A row's tip, and a class the app adds to a
-// row (a button waiting for cells), are therefore kept here by the row's part id and set on the drawn row after the
-// shell has drawn it (`applyDecorations`, through `app.inspectorPart`).
+// with its controls.ts builder, each with its `tip`.
 import type { RowPart } from "forge-shell/app/parts";
 import type { RenameOptions } from "forge-shell/app/rename";
-import { setTip } from "forge-shell/app/tips";
 
 // MARK: what the app adds to drawn rows
 
-interface Decoration {
-  /** The row's tip (a value row's is in its spec); for a buttons part, one per button. */
-  tip?: string;
-  buttonTips?: readonly (string | undefined)[];
-  /** A class on the drawn row, or on its buttons by index. */
-  buttonClasses?: Readonly<Record<number, string>>;
-}
+/** What one `Inspector.parts()` call prepared: a class for drawn buttons by part id and index, and what its own parts show (for the key). */
+export interface Prepared { classes: Map<string, Readonly<Record<number, string>>>; owned: string[] }
 
-/** What one `Inspector.parts()` call prepared: decorations by part id, and what its own parts show (for the key). */
-export interface Prepared { decorations: Map<string, Decoration>; owned: string[] }
-
-let current: Prepared = { decorations: new Map(), owned: [] };
+let current: Prepared = { classes: new Map(), owned: [] };
 let serial = 0;
 let partOf: (id: string) => unknown = () => null;
 
-/** Start a new parts list: its rows are numbered from 1 and their decorations collected. */
+/** Start a new parts list: its rows are numbered from 1 and the classes of its buttons collected. */
 export function beginParts(): Prepared {
   serial = 0;
-  current = { decorations: new Map(), owned: [] };
+  current = { classes: new Map(), owned: [] };
   return current;
 }
 
@@ -44,16 +31,12 @@ const elementOf = (built: unknown): HTMLElement | null => {
   return item === null ? null : item instanceof HTMLElement ? item : item.element ?? null;
 };
 
-/** Set the tips and classes of `prepared` on the rows the shell drew. */
-// app-owned: OPEN-096
-export function applyDecorations(prepared: Prepared): void {
-  for (const [id, item] of prepared.decorations) {
-    const element = elementOf(partOf(id));
-    if (!element) continue;
-    if (item.tip) setTip(element, item.tip);
-    const buttons = [...element.querySelectorAll("button")];
-    item.buttonTips?.forEach((tip, index) => { if (tip && buttons[index]) setTip(buttons[index], tip); });
-    for (const [index, name] of Object.entries(item.buttonClasses ?? {})) buttons[Number(index)]?.classList.add(name);
+/** Add the classes of `prepared` to the buttons the shell drew; the shell's button spec carries none. */
+// app-owned: domain: a class on a button while it waits for cells chosen in a worksheet
+export function applyClasses(prepared: Prepared): void {
+  for (const [id, classes] of prepared.classes) {
+    const buttons = [...(elementOf(partOf(id))?.querySelectorAll("button") ?? [])];
+    for (const [index, name] of Object.entries(classes)) buttons[Number(index)]?.classList.add(name);
   }
 }
 
@@ -65,18 +48,6 @@ export function drawnPart<T = unknown>(id: string): T | null {
 /** The row's drawn button `index`, for a menu to open under; null before the row is drawn. */
 export function buttonOf(id: string, index: number): HTMLElement | null {
   return [...(elementOf(partOf(id))?.querySelectorAll("button") ?? [])][index] ?? null;
-}
-
-function decorated(row: RowPart, decoration: Decoration | null): RowPart {
-  if (!decoration) return row;
-  const id = row.id ?? `p${++serial}`;
-  current.decorations.set(id, decoration);
-  return { ...row, id };
-}
-
-/** An id for a row the app updates in place (`app.inspectorPart(id)`). */
-export function named(row: RowPart, id: string): RowPart {
-  return { ...row, id };
 }
 
 // MARK: rows
@@ -140,24 +111,24 @@ export function textValueRow(label: string, value: string, check: (text: string)
 
 /** A number field with its unit inside the value; text `parse` cannot read turns its border red and is not applied. */
 export function unitRow(label: string, value: number, unit: string, format: (value: number, unit: string) => string, parse: (text: string, unit: string) => number, apply: (value: number) => void, tip: string | null = null): RowPart {
-  return decorated({ part: "unit", spec: { label, value, unit, width: "fill", disabled: false, format, parse, onCommit: apply } }, tip ? { tip } : null);
+  return { part: "unit", spec: { label, value, unit, width: "fill", disabled: false, tip, format, parse, onCommit: apply } };
 }
 
 /** A drop-down of `[value, label]` choices; a held value that is not among them is listed as itself. */
 export function selectRow<T extends string>(label: string, choices: readonly (readonly [T, string])[], value: T, onChoose: (value: T) => void, options: { disabled?: boolean; tip?: string | null } = {}): RowPart {
   const disabled = options.disabled ?? false;
   const listed: readonly (readonly [string, string])[] = choices.some(([key]) => key === value) ? choices : [...choices, [value, value]];
-  return decorated({
-    part: "dropdown", row: { label, width: "fill", disabled },
+  return {
+    part: "dropdown", row: { label, width: "fill", disabled, tip: options.tip ?? null },
     spec: {
       label, value, disabled, choices: listed.map(([key, text]) => ({ type: "choice", value: key, label: text, colours: [] })),
       onChange: (chosen) => { if (chosen !== value) onChoose(chosen as T); },
     },
-  }, options.tip ? { tip: options.tip } : null);
+  };
 }
 
 export function checkRow(label: string, checked: boolean, onChange: (checked: boolean) => void, options: { disabled?: boolean; tip?: string | null } = {}): RowPart {
-  return decorated({ part: "check", spec: { label, checked, disabled: options.disabled ?? false, onChange } }, options.tip ? { tip: options.tip } : null);
+  return { part: "check", spec: { label, checked, disabled: options.disabled ?? false, tip: options.tip ?? null, onChange } };
 }
 
 /** A quiet note in place of a section's rows. */
@@ -181,11 +152,11 @@ export function buttonRow(actions: readonly Action[], width: "full" | "group" = 
   const id = `p${++serial}`;
   const classes: Record<number, string> = {};
   actions.forEach((action, index) => { if (action.className) classes[index] = action.className; });
-  current.decorations.set(id, { buttonTips: actions.map((action) => action.tip), buttonClasses: classes });
+  if (Object.keys(classes).length) current.classes.set(id, classes);
   return {
     id, part: "buttons",
     buttons: actions.map((action, index) => ({
-      label: action.label, icon: null, kind: action.primary ? "primary" : "button", disabled: action.disabled ?? false, busy: null,
+      label: action.label, icon: null, kind: action.primary ? "primary" : "button", disabled: action.disabled ?? false, busy: null, tip: action.tip ?? null,
       row: [actions.length as 1 | 2 | 3, (index + 1) as 1 | 2 | 3], width, onClick: () => action.onClick(() => buttonOf(id, index)),
     })),
   };
@@ -204,10 +175,10 @@ export function sliderRow(options: {
   undo: { begin(): void; end(): void }; onChange: (value: number) => void; openRange?: (value: number) => boolean; tip?: string;
 }): RowPart {
   const { id, label, value, min, max, step, reset, format, undo, onChange, openRange } = options;
-  return decorated({
+  return {
     id, part: "slider",
-    spec: { label, value, min, max, step, scale: "linear", ticks: [], labels: [], reset, format, disabled: false, undo, onChange, typeable: true, ...(openRange ? { openRange } : {}) },
-  }, options.tip ? { tip: options.tip } : null);
+    spec: { label, value, min, max, step, scale: "linear", ticks: [], labels: [], reset, format, disabled: false, tip: options.tip ?? null, undo, onChange, typeable: true, ...(openRange ? { openRange } : {}) },
+  };
 }
 
 /** A range slider row with an end each side; a drag is one undoable change. */
@@ -216,17 +187,15 @@ export function rangeRow(options: {
   undo: { begin(): void; end(): void }; onChange: (range: [number, number]) => void; tip?: string;
 }): RowPart {
   const { label, value, min, max, step, reset, format, undo, onChange } = options;
-  return decorated({ part: "range", spec: { label, value, min, max, step, wrap: false, format, reset, disabled: false, undo, onChange } }, options.tip ? { tip: options.tip } : null);
+  return { part: "range", spec: { label, value, min, max, step, wrap: false, format, reset, disabled: false, tip: options.tip ?? null, undo, onChange } };
 }
 
 /** Buttons that run a standard command (File › Import…, File › Export…): the command gives each label. */
 export function commandRow(buttons: readonly { command: "file.import" | "file.export"; primary?: boolean; disabled: boolean; tip: string; onClick: () => void }[]): RowPart {
-  const id = `p${++serial}`;
-  current.decorations.set(id, { buttonTips: buttons.map((button) => button.tip) });
   return {
-    id, part: "buttons",
+    id: `p${++serial}`, part: "buttons",
     buttons: buttons.map((button, index) => ({
-      label: null, icon: null, kind: button.primary ? "primary" : "button", disabled: button.disabled, busy: null,
+      label: null, icon: null, kind: button.primary ? "primary" : "button", disabled: button.disabled, busy: null, tip: button.tip,
       row: [buttons.length as 1 | 2 | 3, (index + 1) as 1 | 2 | 3], width: "full", onClick: button.onClick, command: button.command,
     })),
   };

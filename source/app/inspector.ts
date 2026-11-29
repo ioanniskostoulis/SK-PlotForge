@@ -11,7 +11,7 @@ import { attachReorder } from "forge-shell/app/reorder";
 import { shortcutText } from "forge-shell/app/menus";
 import { setTip } from "forge-shell/app/tips";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { applyDecorations, beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, ownRow, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, type Prepared } from "./fields";
+import { applyClasses, beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, ownRow, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, type Prepared } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
@@ -230,14 +230,14 @@ export class Inspector {
     }
     const shown = JSON.stringify(sections, keyText) + prepared.owned.join("\n");
     const key = `${mode}:${ids}:${doc?.revision ?? 0}:${hashed(shown)}`;
-    // The shell draws the parts after this returns: the tips and classes the specs cannot carry, and the scroll, follow.
+    // The shell draws the parts after this returns: the classes the specs cannot carry, and the scroll, follow.
     queueMicrotask(() => this.drawn(prepared));
     return { key, sections };
   }
 
-  /** After the shell drew the parts: set what the specs cannot carry, put the scroll back and the focus on the current step. */
+  /** After the shell drew the parts: add the classes the specs cannot carry, put the scroll back and the focus on the current step. */
   private drawn(prepared: Prepared): void {
-    applyDecorations(prepared);
+    applyClasses(prepared);
     if (this.focusCurrent) { this.focusCurrent = false; this.root.querySelector<HTMLElement>('.part-line[aria-selected="true"]')?.focus(); }
     // A redraw that is shorter for a moment clamps the position; the next full one returns to where the person was.
     this.root.scrollTop = this.wantedScroll;
