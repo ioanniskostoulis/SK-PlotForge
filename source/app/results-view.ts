@@ -1,12 +1,10 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// The Results pane, between Terminal and Messages: the document's results table, one row per measurement. A heading
-// sorts by its column (again to reverse), a row selects its image and region, and only the columns some row measured
-// are shown. Numbers keep four significant digits on screen, or the decimal places set in the Measurements section;
+// The Results pane, between Terminal and Messages: the document's results table, one row per measurement. The shell's
+// table sub-pane sorts by a heading (again to reverse) and selects a row, which selects its image and region; only the
+// columns some row measured are shown. Numbers keep four significant digits on screen, or the decimal places set in the Measurements section;
 // the CSV keeps every digit.
-import { makeButton } from "forge-shell/app/button";
 import { createCheckbox } from "forge-shell/app/controls";
-import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
-import { PaneLayer } from "./pane-controls";
+import type { MenuPane, TableSubpane, MenuPaneSpec, MenuRow, PaneTableColumn, PaneTableRow } from "forge-shell/app/menu-pane";
 import { cellValue, columnHeading, formatDecimals, formatMeasure, MEASURE_KEYS, RESULT_COLUMNS, type MeasureKey, type ResultRow } from "../engine";
 
 /** Document › Measure is PlotForge's own command, on the App tier. */
@@ -31,16 +29,20 @@ export function visibleColumns(rows: readonly ResultRow[]): (typeof RESULT_COLUM
   return RESULT_COLUMNS.filter((column) => !column.measure && column.key !== "length" && column.key !== "phase" ? true : rows.some((row) => cellValue(row, column) !== null));
 }
 
-/** Rows ordered by a column, numbers by value and text by its letters; rows without a value go last. */
-export function sortRows(rows: readonly ResultRow[], key: string | null, descending: boolean): ResultRow[] {
-  const column = RESULT_COLUMNS.find((item) => item.key === key);
-  if (!column) return [...rows];
-  return [...rows].sort((a, b) => {
-    const x = cellValue(a, column), y = cellValue(b, column);
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    const order = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
-    return descending ? -order : order;
-  });
+/** The table's columns: the order number, then the visible ones with their units; the shell sorts numeric ones as numbers. */
+export function tableColumns(rows: readonly ResultRow[]): PaneTableColumn[] {
+  return [{ key: "#", heading: "#", numeric: true }, ...visibleColumns(rows).map((column) => ({
+    key: column.key, heading: columnHeading(column, rows), numeric: Boolean(column.measure) || column.key === "length",
+  }))];
+}
+
+/** The table's rows, in the document's order: each cell's text by column key, and "#" its place in that order. */
+export function tableRows(rows: readonly ResultRow[], decimals: number | null): PaneTableRow[] {
+  const columns = visibleColumns(rows);
+  return rows.map((row, index) => ({
+    id: row.id,
+    cells: { "#": String(index + 1), ...Object.fromEntries(columns.map((column) => [column.key, cellText(cellValue(row, column), decimals)])) },
+  }));
 }
 
 // MARK: the pane
@@ -56,10 +58,8 @@ export interface ResultsHost {
 }
 
 export class ResultsPanel {
-  private sortKey: string | null = null;
-  private descending = false;
   private pane: MenuPane | null = null;
-  private layer: PaneLayer | null = null;
+  private view: TableSubpane | null = null;
   private readonly count = document.createElement("span");
   private readonly checks = new Map<MeasureKey, ReturnType<typeof createCheckbox>>();
 
@@ -75,67 +75,30 @@ export class ResultsPanel {
       this.checks.set(key, check);
       return { label: MEASURE_LABELS[key], control: check.element, disabled: false };
     });
-    this.spec = { menu: [{ title: "Measurements", rows }], subpanes: [{ kind: "preview", title: "Results", note: "No results. Measure an image to add rows.", readout: this.count, fit: "width" }] };
+    this.spec = { menu: [{ title: "Measurements", rows }], subpanes: [{
+      kind: "table", title: "Results", note: "No results. Measure an image to add rows.", readout: this.count, columns: tableColumns([]), rows: [],
+      onSelect: (id) => { const row = this.host.rows().find((item) => item.id === id); if (row) this.host.select(row); },
+    }] };
   }
 
   /** Called once by the shell with the drawn pane. */
   ready(pane: MenuPane): void {
-    this.pane = pane;
     const view = pane.subpanes[0];
-    if (view.kind === "preview") this.layer = new PaneLayer(view);
+    if (view.kind !== "table") return;
+    this.pane = pane;
+    this.view = view;
   }
 
   render(): void {
-    const pane = this.pane;
-    if (!pane || !this.layer) return;
+    const pane = this.pane, view = this.view;
+    if (!pane || !view) return;
     pane.applyLayout();
     const takes = this.host.measurements();
     for (const [key, check] of this.checks) check.set(takes.includes(key));
     const rows = this.host.rows();
     this.count.textContent = rows.length ? `${rows.length} row${rows.length === 1 ? "" : "s"}` : "";
-    this.layer.show(rows.length ? this.table(rows) : null);
-  }
-
-  // app-owned: OPEN-109: only the columns some row measured are shown
-  private table(rows: readonly ResultRow[]): HTMLTableElement {
-    const columns = visibleColumns(rows), decimals = this.host.decimals();
-    const table = document.createElement("table");
-    table.className = "results-table";
-    const head = table.createTHead().insertRow();
-    const number = document.createElement("th");
-    number.textContent = "#";
-    head.append(number);
-    for (const column of columns) {
-      const th = document.createElement("th");
-      const sorted = this.sortKey === column.key;
-      const button = makeButton({ className: "results-sort", text: columnHeading(column, rows), icon: null, label: null, hint: `Sort by ${column.heading.toLowerCase()}.` });
-      th.setAttribute("aria-sort", sorted ? (this.descending ? "descending" : "ascending") : "none");
-      button.addEventListener("click", () => {
-        this.descending = sorted ? !this.descending : false;
-        this.sortKey = column.key;
-        this.render();
-      });
-      th.append(button);
-      if (column.measure || column.key === "length") th.classList.add("numeric");
-      head.append(th);
-    }
-    const body = table.createTBody();
-    const order = new Map(rows.map((row, index) => [row.id, index + 1]));
-    for (const row of sortRows(rows, this.sortKey, this.descending)) {
-      const tr = body.insertRow();
-      tr.tabIndex = 0;
-      tr.addEventListener("click", () => this.host.select(row));
-      tr.addEventListener("keydown", (event) => { if (event.key === "Enter") this.host.select(row); });
-      const index = tr.insertCell();
-      index.className = "numeric marker";
-      index.textContent = String(order.get(row.id));
-      for (const column of columns) {
-        const cell = tr.insertCell();
-        cell.textContent = cellText(cellValue(row, column), decimals);
-        if (column.measure || column.key === "length") cell.classList.add("numeric");
-      }
-    }
-    return table;
+    // OPEN-115: a cell with no value is empty text, so the shell sorts it first when ascending; the old table put it last.
+    view.set({ columns: tableColumns(rows), rows: tableRows(rows, this.host.decimals()) });
   }
 }
 

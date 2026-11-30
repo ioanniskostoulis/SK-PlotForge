@@ -14,7 +14,7 @@ await buildForgeApp({
     { entryPoints: ["source/engine/index.ts"], outfile: "build/engine/index.cjs", platform: "node", format: "cjs" },
   ],
   staticFiles: [["LICENSE", "LICENSE"], ["NOTICE.md", "NOTICE.md"], ["CHANGELOG.md", "CHANGELOG.md"]],
-  releaseDirs: ["source", "public", "scripts", "documentation"],
+  releaseDirs: ["source", "public", "assets", "scripts", "documentation"],
   releaseFiles: ["LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md", "VERSION", "forge.config.json", "package.json", "package-lock.json", "tsconfig.json"],
   watch: process.argv.includes("--watch"),
 });

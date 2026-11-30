@@ -67,7 +67,7 @@ import {
   parentPart, parsePart, partName, type PlotPart, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type PlotSeries,
   LEGEND_PLACES, LEGEND_BACKS, type LegendPlace, type LegendBack,
   BUILT_IN_PLOT_TEXT, cleanPlotText, PLOT_TEXT_SIZES, plotText, setPlotText, type PlotText,
-  CALLOUT_NAMES, CALLOUT_TEXTS, calloutAt, setCallout, type CalloutText, pointRow, chosenPoints, swapAxes,
+  CALLOUT_NAMES, CALLOUT_TEXTS, calloutAt, setCallout, type CalloutText, pointRow, chosenPoints, swapAxes, linkFromWords, linkProblem, tickListFromText,
   normalAngle, keepTurnedPlace,
 } from "../engine";
 import { calibrationSummary, parseUnit, pixelSizeText, startCalibration } from "./calibration-view";
@@ -1138,8 +1138,8 @@ function seriesAxisEntries(plotId: string, part: PlotPart): MenuEntry[] {
   entries.push(
     { label: `Series ${number}`, header: true },
     { label: "Callouts", items: choices(series.callouts.all, (text) => set((item) => setCallout(item, null, text))) },
-    { label: "Y axis", items: SERIES_AXES.map((axis) => ({ label: SERIES_AXIS_NAMES[axis], checked: series.axis === axis, action: () => set((item) => { item.axis = axis; }) })) },
-    { label: "X axis", items: SERIES_X_AXES.map((axis) => ({ label: SERIES_X_AXIS_NAMES[axis], checked: series.xAxis === axis, action: () => set((item) => { item.xAxis = axis; }) })) },
+    { label: "Y axis", items: SERIES_AXES.filter((axis) => axis === "y" || !plot.y2Axis.link).map((axis) => ({ label: SERIES_AXIS_NAMES[axis], checked: series.axis === axis, action: () => set((item) => { item.axis = axis; }) })) },
+    { label: "X axis", items: SERIES_X_AXES.filter((axis) => axis === "x" || !plot.x2Axis.link).map((axis) => ({ label: SERIES_X_AXIS_NAMES[axis], checked: series.xAxis === axis, action: () => set((item) => { item.xAxis = axis; }) })) },
     { label: "Add fit", items: addFitMenu((kind) => addFit(plotId, series.id, kind)) },
   );
   return entries;
@@ -3283,6 +3283,7 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   if (!plot) return { lines: ["Select a plot, or give its number from plot list."] };
   const id = plot.id, name = plot.name;
   if (sub === "swap") {
+    if ((text === "x" ? plot.x2Axis : plot.y2Axis).link) return { lines: [`The ${text === "x" ? "top X" : "right Y"} axis is linked, so there is nothing to swap. Remove its link first.`] };
     editPlot(id, (target) => swapAxes(target, text === "x" ? "x" : "y"));
     return { lines: [text === "x" ? `Swapped ${name}'s bottom and top X axes.` : `Swapped ${name}'s left and right Y axes.`] };
   }
@@ -3300,7 +3301,7 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const sources = doc.plotSources();
   const { x, y, y2, x2, columns } = resolvePlot(plot, sources);
   if (sub === "info") {
-    const axis = (label: string, scale: AxisScale, title: string) => [label, `${title || "No title"}; ${scaleLabel(scale, scale.min)} to ${scaleLabel(scale, scale.max)}, ${scale.log ? "log" : `step ${tickLabel(scale.step, scale.step)}`}`] as [string, string];
+    const axis = (label: string, scale: AxisScale, title: string) => [label, `${title || "No title"}; ${scaleLabel(scale, scale.min)} to ${scaleLabel(scale, scale.max)}, ${scale.linked ? "linked" : scale.log ? "log" : `step ${tickLabel(scale.step, scale.step)}`}`] as [string, string];
     const rows: [string, string][] = [["Name", name], ["Title", plot.title || "None"], ["Legend", plot.legend ? "On" : "Off"], ["Size", `${plot.width} × ${plot.height} px`],
       axis("X axis", x, axisTitle(plot.xAxis, columns.x)), axis(y2 ? "Left Y axis" : "Y axis", y, axisTitle(plot.yAxis, columns.y))];
     if (y2) rows.push(axis("Right Y axis", y2, axisTitle(plot.y2Axis, columns.y2)));
@@ -3330,6 +3331,29 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const which = /^(x2|x|y2|y)/.exec(sub)?.[1] ?? "x", setting = sub.slice(which.length);
   const axisKey = ({ x: "xAxis", y: "yAxis", y2: "y2Axis", x2: "x2Axis" } as const)[which as "x" | "y" | "y2" | "x2"];
   const label = which === "y2" ? "right Y" : which === "x2" ? "top X" : which.toUpperCase();
+  const secondary = which === "x2" || which === "y2", linked = plot[axisKey].link !== undefined, mainName = which === "x2" ? "bottom X" : "left Y";
+  if (setting === "link" || setting === "ticks") {
+    if (!secondary) return { lines: [`Only the top X axis (x2${setting}) or the right Y axis (y2${setting}) can be ${setting === "link" ? "linked" : "given linked ticks"}.`] };
+    if (setting === "link") {
+      if (text.toLowerCase() === "none") {
+        editPlot(id, (target) => { delete target[axisKey].link; delete target[axisKey].ticks; });
+        return { lines: [`The ${label} axis is not linked.`] };
+      }
+      const link = linkFromWords(words);
+      if (typeof link === "string") return { lines: [link] };
+      if (plot.series.some((series) => (which === "x2" ? series.xAxis === "x2" : series.axis === "y2"))) return { lines: [`Put the series on the ${label} axis back first.`] };
+      const why = linkProblem(link, which === "x2" ? x : y);
+      if (why) return { lines: [why] };
+      editPlot(id, (target) => { target[axisKey].link = link; });
+      return { lines: [`The ${label} axis is linked to the ${mainName} axis.`] };
+    }
+    if (!linked) return { lines: [`The ${label} axis is not linked. Link it first with plot ${which}link.`] };
+    const ticks = tickListFromText(text);
+    if (typeof ticks === "string") return { lines: [ticks] };
+    editPlot(id, (target) => { if (ticks) target[axisKey].ticks = ticks; else delete target[axisKey].ticks; });
+    return { lines: [ticks ? `The ${label} axis has ticks at ${ticks.join(", ")}.` : `The ${label} axis picks its ticks.`] };
+  }
+  if (linked && ["range", "step", "scale", "format", "minor"].includes(setting)) return { lines: [`The ${label} axis is linked; it follows the main axis.`] };
   if (setting === "title") {
     const title = text === "auto" || !text ? null : text === "none" ? "" : text.replace(/^"(.*)"$/, "$1");
     editPlot(id, (target) => { target[axisKey].title = title; });
@@ -3419,6 +3443,7 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
     }
     if (property === "axis") {
       const horizontal = choice === "top" || choice === "bottom";
+      if ((choice === "top" && plot.x2Axis.link) || (choice === "right" && plot.y2Axis.link)) return { lines: [`The ${choice === "top" ? "top X" : "right Y"} axis is linked, so no series is drawn against it.`] };
       editPlot(id, (target) => { const item = target.series[Number(number) - 1]; if (horizontal) item.xAxis = choice === "top" ? "x2" : "x"; else item.axis = choice === "right" ? "y2" : "y"; });
       return { lines: [`Series ${number} of ${name} is drawn against the ${choice} ${horizontal ? "X" : "Y"} axis.`] };
     }

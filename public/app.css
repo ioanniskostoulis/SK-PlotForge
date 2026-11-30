@@ -14,26 +14,5 @@ body.no-docs .work-surface { display: none; }
 .work-canvas.panning:active { cursor: grabbing; }
 .work-canvas:focus-visible { box-shadow: inset 0 0 0 var(--line-thin) var(--accent-light); }
 
-/* MARK: results */
-
-/* A layer over a preview sub-pane that holds the Results table, which the preview would pan instead of click. */
-.pane-layer { position: absolute; inset: 0; overflow: auto; }
-.pane-layer[hidden] { display: none; }
-
-/* The Results pane's table, in the Terminal's mono text, numbers right-aligned in tabular figures. */
-.results-table { border-collapse: collapse; font: var(--size) var(--mono); color: var(--text); white-space: nowrap; }
-.results-table th { position: sticky; top: 0; background: var(--well); text-align: left; padding: 0; border-bottom: 1px solid var(--separator); }
-.results-table th.numeric, .results-table td.numeric { text-align: right; font-variant-numeric: tabular-nums; }
-.results-sort { border: 0; background: transparent; color: var(--text2); font: var(--weight-strong) var(--size) var(--mono); padding: var(--gap) var(--pad); width: 100%; text-align: inherit; cursor: default; }
-.results-sort:hover, .results-sort:focus-visible { color: var(--text-strong); outline: none; }
-.results-table th[aria-sort="ascending"] .results-sort, .results-table th[aria-sort="descending"] .results-sort { color: var(--accent); }
-.results-table td { padding: 3px var(--pad); border-bottom: 1px solid var(--hairline); }
-.results-table td.marker { color: var(--accent); font-weight: var(--weight-bold); }
-.results-table tbody tr { cursor: default; outline: none; }
-.results-table tbody tr:hover { background: var(--control); }
-.results-table tbody tr:focus-visible { box-shadow: inset 0 0 0 var(--line-thin) var(--accent-light); }
-
 /* MARK: data */
 
-/* A series field waiting for cells chosen in a worksheet (while it has the focus): its value in the accent colour. */
-.picking { color: var(--accent); }

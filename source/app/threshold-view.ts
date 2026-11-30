@@ -13,10 +13,10 @@
 //   or one phase's.
 import { hsbToRgb, labToRgb, rgbToHex } from "forge-shell/app/colour-models";
 import { EYEDROPPER_SIZES, eyedropperSizeLabel } from "forge-shell/app/eyedropper";
-import type { GraphData } from "forge-shell/app/graph";
+import type { GraphBand, GraphData } from "forge-shell/app/graph";
 import type { GroupPart, RowPart } from "forge-shell/app/parts";
 import {
-  COMPONENT_NAMES, COLOUR_MODELS, THRESHOLD_METHODS, MODEL_LIMITS, formatMeasure, histogram, imagePixels, maxValue, phaseNameProblem, rangesAround, MASK_OPERATION_KINDS, MAX_ITERATIONS, MAX_COUNT, REPEATED_OPERATIONS, type ColourModel3, type MaskColour, type MaskDisplay, type MaskOperation, type MaskOperationKind, type MaskStep, type ObjectKind, type Phase, type Range, type Raster, type Threshold, type ThresholdMethod,
+  COMPONENT_NAMES, MASK_COLOURS, COLOUR_MODELS, THRESHOLD_METHODS, MODEL_LIMITS, formatMeasure, histogram, imagePixels, maxValue, phaseNameProblem, rangesAround, MASK_OPERATION_KINDS, MAX_ITERATIONS, MAX_COUNT, REPEATED_OPERATIONS, type ColourModel3, type MaskColour, type MaskDisplay, type MaskOperation, type MaskOperationKind, type MaskStep, type ObjectKind, type Phase, type Range, type Raster, type Threshold, type ThresholdMethod,
 } from "../engine";
 import type { MaskState } from "./plot-document";
 import { OPERATION_LABELS, OPERATION_TIPS, THRESHOLD_METHOD_LABELS } from "./step-wording";
@@ -127,8 +127,7 @@ export function thresholdRows(options: ThresholdViewOptions): { rows: RowPart[];
   const pick: Action = { label: "Pick", disabled: !working, tip: "Click the image to keep the colours near the one under the pointer, in the current phase (or a new one).", onClick: () => options.pickColour() };
   const rows: RowPart[] = [buttonRow(colourImage ? [add, pick, remove] : [add, remove])];
   if (working && !colourImage) {
-    const kept = band(options);
-    rows.push({ id: "histogram", part: "graph", data: histogramGraph(working, options.colour), ...(kept ? { band: kept } : {}) });
+    rows.push({ id: "histogram", part: "graph", data: histogramGraph(working, options.colour), bands: bands(options) });
   }
   if (!phases.length) {
     rows.push(readRow("Phases", "None", colourImage ? "Add a phase, or pick a colour on the image." : "Add a phase to keep the pixels in a range of grey values."));
@@ -237,10 +236,16 @@ function histogramGraph(working: Raster, colour: string): GraphData {
   };
 }
 
-/** The band across the range the current grey phase keeps: the one the Range slider sets, or the one the method found. */
-function band(options: ThresholdViewOptions): { lo: number; hi: number } | null {
-  const result = options.current && options.current.threshold.mode !== "colour" ? options.maskOf(options.current)?.result : null;
-  return result ? { lo: result.low, hi: result.high + 1 } : null;
+/** The bands across the range each grey phase keeps, in its mask's colour: the one the Range slider sets or the one the method found. The current phase is last, so it draws on top. */
+export function bands(options: Pick<ThresholdViewOptions, "phases" | "current" | "maskOf">): GraphBand[] {
+  const found: GraphBand[] = [];
+  for (const phase of options.phases) {
+    const result = phase.threshold.mode === "colour" ? null : options.maskOf(phase)?.result;
+    if (!result || !(result.low < result.high + 1)) continue;
+    // Opaque: the shell sets the strength of a band (16 %, the current one 40 %), so the mask colour's own alpha is left off.
+    found.push({ lo: result.low, hi: result.high + 1, colour: MASK_COLOURS[phase.colour].slice(0, 7), current: phase.id === options.current?.id });
+  }
+  return [...found.filter((item) => !item.current), ...found.filter((item) => item.current)];
 }
 
 // MARK: a mask step

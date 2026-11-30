@@ -115,6 +115,8 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
     [`plot ${AXES("format")} auto|number|percent|date`, "Show an axis' labels as numbers, percentages or dates"],
     [`plot ${AXES("numbers")} <notation> [decimals]`, "Set an axis' notation (auto, fixed, scientific, engineering or si) and decimals"],
     [`plot ${AXES("angle")} 0|45|90`, "Turn an axis' tick labels counter-clockwise"],
+    ["plot x2link|y2link <relation>...", "Link the top X or right Y axis to the main axis, or none"],
+    ["plot x2ticks|y2ticks <values>...", "Set a linked axis' ticks, or auto"],
     ["plot series", "List every plot's series, with its kind and fits"],
     ["plot series <n> <property> <value>", "Set series n's axis, kind, colour, symbol, line, connect or name"],
     ["plot series <n> <range> <cells>", "Set series n's x, y, error or labels cells, or none"],
@@ -450,6 +452,7 @@ const HELP: Record<string, HelpDetails> = {
       "plot series fit: none, average or sg [window], linear, poly [order], exp, power, log, or a model of fit models; plot series <n> equation on|off shows it on the plot.",
       "plot series callout: y (the value and its unit), xy, label or none.",
       "plot swap: series and axis settings change sides.",
+      "plot x2link: power <factor> <exponent>, reciprocal <factor>, factor <factor> [offset], composition <mass> <mass> at|wt, formula <text>, or none.",
     ] },
     fit: { notes: [
       "fit add takes a polynomial's order or the number of Gaussian peaks as its size.",

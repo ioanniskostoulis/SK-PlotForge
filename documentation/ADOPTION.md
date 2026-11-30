@@ -1,4 +1,4 @@
-# PlotForge adoption inventory (forge-shell 2.7.14)
+# PlotForge adoption inventory (forge-shell 2.7.15)
 
 Every PlotForge source module and app-drawn interface block, set against the shell export that covers it (R65).
 **covered**: the shell has it and this migration moves the app onto it, deleting the app's own code. **domain**: app
@@ -37,7 +37,7 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 | chart-view.ts tableText, histogram and profile data | domain: histogram and profile maths | |
 | Charts Copy values buttons | covered, adopted | sub-pane `actions` (PaneAction) |
 | results-view.ts ResultsPanel menu (Measurements check rows) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createCheckbox |
-| results-view.ts sortable, selectable results table (app.css .results-table, .results-sort, .pane-layer) | missing: OPEN-109 (table sub-pane columns that change with the rows) | stand-in in a preview sub-pane (pane-controls.ts PaneLayer, `// app-owned: OPEN-109`): the Results table shows only the columns some row measured, with units in the headings, and the shell's `kind: "table"` takes `columns` at creation only (`set` has `rows`, `sort`, `selected`). Left as it is |
+| results-view.ts sortable, selectable results table | covered, adopted (2.7.15) | `app/menu-pane` sub-pane `kind: "table"`: `set({ columns, rows })` with only the columns some row measured and units in the headings; the shell sorts and selects (`onSelect`). A cell with no value is empty text, so it sorts first ascending (shell item OPEN-115, accepted); the stand-in (pane-controls.ts, .pane-layer, .results-table, .results-sort) is gone |
 | inspector.ts attachMeasure/renderMeasure menu (Measure, OD standard, Measurements, Density standard) | covered, adopted | `app/menu-pane` menu sections, `app/controls` createButton/createCheckbox/createValueRow |
 | roi-view.ts renderRegions list in the Measure pane | covered, adopted | `app/menu-pane` sub-pane `kind: "list"` (`items`, `menu` made with `partMenu`, `selected`, `onSelect`, `set`, `setNote`); Rename… opens its field under the line, which the app finds by its place in the list |
 | roi-view.ts selected region rows under the list | covered, adopted | the Inspector's Region section: `value`, `unit` parts (`regionRows`) |
@@ -68,19 +68,19 @@ Written 2026-11-29 against `node_modules/forge-shell/package.json` `./app/*` exp
 | fitting-view.ts, plot-view.ts data colour menu | covered, adopted | `dataColour` part (`custom: true`, `automatic` for a fit's Series colour) in a field row with its tip |
 | threshold-view.ts phases list (renderOutline) | covered, adopted | `list` part |
 | threshold-view.ts range slider, colour picker, pick size, rows | covered, adopted | `range` part, `colour` part (`label`), `dropdown` part (eyedropper `setSize`) |
-| threshold-view.ts histogram with the phase band (SVG; app.css .phase-band) | covered, adopted | `graph` part with `band` across the current phase's range; the shell draws one band in the accent, so the other phases' bands in their colours are not drawn |
+| threshold-view.ts histogram with the phase bands (SVG; app.css .phase-band) | covered, adopted (2.7.15) | `graph` part with `bands`: one per grey phase in its mask colour, the current one last and `current: true` (OPEN-110) |
 | data-view.ts worksheet Columns (Names) list (app.css .data-column-row) | covered, adopted | `list` part; a line has no tip, so the cells are its detail |
 | data-view.ts worksheet rows, Reading, Column | covered, adopted | `value`, `dropdown`, `unit`, `buttons` parts |
 | inspector.ts Kernel textarea | covered, adopted | `text` part with `multiline`; text that is not a kernel is reported and put back |
-| plot-view.ts series reference input (cell picking; app.css .picking) | covered, adopted | `text` part with `placeholder`, `onFocus` and `onBlur`; the focus asks the worksheet for cells and the blur gives up |
-| plot-view.ts axis number format | covered, adopted | `numberFormat` part; it takes no `tip`, so the field has none |
+| plot-view.ts series reference input (cell picking) | covered, adopted (2.7.15) | `text` part with `placeholder`, `onFocus` and `onBlur`; the focus asks the worksheet for cells and the blur gives up; `setWaiting` on the field row while it waits (OPEN-112), as `waiting` on the Choose cells button |
+| plot-view.ts axis number format | covered, adopted (2.7.15) | `numberFormat` part with a `tip` on both its rows (OPEN-111) |
 | plot-view.ts series rows, axis Auto rows, part lines | covered, adopted | `value` (allowEmpty, shownText, editText), `dropdown` parts; `app/properties` createPartLine (no eye or swatch: Show and Hide in the menu) |
 | Gamma slider | covered, adopted | `slider` part, typeable + openRange |
 | Import…/Export… panel buttons | covered, adopted | `buttons` part, `command: "file.import" / "file.export"`, `label: null` |
 | inspector.ts reveal(section) (a menu's Properties…, a chosen part) | covered, adopted | createApp `revealInspector(sectionKey)`; the folds are the frame setting `inspectorFolds`, which createApp owns, so the app keeps none |
-| sections and groups that start folded (Display, Placement) | missing: OPEN-113 (no default folds) | every section and group starts open and the person's folds are kept |
+| sections and groups that start folded (Display, Placement) | covered, adopted (2.7.15) | `folded: true` on the groups; the person's folds are kept (OPEN-113) |
 | app.css .overridden dot on shell .label and .slider-row .head | covered, adopted | the specs' `overridden`; no inspector row sets it now and the rules are gone |
-| tips on rows | covered, adopted | `tip` in each row and control spec (a row's `row.tip` for a drop-down); `fields.ts` keeps only the class of a button that waits for cells (`// app-owned: OPEN-112`), which a button spec cannot carry |
+| tips on rows | covered, adopted | `tip` in each row and control spec (a row's `row.tip` for a drop-down); a button that waits for cells has `waiting` (2.7.15, OPEN-112); a step that failed has its reason as the line's `tip` |
 | shell check `selectionPropertiesProblems` (looks for `.properties(` calls in the source) | covered, adopted | the Properties section is `properties: { path }` of a SectionPart, which the check now accepts (DEF-074) |
 
 ## Work surface and domain

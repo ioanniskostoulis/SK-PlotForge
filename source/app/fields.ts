@@ -5,20 +5,14 @@
 import type { RowPart } from "forge-shell/app/parts";
 import type { RenameOptions } from "forge-shell/app/rename";
 
-// MARK: what the app adds to drawn rows
+// MARK: drawn rows
 
-/** What one `Inspector.parts()` call prepared: a class for drawn buttons by part id and index. */
-export interface Prepared { classes: Map<string, Readonly<Record<number, string>>> }
-
-let current: Prepared = { classes: new Map() };
 let serial = 0;
 let partOf: (id: string) => unknown = () => null;
 
-/** Start a new parts list: its rows are numbered from 1 and the classes of its buttons collected. */
-export function beginParts(): Prepared {
+/** Start a new parts list: its rows are numbered from 1. */
+export function beginParts(): void {
   serial = 0;
-  current = { classes: new Map() };
-  return current;
 }
 
 /** Where drawn parts are found by id (`app.inspectorPart`). Set once by the Inspector. */
@@ -30,15 +24,6 @@ const elementOf = (built: unknown): HTMLElement | null => {
   const item = built as { element?: HTMLElement } | HTMLElement | null;
   return item === null ? null : item instanceof HTMLElement ? item : item.element ?? null;
 };
-
-/** Add the classes of `prepared` to the buttons the shell drew; the shell's button spec carries none. */
-// app-owned: OPEN-112: a class on a button while it waits for cells chosen in a worksheet
-export function applyClasses(prepared: Prepared): void {
-  for (const [id, classes] of prepared.classes) {
-    const buttons = [...(elementOf(partOf(id))?.querySelectorAll("button") ?? [])];
-    for (const [index, name] of Object.entries(classes)) buttons[Number(index)]?.classList.add(name);
-  }
-}
 
 /** What the shell drew for the part with this `id` (`{ element, set }` of a field, say); null before it is drawn. */
 export function drawnPart<T = unknown>(id: string): T | null {
@@ -142,21 +127,18 @@ export interface Action {
   primary?: boolean;
   disabled?: boolean;
   tip?: string;
-  /** A class for the drawn button (a button waiting for cells). */
-  className?: string;
+  /** The button waits for the person (cells chosen in a worksheet). */
+  waiting?: boolean;
   onClick: (button: () => HTMLElement | null) => void;
 }
 
 /** A row of 1 to 3 buttons; `group` inside a section's folding group. */
 export function buttonRow(actions: readonly Action[], width: "full" | "group" = "full"): RowPart {
   const id = `p${++serial}`;
-  const classes: Record<number, string> = {};
-  actions.forEach((action, index) => { if (action.className) classes[index] = action.className; });
-  if (Object.keys(classes).length) current.classes.set(id, classes);
   return {
     id, part: "buttons",
     buttons: actions.map((action, index) => ({
-      label: action.label, icon: null, kind: action.primary ? "primary" : "button", disabled: action.disabled ?? false, busy: null, tip: action.tip ?? null,
+      label: action.label, icon: null, kind: action.primary ? "primary" : "button", disabled: action.disabled ?? false, busy: null, waiting: action.waiting ?? false, tip: action.tip ?? null,
       row: [actions.length as 1 | 2 | 3, (index + 1) as 1 | 2 | 3], width, onClick: () => action.onClick(() => buttonOf(id, index)),
     })),
   };

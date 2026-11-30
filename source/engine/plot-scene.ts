@@ -5,7 +5,7 @@
 // what is shown, and nothing is a scaled bitmap. Text sits on its alphabetic baseline at an offset the scene computes,
 // so that the canvas and SVG viewers place it alike.
 import {
-  axisFraction, axisScale, axisTitle, categoryScale, scaleLabel, scaleTicks, DASH_PATTERNS, extent, inkCentre, inkHeight, labelPlacement, layoutPlot, PLOT_STYLE, PT, seriesData, seriesName, tickLabel,
+  axisFraction, axisScale, axisTitle, categoryScale, scaleLabel, scaleTicks, DASH_PATTERNS, extent, inkCentre, inkHeight, labelPlacement, layoutPlot, linkedScale, PLOT_STYLE, PT, seriesData, seriesName, tickLabel,
   calloutAt, seriesColour, type AxisScale, type PlotAxis, type SeriesXAxis, type LineConnect, type MeasureText, type TextInk, type PlotKind, type PlotLayout, type PlotNudge, type PlotSeries, type ProjectPlot, type SeriesAxis, type SeriesData, type SymbolShape,
 } from "./plot";
 import type { DataTable } from "./table";
@@ -99,11 +99,14 @@ function* values(arrays: readonly Float64Array[]): Generator<number> { for (cons
 
 /**
  * What a plot shows: its drawable series, the reasons the others cannot be drawn, and its scales. The right Y axis
- * (`y2`) is there while a series is on it; each Y axis fits the series on it.
+ * (`y2`) and the top one (`x2`) are there while a series is on them, or while they are linked to the main axis (a linked
+ * axis has no series; one put on it is not drawn); each other axis fits the series on it.
  */
 export function resolvePlot(plot: ProjectPlot, sources: PlotSources, headroom = 0) {
   const drawn: DrawnSeries[] = [], problems: { series: PlotSeries; reason: string }[] = [];
   for (const series of plot.series) {
+    const linked = series.xAxis === "x2" && plot.x2Axis.link ? "The top X axis is linked, so no series is drawn against it." : series.axis === "y2" && plot.y2Axis.link ? "The right Y axis is linked, so no series is drawn against it." : null;
+    if (linked) { problems.push({ series, reason: linked }); continue; }
     const data = seriesData(series, (id) => sources.table(id), sources.names);
     if (typeof data === "string") problems.push({ series, reason: data }); else drawn.push({ series, data, fits: series.fits.map((fit) => ({ fit, result: fitSeries(data.xs, data.ys, fit) })) });
   }
@@ -128,14 +131,15 @@ export function resolvePlot(plot: ProjectPlot, sources: PlotSources, headroom = 
   const onX = (axis: SeriesXAxis) => drawn.filter((item) => item.series.xAxis === axis);
   const yReach = (item: DrawnSeries) => (item.series.kind === "column" ? [...reach(item.data), Float64Array.of(0)] : reach(item.data));
   const x = xScale(plot.xAxis, onX("x"));
-  const x2 = plot.series.some((series) => series.xAxis === "x2") ? xScale(plot.x2Axis, onX("x2")) : null;
+  const x2 = plot.x2Axis.link ? linkedScale(plot.x2Axis, x) : plot.series.some((series) => series.xAxis === "x2") ? xScale(plot.x2Axis, onX("x2")) : null;
   // Headroom: steps added to an automatic Y axis' end, so that the legend clears the data (plotScene asks for it).
   const raise = (scale: AxisScale, axis: { max: number | null }): AxisScale => (headroom && axis.max === null
     ? { ...scale, max: Number((scale.log ? scale.max * 10 ** headroom : scale.max + headroom * scale.step).toPrecision(12)) } : scale);
   const dated = (items: readonly DrawnSeries[]) => items.length > 0 && items.every((item) => item.data.yDates);
   const y = raise(axisScale(plot.yAxis, fit(plot.yAxis, on("y").flatMap(yReach)), dated(on("y"))), plot.yAxis);
-  const y2Base = plot.series.some((series) => series.axis === "y2") ? axisScale(plot.y2Axis, fit(plot.y2Axis, on("y2").flatMap(yReach)), dated(on("y2"))) : null;
-  const y2 = y2Base ? raise(y2Base, plot.y2Axis) : null;
+  // A linked axis follows the main one as drawn, headroom included, and takes none of its own.
+  const y2Base = plot.y2Axis.link ? linkedScale(plot.y2Axis, y) : plot.series.some((series) => series.axis === "y2") ? axisScale(plot.y2Axis, fit(plot.y2Axis, on("y2").flatMap(yReach)), dated(on("y2"))) : null;
+  const y2 = y2Base && !y2Base.linked ? raise(y2Base, plot.y2Axis) : y2Base;
   /** The name each axis takes its automatic title from: that of the first series drawn on it. */
   const columns = { x: onX("x")[0]?.data.xName ?? null, y: on("y")[0]?.data.yName ?? null, y2: on("y2")[0]?.data.yName ?? null, x2: onX("x2")[0]?.data.xName ?? null };
   return { drawn, problems, x, y, y2, x2, columns };
@@ -276,7 +280,7 @@ export function pointMarker(series: PlotSeries, x: number, y: number, scene: Plo
 
 /**
  * A plot's scene, every size at the plot's scale (plotScale): the paper and its border, the title, the plot area's
- * frame, ticks, labels and axis titles (the right Y axis' while a series is on it), the series' lines clipped to the
+ * frame, ticks, labels and axis titles (the right Y and top X axes' while a series is on them or they are linked), the series' lines clipped to the
  * plot area and their markers whole, and the legend on white in its top-right corner. `measure` gives text widths in the plot's font.
  */
 export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure: MeasureText, nudge: PlotNudge = {}, headroom = 0): PlotScene {
@@ -442,7 +446,7 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
     const other = legendAt("left");
     if (other[0]?.kind === "rect" && covered(other[0], data, markers) < covered(legend[0], data, markers)) legend = other;
     // Still over the data: a step more of an automatic Y axis' range above it, up to two, as a chart leaves headroom.
-    if (legend[0]?.kind === "rect" && covered(legend[0], data, markers) > 0 && headroom < 2 && (plot.yAxis.max === null || (y2s && plot.y2Axis.max === null))) {
+    if (legend[0]?.kind === "rect" && covered(legend[0], data, markers) > 0 && headroom < 2 && (plot.yAxis.max === null || (y2s && !y2s.linked && plot.y2Axis.max === null))) {
       return plotScene(plot, sources, plainMeasure, nudge, headroom + 1);
     }
   }

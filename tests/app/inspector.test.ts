@@ -8,7 +8,7 @@ import test from "node:test";
 import { ownParts, partsProblems, type InspectorParts } from "forge-shell/app/parts";
 import {
   columnSettings, DEFAULT_READ, decodeImage, describeData, describeImage, newPhase, FIT_KINDS, newFit, newPlot, newProjectData, newProjectImage, newStep, readData, STEP_TYPES, workingShape,
-  type CellRange, type FitKind, type ProjectData, type StepType,
+  type AxisLink, type CellRange, type FitKind, type ProjectData, type StepType,
 } from "../../source/engine";
 import { Inspector, type InspectorHost } from "../../source/app/inspector";
 import { PlotDocument, type DataState } from "../../source/app/plot-document";
@@ -140,6 +140,27 @@ test("a plot lists its parts, and each part chosen has no problem", async () => 
   const cells = list.sections.flatMap((section) => [...section.rows, ...(section.groups?.flatMap((group) => group.rows) ?? [])]).filter((row) => row.id?.startsWith("reference-"));
   assert.deepEqual(cells.map((row) => row.part === "text" && row.spec.placeholder), ["Row number", "", "None", "None"], "the series' cells fields are text parts that say what empty means");
   assert.ok(cells.every((row) => row.part === "text" && row.spec.onFocus && row.spec.onBlur), "and report the focus they take and give up");
+});
+
+test("a linked secondary axis of every kind, and one whose link does not hold, has parts without problems", async () => {
+  const links: AxisLink[] = [{ kind: "power", factor: 1000, exponent: -2 }, { kind: "reciprocal", factor: 2 }, { kind: "factor-offset", factor: 2, offset: 1 },
+    { kind: "composition", masses: [63.546, 26.982], to: "at" }, { kind: "formula", text: "1000/x^2" }, { kind: "formula", text: "x^2" }];
+  const labelsOf = (list: InspectorParts) => list.sections.flatMap((section) => [...section.rows, ...(section.groups?.flatMap((group) => group.rows) ?? [])]).flatMap((row) => (row.part === "value" || row.part === "dropdown" ? [row.spec.label] : []));
+  for (const link of links) {
+    const { doc, plotId } = await plotDocument(null);
+    doc.edit((project) => { const bad = link.kind === "formula" && link.text === "x^2"; project.plots[0].xAxis.min = bad ? -1 : 1; project.plots[0].xAxis.max = bad ? 1 : 10; project.plots[0].x2Axis.link = link; project.plots[0].y2Axis.link = link; project.plots[0].y2Axis.ticks = [1, 2]; });
+    for (const part of [{ kind: "plot" }, { kind: "axis", axis: "x2" }, { kind: "axis", axis: "y2" }, { kind: "axis", axis: "x" }] as const) {
+      doc.plotPart = { plotId, part };
+      const list = parts(doc);
+      assert.deepEqual(partsProblems(list), [], `${link.kind} ${link.kind === "formula" ? link.text : ""} ${part.kind}`);
+      if (part.kind === "axis" && part.axis === "x2") {
+        const labels = labelsOf(list);
+        for (const wanted of ["Relation", "Title", "Ticks", "Range"]) assert.ok(labels.includes(wanted), `${wanted} in ${labels.join(", ")}`);
+        for (const absent of ["Min", "Max", "Step", "Scale", "Format"]) assert.ok(!labels.includes(absent), absent);
+        assert.equal(labels.includes("Status"), link.kind === "formula" && link.text === "x^2", "Status says why a link cannot be drawn");
+      }
+    }
+  }
 });
 
 test("every kind of fit chosen has no problem, however many parameters it has", async () => {

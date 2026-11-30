@@ -39,6 +39,26 @@ function tokens(text: string): Token[] | string {
 
 /** Read a formula in x, or say what is wrong with it. Names other than x, pi, e and the functions are its parameters. */
 export function parseExpression(text: string): FitExpression | string {
+  const read = readFormula(text);
+  if (typeof read === "string") return read;
+  if (!read.parameters.length) return "The formula has no parameter to fit; name one, as a in a * x.";
+  if (read.parameters.length > 12) return "A formula takes at most 12 parameters.";
+  return read;
+}
+
+/** A formula in x alone, with no parameter: a link between two axes reads one. */
+export interface AxisFormula { text: string; evaluate: (x: number) => number }
+
+/** Read a formula that names only x, pi, e and the functions, or say what is wrong with it. */
+export function parseFormula(text: string): AxisFormula | string {
+  const read = readFormula(text);
+  if (typeof read === "string") return read;
+  if (read.parameters.length) return `The formula uses ${read.parameters[0]}; only x can vary.`;
+  return { text: read.text, evaluate: (x) => read.evaluate(x, []) };
+}
+
+/** The reading both entry points share: no check on how many parameters there are. */
+function readFormula(text: string): FitExpression | string {
   const read = tokens(text);
   if (typeof read === "string") return read;
   const list: Token[] = read;
@@ -107,8 +127,6 @@ export function parseExpression(text: string): FitExpression | string {
   try {
     const root = sum();
     if (at < list.length) fail(`Unexpected ${list[at].text}.`);
-    if (!parameters.length) return "The formula has no parameter to fit; name one, as a in a * x.";
-    if (parameters.length > 12) return "A formula takes at most 12 parameters.";
     return { text: text.trim(), parameters, evaluate: root };
   } catch (error) {
     return error instanceof Error ? error.message : String(error);

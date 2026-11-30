@@ -47,3 +47,4 @@ export * from "./fit-expression";
 export * from "./nonlinear";
 export * from "./number-format";
 export * from "./plot-template";
+export * from "./axis-link";

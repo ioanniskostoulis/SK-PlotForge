@@ -10,7 +10,7 @@ import { partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { shortcutText } from "forge-shell/app/menus";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { applyClasses, beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, type Prepared } from "./fields";
+import { beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
@@ -205,7 +205,7 @@ export class Inspector {
    * the rows' text, so that anything that changes what a row says draws the inspector again.
    */
   parts(doc: PlotDocument | null): InspectorParts {
-    const prepared = beginParts();
+    beginParts();
     const sections: SectionPart[] = [this.documentSection(doc)];
     let mode = "none", ids = "";
     const selected = doc?.selectedImages() ?? [];
@@ -231,14 +231,13 @@ export class Inspector {
     }
     const shown = JSON.stringify(sections, keyText);
     const key = `${mode}:${ids}:${doc?.revision ?? 0}:${hashed(shown)}`;
-    // The shell draws the parts after this returns: the classes the specs cannot carry, and the scroll, follow.
-    queueMicrotask(() => this.drawn(prepared));
+    // The shell draws the parts after this returns: the scroll and the focus follow.
+    queueMicrotask(() => this.drawn());
     return { key, sections };
   }
 
-  /** After the shell drew the parts: add the classes the specs cannot carry, put the scroll back and the focus on the current step. */
-  private drawn(prepared: Prepared): void {
-    applyClasses(prepared);
+  /** After the shell drew the parts: put the scroll back and the focus on the current step. */
+  private drawn(): void {
     if (this.focusCurrent) { this.focusCurrent = false; this.root.querySelector<HTMLElement>('.part-line[aria-selected="true"]')?.focus(); }
     // A redraw that is shorter for a moment clamps the position; the next full one returns to where the person was.
     this.root.scrollTop = this.wantedScroll;
@@ -398,13 +397,13 @@ export class Inspector {
     const groups: GroupPart[] = [];
     // How the image is drawn; left out while the image cannot be shown.
     if (ready) {
-      groups.push({ key: "display", title: "Display", rows: displayRows({
+      groups.push({ key: "display", title: "Display", folded: true, rows: displayRows({
         display: image.display, working: ready.working, set: (next) => this.host.setDisplay(next),
         beginPreview: () => this.host.beginPreview(), preview: (next) => this.host.previewDisplay(next), endPreview: (before) => this.host.endPreview(before),
         report: (message) => this.host.report(message, "error"), slider: (id) => this.host.part<{ set(value: number): void }>(id),
       }) });
     }
-    groups.push({ key: "placement", title: "Placement", rows: placementRows({
+    groups.push({ key: "placement", title: "Placement", folded: true, rows: placementRows({
       noun: "the image", box: image, editable: ["x", "y"],
       apply: (key, value) => this.host.moveImage(image.id, key === "x" ? value : image.x, key === "y" ? value : image.y),
       tips: { width: "The image's width in pixels, after its steps; it is drawn a pixel to a pixel.", height: "The image's height in pixels, after its steps; it is drawn a pixel to a pixel." },
@@ -508,7 +507,7 @@ export class Inspector {
       spec: {
         label: "Steps", empty: "No steps.",
         items: image.steps.map((step, index) => ({
-          id: step.id, name: `${index + 1}. ${stepName(step)}`, selected: step.id === current, detail: details[index],
+          id: step.id, name: `${index + 1}. ${stepName(step)}`, selected: step.id === current, detail: details[index], tip: problems.get(step.id),
           select: () => { this.host.selectStep(step.id); this.focusCurrent = true; },
         })),
         menu: (id) => {
@@ -697,7 +696,7 @@ export class Inspector {
     return {
       key: "subject", title: kinds > 1 ? "Selection" : sheets ? "Worksheets" : plots ? "Plots" : "Images", place: "properties",
       rows: [readRow("Selected", count)],
-      groups: [{ key: "placement", title: "Placement", rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
+      groups: [{ key: "placement", title: "Placement", folded: true, rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
     };
   }
 }

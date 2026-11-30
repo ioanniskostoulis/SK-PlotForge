@@ -9,6 +9,7 @@
 // is drawn against the left Y axis or the right one, its points joined straight, by a curve (spline, B-spline or Bezier,
 // as Origin's Connect offers) or in steps. Axis titles read "Name (unit)" from named ranges unless one is written.
 import type { DataTable } from "./table";
+import { axisLinkRecord, linkMap, parseAxisLink, type AxisLink } from "./axis-link";
 import { DEFAULT_DATA_PALETTE, dataColour } from "forge-shell/app/colour-palettes";
 import { fitRecord, parseFits, type SeriesFit } from "./fits";
 import { fontFamily } from "forge-shell/app/font-choice";
@@ -136,9 +137,11 @@ export const SERIES_X_AXIS_NAMES: Record<SeriesXAxis, string> = { x: "Bottom", x
 
 /**
  * Swap a plot's sides, as one mirror: every series on the left Y axis goes to the right one and back (`"y"`), or on
- * the bottom X axis to the top one and back (`"x"`), and the two axes swap their settings with them.
+ * the bottom X axis to the top one and back (`"x"`), and the two axes swap their settings with them. A linked secondary
+ * axis follows the main one, so nothing is swapped then.
  */
 export function swapAxes(plot: ProjectPlot, which: "x" | "y"): void {
+  if ((which === "y" ? plot.y2Axis : plot.x2Axis).link) return;
   if (which === "y") {
     for (const series of plot.series) series.axis = series.axis === "y" ? "y2" : "y";
     [plot.yAxis, plot.y2Axis] = [plot.y2Axis, plot.yAxis];
@@ -179,6 +182,10 @@ export interface PlotAxis {
   numbers?: NumberFormat;
   /** The tick labels' turn, in degrees counter-clockwise (absent: 0, level). */
   angle?: LabelAngle;
+  /** On a secondary axis: it follows the main axis through this link (absent: independent). */
+  link?: AxisLink;
+  /** The major ticks of a linked axis, as values on it; absent: automatic. */
+  ticks?: number[];
 }
 
 /** The turns a tick label can take: level, slanted, or upright. */
@@ -199,7 +206,15 @@ export const AXIS_FORMAT_NAMES: Record<AxisFormat, string> = { auto: "Automatic"
  * An axis as drawn: its ends and major step (a log axis: in decades, ends at powers of ten). A category axis, of text X
  * cells, has its categories at 1, 2, 3 … and runs half a step beyond the first and last.
  */
-export interface AxisScale { min: number; max: number; step: number; log?: boolean; categories?: readonly string[]; format?: "percent" | "date"; numbers?: NumberFormat }
+export interface AxisScale {
+  min: number; max: number; step: number; log?: boolean; categories?: readonly string[]; format?: "percent" | "date"; numbers?: NumberFormat;
+  /**
+   * A linked axis: its values are the main axis' passed through a rule. `inverse` finds the main value of a value here,
+   * `ticks` are its major ticks (sorted from the start of the axis; its step is 0, or a round step that gave them), and
+   * `problem` says why it cannot be drawn (it then has no ticks).
+   */
+  linked?: { main: AxisScale; inverse: (value: number) => number; ticks: readonly number[]; problem: string | null };
+}
 
 /** A category axis for these names: each at its place from 1, the axis half a place beyond the ends. */
 export function categoryScale(categories: readonly string[]): AxisScale {
@@ -218,9 +233,9 @@ export interface ProjectPlot {
   title: string;
   xAxis: PlotAxis;
   yAxis: PlotAxis;
-  /** The right Y axis, drawn while a series is on it. */
+  /** The right Y axis, drawn while a series is on it or it is linked to the left one. */
   y2Axis: PlotAxis;
-  /** The top X axis, drawn while a series is on it. */
+  /** The top X axis, drawn while a series is on it or it is linked to the bottom one. */
   x2Axis: PlotAxis;
   legend: boolean;
   /** Where the legend stands in the plot area: the top corner that covers less data ("auto"), or a corner. */
@@ -456,6 +471,55 @@ function logScale(axis: PlotAxis, data: [number, number] | null): AxisScale {
   return { min: Number(low.toPrecision(12)), max: Number(high.toPrecision(12)), step: 1, log: true };
 }
 
+/**
+ * A secondary axis linked to the main axis' scale: it spans the link's values at the main axis' two ends (an infinite
+ * one is read 1/64 of the main range inside that end), and has its own ticks, typed or round ones that sit apart.
+ */
+export function linkedScale(axis: PlotAxis, main: AxisScale): AxisScale {
+  const link = axis.link;
+  const fail = (problem: string): AxisScale => ({ min: 0, max: 1, step: 0, linked: { main, inverse: () => NaN, ticks: [], problem } });
+  if (!link) return fail("The axis has no link.");
+  if (main.categories || main.format === "date") return fail("A linked axis needs a main axis of numbers.");
+  const map = linkMap(link, main);
+  if (typeof map === "string") return fail(map);
+  const inside = (end: "min" | "max") => {
+    const from = main[end], to = end === "min" ? main.max : main.min;
+    return map.forward(main.log ? from * (to / from) ** (1 / 64) : from + (to - from) / 64);
+  };
+  const a = Number.isFinite(map.low) ? map.low : inside("min"), b = Number.isFinite(map.high) ? map.high : inside("max");
+  const min = Math.min(a, b), max = Math.max(a, b), at = (value: number) => axisFraction(main, map.inverse(value));
+  const kept: { value: number; at: number }[] = [];
+  const accept = (value: number, apart: number) => {
+    const position = at(value);
+    if (Number.isNaN(position) || kept.some((item) => Math.abs(item.at - position) < apart)) return;
+    kept.push({ value, at: position });
+  };
+  let step = 0;
+  if (axis.ticks?.length) for (const value of axis.ticks) accept(value, 0.03);
+  else if (min * max > 0 && Math.max(Math.abs(min), Math.abs(max)) >= 20 * Math.min(Math.abs(min), Math.abs(max))) {
+    const sign = min < 0 ? -1 : 1, low = Math.min(Math.abs(min), Math.abs(max)), high = Math.max(Math.abs(min), Math.abs(max));
+    for (const mantissa of [1, 5, 2]) for (let k = Math.floor(Math.log10(low)) - 1; k <= Math.ceil(Math.log10(high)) + 1; k++) {
+      const size = Number((mantissa * 10 ** k).toPrecision(12));
+      if (size >= low * (1 - 1e-9) && size <= high * (1 + 1e-9)) accept(sign * size, 0.07);
+    }
+  } else {
+    step = niceStep(max - min);
+    const tier = (value: number) => { const k = Math.round(value / step); return k % 10 === 0 ? 0 : k % 5 === 0 ? 1 : k % 2 === 0 ? 2 : 3; };
+    const major = axisTicks(min, max, step, 0).major;
+    for (const rank of [0, 1, 2, 3]) for (const value of major) if (tier(value) === rank) accept(value, 0.05);
+  }
+  kept.sort((p, q) => p.at - q.at);
+  return { min: Number(min.toPrecision(12)), max: Number(max.toPrecision(12)), step, ...(axis.numbers ? { numbers: axis.numbers } : {}),
+    linked: { main, inverse: map.inverse, ticks: kept.map((item) => item.value), problem: null } };
+}
+
+/** Why a link cannot lie over this main scale (it is not a valid link, or it does not rise or fall over the axis, or the axis is not of numbers), or null. */
+export function linkProblem(link: AxisLink, main: AxisScale): string | null {
+  const read = parseAxisLink(axisLinkRecord(link));
+  if (typeof read === "string") return read;
+  return linkedScale({ ...defaultAxis(), link: read }, main).linked!.problem;
+}
+
 // MARK: date axes
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -495,6 +559,7 @@ function dateLabel(scale: AxisScale, value: number): string {
 
 /** Where a value falls along an axis, from 0 at its start to 1 at its end; NaN off a log axis (at or below 0). */
 export function axisFraction(scale: AxisScale, value: number): number {
+  if (scale.linked) return axisFraction(scale.linked.main, scale.linked.inverse(value));
   if (scale.log) return value > 0 ? (Math.log10(value) - Math.log10(scale.min)) / (Math.log10(scale.max) - Math.log10(scale.min)) : NaN;
   return (value - scale.min) / (scale.max - scale.min);
 }
@@ -527,6 +592,7 @@ export function minorStepFits(step: number, minorStep: number): boolean {
 
 /** An axis' ticks: on whole steps, or on a log axis at each power of ten with 2 to 9 times it between. */
 export function scaleTicks(scale: AxisScale, minorStep: number | null): { major: number[]; minor: number[] } {
+  if (scale.linked) return { major: [...scale.linked.ticks], minor: [] };
   if (scale.categories) return { major: scale.categories.map((_, index) => index + 1), minor: [] };
   // A date axis' steps are time units, which minor ticks would split into odd parts.
   if (scale.format === "date") return axisTicks(scale.min, scale.max, scale.step, 0);
@@ -550,6 +616,7 @@ export function scaleLabel(scale: AxisScale, value: number): string {
   if (scale.categories) return scale.categories[Math.round(value) - 1] ?? "";
   if (scale.format === "date") return dateLabel(scale, value);
   if (scale.numbers) return formattedLabel(scale, scale.numbers, value);
+  if (scale.linked) return tickLabel(value, scale.step || Math.abs(value));
   if (scale.format === "percent") return `${tickLabel(value * 100, scale.step * 100)}%`;
   if (!scale.log) return tickLabel(value, scale.step);
   const k = Math.round(Math.log10(value));
@@ -568,7 +635,7 @@ function formattedLabel(scale: AxisScale, numbers: NumberFormat, value: number):
   const percent = scale.format === "percent", times = percent ? 100 : 1, shown = Math.abs(value) < scale.step * 1e-9 ? 0 : value * times;
   const size = Math.max(Math.abs(scale.min), Math.abs(scale.max)) * times;
   const notation = numbers.notation !== "auto" ? numbers.notation : size !== 0 && (size >= 1e6 || size < 1e-4) ? "scientific" : "fixed";
-  const decimals = numbers.decimals ?? (notation === "fixed" ? Math.min(DECIMALS_MAX, scale.log ? decimalsOf(value) : decimalsOf(scale.step * times)) : null);
+  const decimals = numbers.decimals ?? (notation === "fixed" ? Math.min(DECIMALS_MAX, scale.log ? decimalsOf(value) : decimalsOf((scale.step || Math.abs(value)) * times)) : null);
   return formatNumber(shown, { notation, decimals, ...(percent ? { unit: "%" } : {}) });
 }
 
@@ -787,7 +854,7 @@ export function layoutPlot(box: { x: number; y: number; width: number; height: n
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const COLOUR = /^#[0-9a-f]{6}$/i;
 
-function parseAxis(raw: any, what: string): PlotAxis {
+function parseAxis(raw: any, what: string, linkable = false): PlotAxis {
   if (raw === undefined) return defaultAxis();
   if (!raw || typeof raw !== "object") throw new PlotError(`The document has a plot with an invalid ${what}.`);
   const end = (value: unknown) => { if (value === undefined || value === null) return null; if (!isNumber(value)) throw new PlotError(`The document has a plot with an invalid ${what}.`); return value; };
@@ -800,9 +867,19 @@ function parseAxis(raw: any, what: string): PlotAxis {
   if (raw.log !== undefined && typeof raw.log !== "boolean") throw new PlotError(`The document has a plot with an invalid ${what} scale.`);
   const numbers = raw.numbers === undefined ? undefined : parseNumbers(raw.numbers, what);
   if (raw.angle !== undefined && !LABEL_ANGLES.includes(raw.angle)) throw new PlotError(`The document has a plot with an invalid ${what} label angle.`);
+  let link: AxisLink | undefined, ticks: number[] | undefined;
+  if (raw.ticks !== undefined) {
+    if (!Array.isArray(raw.ticks) || raw.ticks.length < 1 || raw.ticks.length > 50 || !raw.ticks.every(isNumber)) throw new PlotError(`The document has a plot with an invalid ${what} tick list.`);
+    ticks = [...raw.ticks];
+  }
+  if (raw.link !== undefined) {
+    const read = linkable ? parseAxisLink(raw.link) : "";
+    if (typeof read === "string") throw new PlotError(`The document has a plot with an invalid ${what} link.`);
+    link = read;
+  }
   return { title: raw.title ?? null, min: end(raw.min), max: end(raw.max), step, minorStep, log: raw.log === true,
     ...(AXIS_FORMATS.includes(raw.format) && raw.format !== "auto" ? { format: raw.format as AxisFormat } : {}),
-    ...(numbers ? { numbers } : {}), ...(raw.angle ? { angle: raw.angle as LabelAngle } : {}) };
+    ...(numbers ? { numbers } : {}), ...(raw.angle ? { angle: raw.angle as LabelAngle } : {}), ...(link ? { link } : {}), ...(ticks ? { ticks } : {}) };
 }
 
 /** An axis' number format as the document keeps it: a notation and decimals (null: automatic). */
@@ -820,6 +897,7 @@ function axisRecord(axis: PlotAxis): Record<string, unknown> {
     ...(axis.max !== null ? { max: axis.max } : {}), ...(axis.step !== null ? { step: axis.step } : {}), ...(axis.minorStep !== null ? { minorStep: axis.minorStep } : {}),
     ...(axis.log ? { log: true } : {}), ...(axis.format && axis.format !== "auto" ? { format: axis.format } : {}),
     ...(axis.numbers ? { numbers: { notation: axis.numbers.notation, decimals: axis.numbers.decimals } } : {}), ...(axis.angle ? { angle: axis.angle } : {}),
+    ...(axis.link ? { link: axisLinkRecord(axis.link) } : {}), ...(axis.ticks?.length ? { ticks: [...axis.ticks] } : {}),
   };
 }
 
@@ -907,7 +985,7 @@ export function parsePlots(raw: unknown): ProjectPlot[] {
     if (new Set(series.map((entry: PlotSeries) => entry.id)).size !== series.length) throw new PlotError(`The plot ${item.name} has two series with the same id.`);
     return {
       id: item.id, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, title: item.title ?? "",
-      xAxis: parseAxis(item.xAxis, "X axis"), yAxis: parseAxis(item.yAxis, "Y axis"), y2Axis: parseAxis(item.y2Axis, "right Y axis"), x2Axis: parseAxis(item.x2Axis, "top X axis"), legend: item.legend !== false,
+      xAxis: parseAxis(item.xAxis, "X axis"), yAxis: parseAxis(item.yAxis, "Y axis"), y2Axis: parseAxis(item.y2Axis, "right Y axis", true), x2Axis: parseAxis(item.x2Axis, "top X axis", true), legend: item.legend !== false,
       legendPlace: item.legendPlace in LEGEND_PLACES ? item.legendPlace : "auto", legendBack: item.legendBack === "none" ? "none" : "white", series,
       exportFormat: item.exportFormat ?? PLOT_EXPORT_DEFAULT.format, exportDpi: item.exportDpi ?? PLOT_EXPORT_DEFAULT.dpi,
     };

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0
+
+- Linked secondary axes: the top X or right Y axis can follow the main axis through a relation (power, reciprocal, factor and offset, composition from two elements' molar masses, or a formula in x). It needs no series, its ticks are round values or a typed list, and a relation that does not only rise or only fall over the main axis is refused with the reason. Choose it under Add top X axis or Add right Y axis, or with `plot x2link`, `plot y2link`, `plot x2ticks` and `plot y2ticks`.
+- forge-shell 2.7.15: the Results table, the threshold histogram's bands and the folded groups are the shell's own parts.
+
 ## 2.0.25
 
 ## 2.0.24

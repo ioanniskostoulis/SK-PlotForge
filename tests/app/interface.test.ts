@@ -21,7 +21,8 @@ import { CROP_KEY, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_TOOLS, SELECT_KEY } from "
 import { PLOT_TOOL_KEYS, plotKindForKey } from "../../source/app/plot-icons";
 import { toolKeyProblems } from "forge-shell/app/canvas-tools";
 import { startThreshold, thresholdSummary } from "../../source/app/threshold-view";
-import { cellText, MEASURE_KEY, sortRows, visibleColumns } from "../../source/app/results-view";
+import { bands } from "../../source/app/threshold-view";
+import { cellText, MEASURE_KEY, tableColumns, tableRows, visibleColumns } from "../../source/app/results-view";
 import type { ResultRow } from "../../source/engine";
 import { shortcutTier } from "forge-shell/app/shortcuts";
 import { calibrationSummary, parsePositive, parseUnit, pixelSizeText, startCalibration } from "../../source/app/calibration-view";
@@ -78,6 +79,14 @@ test("each command accepts its documented forms and refuses others", () => {
   assert.ok(accepts("pixel", "0 0") && accepts("pixel", "10 20") && !accepts("pixel", "10") && !accepts("pixel", "-1 0") && !accepts("pixel", "1.5 0"));
   // Preferences are the shared settings command's keys (shell 4.6.0); PlotForge has no verb of its own for them.
   assert.ok(!COMMANDS.some((entry) => entry.name === "defaults"));
+});
+
+test("plot accepts the commands that link the top X and right Y axes and set their ticks", () => {
+  const accepts = (arg: string) => commandAccepts(COMMANDS.find((entry) => entry.name === "plot")!, arg);
+  for (const arg of ["x2link power 1000 -2", "y2link reciprocal 2", "x2link factor 2", "y2link factor 2 1", "x2link composition 63.546 26.982 at", "y2link formula 1000/x^2", "x2link none", "x2ticks 10 5 1", "y2ticks 10, 5, 1", "x2ticks auto"])
+    assert.ok(accepts(arg), arg);
+  for (const arg of ["x2link", "y2link", "x2ticks", "y2ticks"]) assert.ok(!accepts(arg), arg);
+  assert.deepEqual(checkCommandSyntax("plot x2link power 1000 -2"), []);
 });
 
 test("step add documents every step type, and step set every parameter", () => {
@@ -552,18 +561,28 @@ const row = (id: string, imageName: string, area: number | null, measured: Resul
   values: { regionPixels: 1, maskedPixels: 1, area, areaFraction: 50, mean: 10, min: 1, max: 20, centroidX: 1, centroidY: 1, perimeter: 4, length: null },
 });
 
-test("the results pane shows only measured columns, sorts by value with blanks last, and keeps four digits", () => {
+test("the results pane shows only measured columns, hands the shell its rows in order, and keeps four digits", () => {
   const rows = [row("a", "plate 10", 30), row("b", "plate 9", 2.5), row("c", "plate 2", null)];
   assert.deepEqual(visibleColumns(rows).map((column) => column.key), ["image", "region", "area", "unit"]);
   assert.deepEqual(visibleColumns([row("d", "x", 1, ["area", "perimeter"])]).map((column) => column.key), ["image", "region", "area", "perimeter", "unit"]);
-  assert.deepEqual(sortRows(rows, "area", false).map((item) => item.id), ["b", "a", "c"]);
-  assert.deepEqual(sortRows(rows, "area", true).map((item) => item.id), ["a", "b", "c"]);
-  // Names sort with their numbers: plate 2, plate 9, plate 10.
-  assert.deepEqual(sortRows(rows, "image", false).map((item) => item.imageName), ["plate 2", "plate 9", "plate 10"]);
+  // The shell sorts; the app hands over the columns and each row's text in the document's order.
+  assert.deepEqual(tableColumns(rows).map((column) => [column.key, column.numeric]), [["#", true], ["image", false], ["region", false], ["area", true], ["unit", false]]);
+  assert.deepEqual(tableColumns([]).map((column) => column.key), ["#", "image", "region", "unit"]);
+  assert.deepEqual(tableRows(rows, null).map((item) => [item.id, item.cells["#"], item.cells.area]), [["a", "1", "30"], ["b", "2", "2.5"], ["c", "3", ""]]);
   assert.equal(cellText(1 / 3), "0.3333");
   assert.equal(cellText(null), "");
   for (const tip of ["Masked pixels of the region over all its pixels, times 100.", "The length of the mask's pixel edges; a diagonal counts as a staircase.",
     "Write the results table as a CSV file.", "Remove every row of the results table.", "Sort by area."]) assert.deepEqual(checkTipWording(tip), [], tip);
+});
+
+test("the histogram has a band per grey phase in its colour, the current one last", () => {
+  const grey = (id: string, colour: "red" | "blue" | "green"): never => ({ id, name: id, colour, threshold: { mode: "manual", objects: "light" } }) as never;
+  const colourPhase = { id: "c", name: "c", colour: "green", threshold: { mode: "colour" } } as never;
+  const phases = [grey("a", "red"), grey("b", "blue"), colourPhase, grey("d", "red")] as { id: string }[];
+  const ranges: Record<string, { low: number; high: number }> = { a: { low: 10, high: 20 }, b: { low: 30, high: 40 }, c: { low: 0, high: 5 } };
+  const found = bands({ phases: phases as never, current: phases[0] as never, maskOf: (phase) => ({ result: ranges[(phase as { id: string }).id] }) as never });
+  assert.deepEqual(found.map((band) => [band.lo, band.hi, band.current]), [[30, 41, false], [10, 21, true]]);
+  assert.equal(found[0].colour, "#3d8bff");
 });
 
 // MARK: export options (I7)

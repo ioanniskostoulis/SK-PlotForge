@@ -7,6 +7,7 @@ import type { GroupPart, ListItem, RowPart, SectionPart } from "forge-shell/app/
 import { roleFont } from "forge-shell/app/fonts";
 import { drawTextRuns } from "forge-shell/app/text-math";
 import { canvasBytes, rasterSize } from "forge-shell/app/raster-export";
+import { setWaiting } from "forge-shell/app/controls";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { type PartStep } from "forge-shell/app/properties";
 import { DEFAULT_NUMBER_FORMAT } from "forge-shell/app/number-format";
@@ -15,7 +16,7 @@ import {
   PT, resolvePlot, AXIS_FORMATS, AXIS_FORMAT_NAMES, type AxisFormat, LABEL_ANGLES, type LabelAngle, axisNumbers, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type SeriesXAxis, rowsText, parseRowsInput, SYMBOL_NAMES, SYMBOL_SHAPES, scaleLabel, SHEET, type AxisScale, minorParts, minorStepFits, tickLabel,
   type CellRange, type LineConnect, type PlotSources, type DrawnSeries, type SeriesData, type FitKind, type FitResult, type SeriesFit,
   pointMarker, chosenPoints, LEGEND_PLACES, LEGEND_BACKS, type LegendPlace, type LegendBack, swapAxes, textFamily, type PlotPart, DEFAULT_FIT, FIT_KINDS, FIT_NAMES, FIT_WINDOWS, hasOrder, isSmoothing, plotSheet, type LineDash, type MeasureText, type PlotAxis, type PlotKind, type PlotScene, type PlotSeries, type ProjectData, type ProjectPlot, type SceneItem,
-  type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey,
+  type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey, type AxisLink, linkDefault, linkMap, linkProblem, tickListFromText, strictNumber,
 } from "../engine";
 import { placementRows } from "./placement-view";
 import { buttonRow, checkRow, drawnPart, emptyNote, readRow, renameRow, selectRow, textValueRow } from "./fields";
@@ -298,7 +299,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
     id: name, name, detail, select: () => host.choose(target), hover: (on) => host.mark(on ? target : null), menu: () => [...extra, ...host.menu(target)],
   });
   if (chosen.kind === "plot") {
-    const axisDetail = (key: PlotAxisKey) => { const scale = scales[key]!; return scale.categories ? "Categories" : plot[AXIS_KEYS[key]].log ? "Log" : scale.format === "date" ? "Date" : "Linear"; };
+    const axisDetail = (key: PlotAxisKey) => { const scale = scales[key]!; return plot[AXIS_KEYS[key]].link ? "Linked" : scale.categories ? "Categories" : plot[AXIS_KEYS[key]].log ? "Log" : scale.format === "date" ? "Date" : "Linear"; };
     const entries: { target: PlotPart; name: string; detail: string; extra?: MenuEntry[] }[] = [
       { target: { kind: "title" }, name: "Title", detail: plot.title || "None" },
       { target: { kind: "legend" }, name: "Legend", detail: LEGEND_PLACES[plot.legendPlace], extra: [{ label: plot.legend ? "Hide" : "Show", action: () => host.edit(plot.id, (target) => { target.legend = !plot.legend; }) }] },
@@ -315,7 +316,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
       apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }), onError: report,
     })];
     rows.push({ id: "parts", part: "list", spec: { label: "Parts of the plot", empty: "No parts.", items: entries.map((item) => line(item.target, item.name, item.detail, item.extra)) } });
-    return [properties(rows, [batchGroup(host, plot), { key: "placement", title: "Placement", rows: placementRows({
+    return [properties(rows, [batchGroup(host, plot), { key: "placement", title: "Placement", folded: true, rows: placementRows({
       noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
       tips: { width: "The plot's width in pixels, 96 to the inch; drag its bottom-right corner to resize it.", height: "The plot's height in pixels, 96 to the inch; drag its bottom-right corner to resize it." },
       apply: (key, value) => host.edit(plot.id, (target) => { target[key] = value; }),
@@ -355,16 +356,23 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
 
 /**
  * The secondary axis actions, first in an axis section: on the X or Y axis, Add top X axis or Add right Y axis puts a
- * series on a new one (a menu asks which while there are several); on the top or right one, Remove puts its series
- * back on the main axis, keeping the secondary axis' settings for when one is added again.
+ * series on a new one, or links a new one to the main axis (a menu asks which: Independent, with the series to put on it
+ * while there are several, or Linked); on the top or right one, Remove puts its series back on the main axis, keeping the
+ * secondary axis' settings for when one is added again. A linked axis has no series: its Remove only drops the link.
  */
-function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", seriesLabel: (series: PlotSeries) => string): RowPart[] {
+function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", scale: AxisScale, seriesLabel: (series: PlotSeries) => string): RowPart[] {
   const horizontal = key === "xAxis" || key === "x2Axis";
   const on = (series: PlotSeries) => (horizontal ? series.xAxis === "x2" : series.axis === "y2");
   const move = (ids: readonly string[], secondary: boolean) => host.edit(plot.id, (target) => {
     for (const series of target.series) if (ids.includes(series.id)) { if (horizontal) series.xAxis = secondary ? "x2" : "x"; else series.axis = secondary ? "y2" : "y"; }
   });
   const name = horizontal ? "top X axis" : "right Y axis";
+  if ((key === "x2Axis" || key === "y2Axis") && plot[key].link) {
+    return [buttonRow([{
+      label: "Remove", tip: `Stop following the ${horizontal ? "bottom X" : "left Y"} axis and take the ${name} away; its title and number settings are kept.`,
+      onClick: () => host.edit(plot.id, (target) => { delete target[key].link; delete target[key].ticks; }),
+    }])];
+  }
   if (key === "x2Axis" || key === "y2Axis") {
     return [buttonRow([
       { label: "Swap", tip: horizontal ? "Swap the bottom and top X axes: each series goes to the other one, and the axes trade their titles and ranges." : "Swap the left and right Y axes: each series goes to the other side, and the axes trade their titles and ranges.",
@@ -372,15 +380,24 @@ function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis
       { label: "Remove", tip: `Put every series on the ${name} back on the ${horizontal ? "bottom X" : "left Y"} axis.`, onClick: () => move(plot.series.map((series) => series.id), false) },
     ])];
   }
-  if (plot.series.some(on)) return [];
+  const second = horizontal ? "x2Axis" : "y2Axis";
+  if (plot.series.some(on) || plot[second].link) return [];
   const candidates = plot.series;
+  const independent: MenuEntry = !candidates.length ? { label: "Independent", title: "Add a series first." }
+    : candidates.length === 1 ? { label: "Independent", action: () => move([candidates[0].id], true) }
+    : { label: "Independent", items: candidates.map((series, index) => ({ label: `${index + 1}. ${seriesLabel(series)}`, action: () => move([series.id], true) })) };
+  const linkable = !scale.categories && scale.format !== "date";
+  // The shell's menu has no disabled entry: one without an action does nothing, and says why.
+  const linked: MenuEntry = !linkable ? { label: "Linked", title: "A linked axis needs a main axis of numbers." } : { label: "Linked", action: () => {
+    host.edit(plot.id, (target) => { target[second].link = linkDefault("factor-offset"); delete target[second].ticks; });
+    host.choose({ kind: "axis", axis: horizontal ? "x2" : "y2" });
+  } };
   return [buttonRow([{
-    label: `Add ${name}`, disabled: !candidates.length,
-    tip: candidates.length ? `Draw a series against a ${name} with its own range and title, as Excel's secondary axis.` : "Add a series first.",
+    label: `Add ${name}`,
+    tip: `Draw a series against a ${name} with its own range and title, as Excel's secondary axis, or link it to the ${horizontal ? "bottom X" : "left Y"} axis to show the same values through a rule.`,
     onClick: (button) => {
-      if (candidates.length === 1) { move([candidates[0].id], true); return; }
       const rect = button()?.getBoundingClientRect();
-      if (rect) showContextMenu(rect.left, rect.bottom + 2, candidates.map((series, index) => ({ label: `${index + 1}. ${seriesLabel(series)}`, action: () => move([series.id], true) })), rect.top);
+      if (rect) showContextMenu(rect.left, rect.bottom + 2, [independent, linked], rect.top);
     },
   }])];
 }
@@ -417,7 +434,6 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
       },
     };
   };
-  const minor = minorField(axis, scale, target, report);
   // The tick labels' turn, for long numbers, dates or categories.
   const angle = selectRow<`${LabelAngle}`>("Label angle", LABEL_ANGLES.map((item) => [`${item}`, `${item}°`] as const), `${axis.angle ?? 0}`, (next) => target((item) => {
     const turn = Number(next) as LabelAngle;
@@ -425,7 +441,7 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
   }), { tip: "Turns the tick labels counter-clockwise, so that long numbers, dates or categories fit side by side; the axis makes room for them." });
   // A category axis (text X) is placed by its categories: it has a title, and nothing to set of its range.
   if (scale.categories) {
-    return [...secondaryActions(host, plot, key, seriesLabel), title,
+    return [...secondaryActions(host, plot, key, scale, seriesLabel), title,
       readRow("Categories", String(scale.categories.length), `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`), angle];
   }
   const log = selectRow<"linear" | "log">("Scale", [["linear", "Linear"], ["log", "Log"]], axis.log ? "log" : "linear", (next) => target((item) => { item.log = next === "log"; }),
@@ -440,10 +456,57 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
     part: "numberFormat",
     spec: {
       value: axis.numbers ?? DEFAULT_NUMBER_FORMAT, sample: scale.max * (scale.format === "percent" ? 100 : 1), label: `${label} numbers`,
+      tip: "How the axis' numbers are written: the notation and how many decimals; Automatic takes the step's decimals.",
       onChange: (next) => target((item) => { const kept = axisNumbers(next); if (kept) item.numbers = kept; else delete item.numbers; }),
     },
   }];
-  return [...secondaryActions(host, plot, key, seriesLabel), title, format, ...numbers, angle, log, number("min", "Min", scale.min), number("max", "Max", scale.max), ...(axis.log ? [] : [number("step", "Step", scale.step)]), minor];
+  if (axis.link) return linkedRows(axis.link, scale, secondaryActions(host, plot, key, scale, seriesLabel), { title, numbers, angle }, (link) => target((item) => { item.link = link; }), (ticks) => target((item) => { if (ticks) item.ticks = ticks; else delete item.ticks; }), axis.ticks, report);
+  return [...secondaryActions(host, plot, key, scale, seriesLabel), title, format, ...numbers, angle, log, number("min", "Min", scale.min), number("max", "Max", scale.max), ...(axis.log ? [] : [number("step", "Step", scale.step)]), minorField(axis, scale, target, report)];
+}
+
+/**
+ * A linked axis' rows: its buttons, why it cannot be drawn, the relation and its numbers, the title, ticks, the range it
+ * follows from the main axis, number format and label angle. Every edit builds the new link and checks it over the main
+ * axis' scale first (linkProblem); one refused is reported and the old link stays.
+ */
+function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared: { title: RowPart; numbers: RowPart[]; angle: RowPart }, setLink: (link: AxisLink) => void, setTicks: (ticks: number[] | null) => void, ticks: readonly number[] | undefined, report: (message: string) => void): RowPart[] {
+  const main = scale.linked!.main, problem = scale.linked!.problem;
+  const refuse = (next: AxisLink) => linkProblem(next, main);
+  const choose = (next: AxisLink) => { const why = refuse(next); if (why) report(why); else setLink(next); };
+  const number = (label: string, value: number, build: (value: number) => AxisLink, tip: string): RowPart => textValueRow(label, String(value),
+    (text) => { const read = strictNumber(text); return read === null ? `Enter a number for the ${label.toLowerCase()}.` : refuse(build(read)); },
+    (text) => setLink(build(strictNumber(text)!)), report, { tip, editText: String(value) });
+  const fields: RowPart[] = [];
+  switch (link.kind) {
+    case "power":
+      fields.push(number("Factor", link.factor, (factor) => ({ ...link, factor }), "The number the power is multiplied by: factor × x ^ exponent."),
+        number("Exponent", link.exponent, (exponent) => ({ ...link, exponent }), "The power of the main axis' value, such as -2 for a spacing against a wavenumber."));
+      break;
+    case "reciprocal": fields.push(number("Factor", link.factor, (factor) => ({ ...link, factor }), "The number divided by the main axis' value: factor / x.")); break;
+    case "factor-offset":
+      fields.push(number("Factor", link.factor, (factor) => ({ ...link, factor }), "The number the main axis' value is multiplied by: factor × x + offset."),
+        number("Offset", link.offset, (offset) => ({ ...link, offset }), "The number added after the factor: factor × x + offset."));
+      break;
+    case "composition":
+      fields.push(number("First mass", link.masses[0], (mass) => ({ ...link, masses: [mass, link.masses[1]] }), "The molar mass of the first element in g/mol; the main axis is its weight percent."),
+        number("Second mass", link.masses[1], (mass) => ({ ...link, masses: [link.masses[0], mass] }), "The molar mass of the second element in g/mol."),
+        selectRow<"at" | "wt">("Shows", [["at", "Atomic percent"], ["wt", "Weight percent"]], link.to, (to) => choose({ ...link, to }), { tip: "Atomic percent turns a weight percent main axis into atomic percent; weight percent turns atomic percent into weight percent." }));
+      break;
+    case "formula":
+      fields.push(textValueRow("Formula", link.text, (text) => (text ? refuse({ kind: "formula", text }) : "Enter a formula in x, such as 1000/x^2."), (text) => setLink({ kind: "formula", text }), report,
+        { tip: "A formula in x, the main axis' value, such as 1000/x^2; it must only rise or only fall over the main axis.", editText: link.text }));
+      break;
+  }
+  const relation = selectRow<AxisLink["kind"]>("Relation", [["power", "Power"], ["reciprocal", "Reciprocal"], ["factor-offset", "Factor and offset"], ["composition", "Composition"], ["formula", "Formula"]], link.kind,
+    (kind) => choose(linkDefault(kind)), { tip: "How the axis' values come from the main axis' values." });
+  const list = textValueRow("Ticks", ticks?.length ? ticks.map(String).join(", ") : "Auto",
+    (text) => { const read = tickListFromText(text); return typeof read === "string" ? read : null; },
+    (text) => setTicks(tickListFromText(text) as number[] | null), report,
+    { tip: "The major ticks, as values on this axis, separated by commas or spaces; empty picks round ones that sit apart.", editText: ticks?.length ? ticks.join(", ") : "" });
+  const map = problem ? null : linkMap(link, main);
+  const end = (value: number) => (Number.isFinite(value) ? scaleLabel(scale, value) : value < 0 ? "−∞" : "∞");
+  const range = readRow("Range", map && typeof map !== "string" ? `${end(map.low)} to ${end(map.high)}` : "Not drawn", "The values at the main axis' two ends; it follows the main axis, so it has no ends of its own to set.");
+  return [...actions, ...(problem ? [readRow("Status", problem, "The link cannot be drawn over the main axis as it is.")] : []), relation, ...fields, shared.title, list, range, ...shared.numbers, shared.angle];
 }
 
 /**
@@ -482,7 +545,7 @@ function chooseCellsRow(host: PlotSectionsHost, plot: ProjectPlot): RowPart {
   const chosen = host.chosenCells();
   const waiting = host.picking?.seriesId === null;
   return buttonRow([{
-    label: waiting ? "Choosing cells…" : "Choose cells", primary: true, className: waiting ? "picking" : undefined, // app-owned: OPEN-112
+    label: waiting ? "Choosing cells…" : "Choose cells", primary: true, waiting,
     tip: waiting ? "Choose cells in any worksheet to add them as series; one range plots against the row number. Esc stops."
       : chosen ? `Add ${chosen.text} as series: one range is a Y against the first series' X; with more, the first is X.`
       : "Then choose cells in any worksheet to add them as series: one range plots against the row number; with more, the first is X.",
@@ -571,7 +634,6 @@ function referenceRow(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labe
   const names = sources.names.map((name) => name.name).join(", ");
   const none = label === "Labels" ? "no labels" : label === "Error" ? "no error bars" : "the row number";
   const id = `reference-${label.toLowerCase()}`;
-  // app-owned: OPEN-112: the field's picking class is set on the drawn input until text parts take a waiting state
   const field = () => drawnPart<{ element: HTMLElement; set(value: string): void }>(id);
   const input = () => field()?.element.querySelector("input") ?? null;
   // A press on the work surface while the field has the focus is the cells being chosen: the field keeps waiting for
@@ -598,12 +660,12 @@ function referenceRow(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labe
         surface = false;
         document.addEventListener("pointerdown", down, true);
         input()?.select();
-        input()?.classList.add("picking");
+        if (field()) setWaiting(field()!.element, true);
         picker.pick(true);
       },
       onBlur: () => {
         document.removeEventListener("pointerdown", down, true);
-        input()?.classList.remove("picking");
+        if (field()) setWaiting(field()!.element, false);
         if (surface) return;
         picker.pick(false);
       },
