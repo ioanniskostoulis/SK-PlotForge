@@ -1,0 +1,128 @@
+# User guide
+
+PlotForge puts worksheets, plots and images side by side on one work surface and saves their arrangement in a [document](FILE-FORMAT.md). Keys written with Cmd use Ctrl on Windows; see [Keyboard shortcuts](SHORTCUTS.md).
+
+## The window
+
+| Part | Use |
+|---|---|
+| Toolbar | Undo, zoom, **Select**, **Crop**, the region tools, the plot kinds, **Import** and **Export** |
+| Work surface | The dot grid where worksheets, plots and images are placed. Drag an object to move it; it snaps to the grid |
+| Inspector (right) | The properties of the document and of whatever is selected |
+| Bottom panel | **Terminal**, **Measure**, **Results**, **Charts** and **Messages** |
+| Status bar | What is selected, and the position and value of the pixel or point under the pointer |
+
+Scroll with a trackpad to move around, and pinch or use a mouse wheel to zoom. **View › Fit** frames the selection, or everything when nothing is selected.
+
+## Start a document
+
+- **File › New document** makes an empty one.
+- **File › Open…** takes a `.pfg` document, an image or a data file. An image or data file opens in a new document that links to it.
+- Dropping files on the window does the same, and adds them to the open document when there is one.
+- **File › Import…** adds images and data files to the open document.
+
+Your files are only read, never written. **File › Save** writes the document; **File › Autosave** chooses when it saves by itself. After a crash, the next launch offers the unsaved work back.
+
+## Worksheets
+
+CSV, TSV, TXT, DAT and Excel `.xlsx` files appear as read-only worksheets, with number formats, dates, merged cells, column widths and hidden rows and columns as in Excel. The old `.xls` format is not read.
+
+- Drag across cells to choose them, as in a spreadsheet.
+- Right click chosen cells to copy them, plot them, add them to a plot, set their role (X, Y, error or labels) or name them with a unit. Names label legends and axes.
+- Under **Reading** in the inspector, set the delimiter, the decimal mark and the rows to skip when a text file is read wrongly.
+- When a file has moved, **Relink…** points the worksheet at it again.
+
+## Plots
+
+1. Choose cells. The first column chosen is X, the next ones are Y.
+2. Pick **Scatter**, **Line**, **Line + symbol** or **Column** in the toolbar and click an empty place on the work surface. **New plot** in a cell's right-click menu makes the plot at once.
+3. Without chosen cells the plot is empty and takes the next cells you choose.
+
+Click a part of a plot (series, point, axis, title or legend) to edit it in the inspector, or right click it for its options. A plot has left and right Y axes and bottom and top X axes, linear or log scales, minor ticks, error bars, data labels, callouts, a legend, and category axes for text values. The top or right axis can instead show the main axis' values through a rule, such as a reciprocal. Text between `$` signs is set as mathematics.
+
+A plot reads its worksheets each time it is drawn.
+
+### Templates and batches
+
+Under **Template and batch** in the inspector, save a plot's look as a template, apply it to other plots or set it for new ones. A batch makes the same plot from the same cells of every other worksheet.
+
+## Fits
+
+Choose a series and use **Fitting › Add fit**.
+
+| Group | Models |
+|---|---|
+| Smoothing | Moving average, Savitzky–Golay |
+| Basic | Linear, polynomial, exponential, power, logarithmic |
+| Growth and decay | Exponential decay, two-phase decay |
+| Peaks | Gaussian, Lorentzian, pseudo-Voigt, several Gaussian peaks |
+| Sigmoids | Boltzmann, logistic (4PL and 5PL) |
+| Kinetics | Michaelis–Menten |
+| Custom | Your own formula in x |
+
+A regression or nonlinear fit reports its parameters with standard errors and 95% intervals, R², adjusted R², SSE and RMSE. Parameters can be given a starting value or held fixed, points can be weighted, and the fit can be limited to a range of x. The equation and R² can be shown on the plot. A fit is computed again when its cells change.
+
+## Images
+
+PNG, JPEG and TIFF images are read: 8 or 16 bits, grey, RGB or a palette; TIFF may be uncompressed or compressed with PackBits, LZW or Deflate. A JPEG is turned upright by its camera orientation. An image pasted from the clipboard is kept inside the document.
+
+### Steps
+
+Every change to an image is a step, applied to a copy. Add steps from **Document › Add step** or the inspector: conversion to grey or 8-bit, crop, rotate, flip, canvas size and translate, levels, invert, filters, maths, contrast, threshold and mask operations. Select a step to change its settings, move it, turn it off or remove it.
+
+**Display** in the inspector changes only how an image is drawn (lookup table and range); its values stay the same.
+
+### Calibration
+
+Under **Calibration**, give a known length in pixels and units, or a scale per pixel, or draw a line over a scale bar and use it. Set a default calibration for the document when many images share one. Calibration changes the units of results, never the pixels.
+
+### Regions
+
+Draw a rectangle, ellipse, polygon, freehand outline or line with the toolbar or its key. A click places each point of a polygon; Return closes it. With **Select**, drag a region's outline to move it. A region can be cropped to, filled, cleared around, or turned into its convex hull from the **Document** menu.
+
+### Thresholds
+
+A threshold splits a grey image into one or more named phases, each by a range or an automatic method; a colour image is thresholded by colour ranges. Mask steps after it (erode, dilate, open, close, outline, fill holes, skeletonize) act on each phase separately.
+
+## Measure
+
+Choose the measurements in the **Measure** tab, then press **Document › Measure**. Each measurement becomes a row of the **Results** tab, which records the region, steps, threshold and calibration it came from.
+
+| Measure | Definition |
+|---|---|
+| Area | Masked pixels times the area of a pixel |
+| Area fraction | Masked pixels divided by the region's pixels, as a percentage |
+| Grey values | Mean, minimum, maximum and other statistics of the region's pixels |
+| Shape | Centroid, perimeter, circularity, fitted ellipse, Feret's diameter and others |
+| Optical density | From the image's density standard when one is set |
+
+Without a region the whole image is measured, and without a threshold every pixel counts. The **Charts** tab shows the histogram of a grey image or region, and the profile along a line or the lane of a rectangle, with peak areas.
+
+## Export
+
+| What | How |
+|---|---|
+| Plot | Select it and choose **File › Export…**: PNG or JPEG at a chosen resolution, or SVG |
+| Image | **File › Export…**: PNG or JPEG of the result of its steps, with or without overlays and a calibration bar |
+| Results | **File › Export results…**: CSV |
+| Pixel coordinates | **File › Export XY coordinates…** |
+| Into another application | **Edit › Copy as image** |
+
+**Settings › Export** sets the formats, the JPEG quality and what happens when a file already exists. An original file is never overwritten.
+
+## Terminal
+
+The Terminal does what the menus and inspector do, so that work can be typed or repeated. `help` lists the commands and `help <command>` shows a command's forms and an example.
+
+| Commands | Purpose |
+|---|---|
+| `data`, `plot`, `image`, `step`, `roi`, `phase`, `text` | List, change and remove the items of the document |
+| `fit` | Add and adjust fits |
+| `calibrate`, `threshold`, `measure`, `density`, `results` | Image analysis |
+| `histogram`, `profile`, `peaks`, `peak`, `pixel`, `xy`, `display` | Look into an image's values |
+| `import`, `export`, `select`, `snap`, `scalebar`, `rename`, `tabs`, `tab` | Files, selection and the work surface |
+| `settings` | Every preference |
+
+## Settings
+
+**Settings** (Cmd + ,) has General, Images, Plots, Export, Terminal, Health and Updates. Appearance is Dark or Light. **Updates** reads the latest release when asked; PlotForge does not check at launch.

@@ -1,0 +1,10 @@
+node_modules/
+build/
+checkup/
+.claude/
+.vscode/
+.repowise/
+AGENTS.md
+.DS_Store
+.env
+.env.local
