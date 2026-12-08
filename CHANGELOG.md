@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.4
+
+- On forge-shell 2.7.28. The Terminal has no Clear button; type `clear` to empty it.
+
 ## 2.2.3
 
 ## 2.2.2
