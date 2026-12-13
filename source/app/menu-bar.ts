@@ -58,7 +58,8 @@ export interface MenuState {
   showBottomPanel: boolean;
   appearance: Appearance;
   autosave: AutosaveChoice;
-  recent: readonly string[];
+  /** Open recent, for `plotMenus`; in the application the frame keeps the list itself. */
+  recent?: readonly string[];
   /** macOS desktop: About sits in the native application menu, not in Help. */
   nativeAppMenu: boolean;
   desktop: boolean;

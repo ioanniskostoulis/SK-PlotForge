@@ -6,6 +6,7 @@ import { dataColour } from "forge-shell/app/colour-palettes";
 import { createCheckbox, createValueRow } from "forge-shell/app/controls";
 import type { GraphData } from "forge-shell/app/graph";
 import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
+import { numberText } from "forge-shell/app/formats";
 import {
   formatMeasure, histogramOf, isBox, labelledPeaks, laneProfile, lineProfile, resolveCalibration, roiMask, scaleAfterSteps, scaleOf,
   type Calibration, type HistogramResult, type LabelledPeak, type Profile, type ProjectImage, type Roi,
@@ -14,16 +15,20 @@ import type { PlotDocument } from "./plot-document";
 
 // MARK: the graphs' data
 
+/** A measured number in the number format chosen in Settings. */
+const written = (value: number) => numberText(formatMeasure(value));
+
 /**
  * The histogram as bars (x = a bin's start, `xEnd` its end, y its count), with its statistics in the trace's note. With
  * `log` the counts stay as they are on a logarithmic side (`ranges`, from 1 to the decade above the highest count).
  */
 export function histogramGraph(result: HistogramResult, log: boolean, colour: string): GraphData {
   const { counts, binWidth } = result;
-  const stat = (value: number | null) => (value === null ? "None" : formatMeasure(value));
+  // numberText writes one number: each is given alone, not the whole note.
+  const stat = (value: number | null) => (value === null ? "None" : written(value));
   const note = [
-    `Pixels ${result.count}`, `Mean ${stat(result.mean)}`, `Std dev ${stat(result.stdDev)}`,
-    `Min and max ${result.min === null ? "None" : `${result.min} to ${result.max}`}`, `Mode ${stat(result.modal)}`,
+    `Pixels ${numberText(result.count)}`, `Mean ${stat(result.mean)}`, `Std dev ${stat(result.stdDev)}`,
+    `Min and max ${result.min === null ? "None" : `${numberText(result.min)} to ${numberText(result.max!)}`}`, `Mode ${stat(result.modal)}`,
   ].join("  ");
   return {
     x: { lo: 0, hi: counts.length * binWidth, unit: "grey", name: "grey value" },
@@ -37,8 +42,8 @@ export function profileGraph(profile: Profile, kind: string, peaks: readonly Lab
   const length = profile.distances.at(-1) || 1;
   const low = Math.min(...profile.values), high = Math.max(...profile.values);
   const note = [
-    `Samples ${profile.values.length}`, `Length ${formatMeasure(length)} ${profile.unit}`, `Range ${formatMeasure(low)} to ${formatMeasure(high)}`,
-    ...(peaks ?? []).map((peak) => `Peak ${peak.label} at ${formatMeasure(peak.distance)} ${profile.unit}, area ${formatMeasure(peak.area)}`),
+    `Samples ${numberText(profile.values.length)}`, `Length ${written(length)} ${profile.unit}`, `Range ${written(low)} to ${written(high)}`,
+    ...(peaks ?? []).map((peak) => `Peak ${peak.label} at ${written(peak.distance)} ${profile.unit}, area ${written(peak.area)}`),
   ].join("  ");
   return {
     x: { lo: 0, hi: length, unit: profile.unit, name: "distance" },

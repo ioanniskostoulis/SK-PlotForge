@@ -24,7 +24,8 @@ import { MessageLog, type MessageKind } from "forge-shell/app/messages";
 import { drawsMenubar } from "forge-shell/app/menus";
 import { settingsStorageKey } from "forge-shell/app/profile";
 import { blockStorageKey, migrateBlockStorage } from "forge-shell/app/block-storage";
-import { createRecentFiles, type Draft } from "forge-shell/app/saving";
+import { type Draft } from "forge-shell/app/saving";
+import type { StatusPlaces } from "forge-shell/app/status-bar";
 import { DEFAULT_DATA_PALETTE, dataPaletteOf } from "forge-shell/app/colour-palettes";
 import { fontSettingRow } from "forge-shell/app/font-choice";
 import { createHealthTracker, healthCommand } from "forge-shell/app/health";
@@ -77,7 +78,7 @@ import { ADD_STEP_ITEMS, conversionText, FILTER_LABELS, GREY_METHOD_LABELS, phas
 import { addStepMenu, COLOUR_LABELS, fileSize, FORMAT_LABELS, Inspector } from "./inspector";
 import { partMenu, workspaceMenu } from "forge-shell/app/properties";
 import { EXPORT_KEY, IMPORT_KEY, MENU_BAR, menuHookState, menuWord, type MenuState } from "./menu-bar";
-import { PlotDocument, type ImageState, type SurfaceObject } from "./plot-document";
+import { PlotDocument, followedLinks, type ImageState, type SurfaceObject } from "./plot-document";
 import { isPlotTool, Workspace, ZOOM_STEP, type CropEdit, type DrawnRoi, type Tool } from "./workspace";
 import { CROP_MODE_OBJECT, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_MODE_OBJECTS, ROI_TOOLS } from "./roi-view";
 import { canvasToolForKey } from "forge-shell/app/canvas-tools";
@@ -182,7 +183,6 @@ let store: ForgeApp<PlotDocument, PlotSettings>["store"];
 let ready = false;
 /** The data palette chosen (General's Data colours row). */
 const chosenPalette = () => settings.dataPalette ?? DEFAULT_DATA_PALETTE;
-const recent = createRecentFiles(blockStorageKey(PROFILE, "documents", "recent"));
 
 /** Health: active use, recorded on this device only, and the break reminder (Settings › Health, `health reminder`). */
 const health = createHealthTracker({ storageKey: `${config.identity.id}.health` });
@@ -241,7 +241,7 @@ async function open(): Promise<void> {
 async function openRecent(path: string): Promise<void> {
   if (!files) return;
   try { openDocumentText(path, await files.readDocument(path)); }
-  catch (error) { recent.remove(path); refreshMenus(); report(`Couldn't open ${basename(path)}: ${reason(error)}`, "error"); }
+  catch (error) { report(`Couldn't open ${basename(path)}: ${reason(error)}`, "error"); }
 }
 
 /** What each saved document's file held when PlotForge last read or wrote it, to tell a change made outside from its own. */
@@ -282,6 +282,27 @@ async function checkOutsideChanges(): Promise<void> {
 }
 window.addEventListener("focus", () => void checkOutsideChanges());
 
+/** A moved document's links being looked for again; a save waits, so that it never writes the old places. */
+const relinking = new WeakMap<PlotDocument, Promise<void>>();
+
+/** createApp's `moved`: the document's file was renamed or moved outside PlotForge (`path`), or deleted (null). */
+function movedDocument(doc: PlotDocument, path: string | null): void {
+  const from = doc.path;
+  doc.moved(path);
+  if (!path) onDisk.delete(doc);
+  else if (from) relinking.set(doc, followLinks(doc, from, path));
+}
+
+/** Take along the linked files that moved with the document (followedLinks). */
+async function followLinks(doc: PlotDocument, from: string, to: string): Promise<void> {
+  if (!files) return;
+  const reads = (path: string) => (isDataPath(path) ? files.readData(path) : files.readImage(path)).then(() => true, () => false);
+  const moves = await followedLinks(doc.project, from, to, reads);
+  if (!moves.size) return;
+  doc.relink(moves);
+  refresh();
+}
+
 /** Open a document from its text; a document already open is shown instead. */
 function openDocumentText(path: string | null, text: string, browserName?: string): void {
   const existing = path ? documents.find((doc) => doc.path === path) : undefined;
@@ -292,7 +313,7 @@ function openDocumentText(path: string | null, text: string, browserName?: strin
     if (!path) doc.markSaved(null);
     else onDisk.set(doc, text);
     addDocument(doc, true);
-    if (path) { recent.add(path); desktop?.addRecentDocument(path); }
+    if (path) desktop?.addRecentDocument(path);
     void loadLinkedImages(doc);
     void loadLinkedData(doc);
   } catch (error) {
@@ -1367,6 +1388,7 @@ function editPlot(id: string, change: (plot: ProjectPlot) => void): void {
 
 /** Save a document; `quiet` (autosave, forge-shell 2.7.20) leaves out the "Saved" message and hint, though not a failure. */
 async function save(doc: PlotDocument, as = false, quiet = false): Promise<boolean> {
+  await relinking.get(doc);
   const saved = await saveDocument<"pfg", PlotDocument>({
     document: doc, as, extension: EXT, mimeType: config.desktop.document.mimeType, suggestedName: doc.path ? undefined : suggestedNames.get(doc),
     stripExtension: (name) => name.replace(new RegExp(`\\.${EXT}$`, "i"), ""),
@@ -1377,7 +1399,7 @@ async function save(doc: PlotDocument, as = false, quiet = false): Promise<boole
     report: (text, kind, current) => { if (!quiet || kind === "error") report(text, kind, current); }, afterSave: () => {},
     desktop: desktop ? { saveDialog: (name) => desktop.saveDialog(name), writeFile: (path, text) => desktop.writeFile(path, text) } : undefined,
   });
-  if (saved && doc.path) { recent.add(doc.path); desktop?.addRecentDocument(doc.path); suggestedNames.delete(doc); onDisk.set(doc, serializeProject(doc.project, doc.path)); }
+  if (saved && doc.path) { desktop?.addRecentDocument(doc.path); suggestedNames.delete(doc); onDisk.set(doc, serializeProject(doc.project, doc.path)); }
   refresh();
   return saved;
 }
@@ -2312,12 +2334,29 @@ let pointer: { image: ProjectImage; pixel: PixelValue } | null = null;
  * The readout of a pixel: its coordinates, their real position when the image is calibrated (the pixel's top-left
  * corner from the image's top-left), and its grey value or its red, green and blue.
  */
+const pixelValueText = (pixel: PixelValue): string =>
+  pixel.values.length === 1 ? `Grey ${pixel.values[0]}` : `R ${pixel.values[0]} G ${pixel.values[1]} B ${pixel.values[2]}`;
+
+/** The pixel as the Terminal writes it. */
 function pixelReadout(pixel: PixelValue, scale: Scale | null): string[] {
   const at = scale && scale.unit !== "px" ? positionOf(pixel.x, pixel.y, scale) : null;
   return [
     `${pixel.x}, ${pixel.y} px`, ...(at ? [`${formatMeasure(at[0])}, ${formatMeasure(at[1])} ${scale!.unit}`] : []),
-    pixel.values.length === 1 ? `Grey ${pixel.values[0]}` : `R ${pixel.values[0]} G ${pixel.values[1]} B ${pixel.values[2]}`,
+    pixelValueText(pixel),
   ];
+}
+/** The status bar's places: the shell writes their words, order and number format. */
+function statusPlaces(doc: PlotDocument): StatusPlaces {
+  const scale = pointer ? imageScale(doc, pointer.image) : null;
+  const pixel = pointer?.pixel;
+  const at = pixel && scale && scale.unit !== "px" ? positionOf(pixel.x, pixel.y, scale) : null;
+  return {
+    position: pixel ? { x: pixel.x, y: pixel.y, unit: "px", ...(at ? { scaled: { x: formatMeasure(at[0]), y: formatMeasure(at[1]), unit: scale!.unit } } : {}) } : null,
+    selection: doc.selection.size || null,
+    value: pixel ? pixelValueText(pixel) : null,
+    grid: doc.project.grid.snap ? doc.project.grid.spacing : null,
+    zoom: workspace.zoomPercent(),
+  };
 }
 
 let hint: string | null = null;
@@ -2343,10 +2382,10 @@ function statusState() {
   // A chosen part of the selected plot follows its name: "Plot 1 › Series 2".
   const part = doc?.selectedPart(), plot = doc?.selectedPlot();
   const partText = part && plot && part.kind !== "plot" ? ` › ${partName(part, plot.series)}` : "";
-  const detail = !doc ? "" : selected === 1 ? `${one?.name ?? doc.name}${cells}${partText}` : selected > 1 ? `${selected} objects selected` : doc.name;
+  const detail = !doc ? "" : selected === 1 ? `${one?.name ?? doc.name}${cells}${partText}` : doc.name;
   return {
     summary: "", detail, hint,
-    readouts: doc ? [...(pointer ? pixelReadout(pointer.pixel, imageScale(doc, pointer.image)) : []), doc.project.grid.snap ? `Grid ${doc.project.grid.spacing} px` : "Snap off", `${workspace.zoomPercent()}%`] : [],
+    readouts: doc ? statusPlaces(doc) : {},
   };
 }
 function refreshStatus(): void {
@@ -2374,7 +2413,7 @@ function menuState(): MenuState {
     canExport: exportable(doc).length > 0,
     step: image && step ? { enabled: step.enabled, first: image.steps[0] === step, last: image.steps.at(-1) === step } : null,
     showInspector: settings.showInspector, showBottomPanel: settings.showBottomPanel, appearance: settings.appearance, autosave: settings.autosave,
-    recent: files ? recent.list() : [], nativeAppMenu, desktop: !!desktop, mac,
+    nativeAppMenu, desktop: !!desktop, mac,
   };
 }
 
@@ -4071,6 +4110,7 @@ app = createApp<PlotDocument, PlotSettings>(PROFILE, {
     open: async (path) => { await (path ? openRecent(path) : open()); return null; },
     save: async (doc, as, why) => { await save(doc, as, why === "autosave"); },
     close: allowClose,
+    moved: movedDocument,
     show: showDocument,
     // createApp runs autosave, drafts and their recovery, the close guard, the edited mark and title, and the files given
     // to the window (forge-shell 2.7.19); these hooks say what PlotForge's documents are.

@@ -17,6 +17,8 @@ import { forwardFullScreen } from "forge-shell/desktop/full-screen";
 import { DARK_WINDOW_BACKGROUND, registerTitleBarIpc, usesNativeMenu, windowChrome } from "forge-shell/desktop/title-bar";
 import { documentArguments, readOpenedFiles, WriteApprovals } from "forge-shell/desktop/files";
 import { registerShellMainIpc } from "forge-shell/desktop/ipc-main";
+import { rememberFolders } from "forge-shell/desktop/dialog-folders";
+import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
 import { registerUpdater } from "forge-shell/desktop/updater";
 import { pinSettingsFolder } from "forge-shell/desktop/settings-folder";
 import { sharedSettingsArgument, storedAppearance } from "forge-shell/desktop/shared-settings-file";
@@ -29,6 +31,8 @@ import { CHANNELS, type ChosenFile } from "./plotforge-bridge";
 const isMac = process.platform === "darwin";
 const devUrl = !app.isPackaged ? process.env.FORGE_DEV_URL : undefined;
 pinSettingsFolder(app, config.identity.name, !!devUrl);
+/** The file dialogs open in the folder last used for their kind, after a restart too. */
+const dialogs = rememberFolders(dialog, { file: join(app.getPath("userData"), "dialog-folders.json") });
 /** Root of the bundled files: build/ in development, resources/app.asar/build when packaged. */
 const buildRoot = join(__dirname, "..");
 const extension = config.document.extension;
@@ -139,6 +143,8 @@ registerShellMainIpc(ipcMain, {
   writeFile: (path, text) => writeFile(path, text, "utf8"),
   addRecentDocument: (path) => app.addRecentDocument(path),
 });
+// Open recent follows the files: the check of the listed files (renamed, gone or present).
+registerRecentFilesIpc(ipcMain, { file: join(app.getPath("userData"), "recent-files.json"), approvals: writes });
 // One-click updates from the releases of the repository named in the profile (Settings › Updates).
 const { repository }: { repository?: string } = config.identity;
 if (repository && app.isPackaged) registerUpdater(ipcMain, { repository, executable: process.execPath, platform: process.platform, quit: () => app.quit(), hasUnsavedWork: () => windows.hasEdited(), openPath: (path) => shell.openPath(path) });
@@ -147,7 +153,7 @@ if (repository && app.isPackaged) registerUpdater(ipcMain, { repository, executa
 registerTitleBarIpc(ipcMain, (event) => BrowserWindow.fromWebContents(event.sender as Electron.WebContents), nativeTheme);
 ipcMain.handle("openFileDialog", async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender)!;
-  const result = await dialog.showOpenDialog(win, {
+  const result = await dialogs.showOpenDialog(win, {
     title: `Open ${config.document.noun}`,
     filters: [{ name: config.desktop.document.name, extensions: [extension] }],
     properties: ["openFile", "multiSelections"],
@@ -179,7 +185,7 @@ ipcMain.handle(CHANNELS.readDocument, async (event, path: string) => {
 });
 ipcMain.handle(CHANNELS.openDialog, async (event): Promise<ChosenFile[]> => {
   const win = BrowserWindow.fromWebContents(event.sender)!;
-  const result = await dialog.showOpenDialog(win, {
+  const result = await dialogs.showOpenDialog(win, {
     title: "Open",
     filters: [{ name: `${config.desktop.document.name}s, images and data`, extensions: [extension, ...IMAGE_EXTENSIONS, ...DATA_EXTENSIONS] }, { name: config.desktop.document.name, extensions: [extension] }, IMAGE_FILTER, DATA_FILTER],
     properties: ["openFile", "multiSelections"],
@@ -190,12 +196,12 @@ ipcMain.handle(CHANNELS.openDialog, async (event): Promise<ChosenFile[]> => {
 });
 ipcMain.handle(CHANNELS.importDialog, async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender)!;
-  const result = await dialog.showOpenDialog(win, { title: "Import", filters: [{ name: "Images and data", extensions: [...IMAGE_EXTENSIONS, ...DATA_EXTENSIONS] }, IMAGE_FILTER, DATA_FILTER], properties: ["openFile", "multiSelections"] });
+  const result = await dialogs.showOpenDialog(win, { title: "Import", filters: [{ name: "Images and data", extensions: [...IMAGE_EXTENSIONS, ...DATA_EXTENSIONS] }, IMAGE_FILTER, DATA_FILTER], properties: ["openFile", "multiSelections"] });
   return result.canceled ? [] : result.filePaths.filter((path) => isImagePath(path) || isDataPath(path));
 });
 ipcMain.handle("saveDialog", async (event, defaultName: string) => {
   const win = BrowserWindow.fromWebContents(event.sender)!;
-  const result = await dialog.showSaveDialog(win, { title: `Save ${config.document.noun}`, defaultPath: defaultName, filters: [{ name: config.desktop.document.name, extensions: [extension] }] });
+  const result = await dialogs.showSaveDialog(win, { title: `Save ${config.document.noun}`, defaultPath: defaultName, filters: [{ name: config.desktop.document.name, extensions: [extension] }] });
   if (result.canceled || !result.filePath) return null;
   const path = DOCUMENT_FILE.test(result.filePath) ? result.filePath : `${result.filePath}.${extension}`;
   writes.allow(event.sender.id, [path]);
@@ -210,13 +216,13 @@ const exportIpc = registerExportIpc(ipcMain, {
   protectedPaths: () => [...readImages],
   saveDialog: async (event, options) => {
     const win = BrowserWindow.fromWebContents(event.sender as Electron.WebContents);
-    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    const result = win ? await dialogs.showSaveDialog(win, options) : await dialogs.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   },
   folderDialog: async (event, options) => {
     const win = BrowserWindow.fromWebContents(event.sender as Electron.WebContents);
     const settings = { ...options, properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
-    const result = win ? await dialog.showOpenDialog(win, settings) : await dialog.showOpenDialog(settings);
+    const result = win ? await dialogs.showOpenDialog(win, settings) : await dialogs.showOpenDialog(settings);
     return result.canceled ? null : result.filePaths[0] ?? null;
   },
   readdir: (folder) => readdir(folder),

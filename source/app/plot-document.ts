@@ -5,7 +5,7 @@
 // recovery after a crash (`draft()`).
 import type { Draft } from "forge-shell/app/saving";
 import type { Viewport } from "forge-shell/app/viewport";
-import { DISPLAY_COLOURS, imagePixels, MASK_COLOURS, overUnder, phaseCoverage, type Phase, applyThreshold, stepDependencies, stepPhases, type OtherImages, basename, emptyProject, type ExportOptions, serializeProject, thresholdProblem, type DataTable, type Project, type ProjectData, type ProjectImage, type ProjectPlot, type PlotPart, type PlotKind, type PlotSources, type RangeRole, type CellRange, cellsKey, type Roi, type ThresholdResult } from "../engine";
+import { DISPLAY_COLOURS, imagePixels, MASK_COLOURS, overUnder, phaseCoverage, type Phase, applyThreshold, stepDependencies, stepPhases, type OtherImages, basename, dirname, relativePath, resolvePath, emptyProject, type ExportOptions, serializeProject, thresholdProblem, type DataTable, type Project, type ProjectData, type ProjectImage, type ProjectPlot, type PlotPart, type PlotKind, type PlotSources, type RangeRole, type CellRange, cellsKey, type Roi, type ThresholdResult } from "../engine";
 import { classCanvas, maskCanvas, processed, redisplayed, type ReadyImage } from "./images";
 import type { DataSelection, DataState } from "./data-view";
 
@@ -24,6 +24,21 @@ export interface MaskState { key: string; result: ThresholdResult | null; proble
 export const UNDO_LIMIT = 200;
 
 export type ImageState = { kind: "loading" } | ReadyImage | { kind: "missing" } | { kind: "unreadable"; reason: string };
+
+/**
+ * Where the linked files of a document moved from `from` to `to` are now: a folder renamed or moved with the document
+ * takes them along, so a link that is no longer read at its old place, and is read at the same place seen from the
+ * document's new folder, is taken there. Any other stays.
+ */
+export async function followedLinks(project: Project, from: string, to: string, reads: (path: string) => Promise<boolean>): Promise<Map<string, string>> {
+  const moves = new Map<string, string>();
+  for (const { path } of [...project.images, ...project.data]) {
+    if (!path) continue;
+    const at = resolvePath(dirname(to), relativePath(dirname(from), path));
+    if (at !== path && !await reads(path) && await reads(at)) moves.set(path, at);
+  }
+  return moves;
+}
 
 export class PlotDocument {
   project: Project;
@@ -139,6 +154,28 @@ export class PlotDocument {
     // A saved tab takes the file's name with its extension (GUIDELINES section 6, Untitled names).
     if (path) { this.path = path; this.name = basename(path); }
     this.saved = this.snapshot();
+  }
+
+  /** The file is now at `path` (renamed or moved outside PlotForge), or gone (null): then unsaved, so Save asks where. */
+  moved(path: string | null): void {
+    this.path = path;
+    if (path) this.name = basename(path);
+    else this.markRestored();
+  }
+
+  /** Give linked images and data files new paths, in every undo step too, without making the document dirty. */
+  relink(moves: ReadonlyMap<string, string>): void {
+    const apply = (project: Project): Project => {
+      for (const link of [...project.images, ...project.data]) link.path = (link.path && moves.get(link.path)) || link.path;
+      return project;
+    };
+    // An empty `saved` is a restored or deleted document: it stays dirty.
+    const text = (state: string) => (state ? JSON.stringify(apply(JSON.parse(state) as Project)) : state);
+    apply(this.project);
+    this.undoStack = this.undoStack.map(text);
+    this.redoStack = this.redoStack.map(text);
+    this.saved = text(this.saved);
+    this.revision++;
   }
 
   /**
