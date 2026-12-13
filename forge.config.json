@@ -55,12 +55,12 @@
       "tiles": [
         {
           "image": "assets/splash/plot.png",
-          "alt": "A PlotForge plot of the electrical resistivity of copper and aluminium against temperature, with error bars and linear fits",
-          "frame": "selected"
+          "alt": "A PlotForge plot of calculated X-ray diffraction patterns of iron on heating, temperature against 2θ, in shades of grey, with the peaks moving as ferrite turns to austenite",
+          "frame": "none"
         },
         {
           "image": "assets/splash/micrograph.png",
-          "alt": "An optical micrograph at 500× with its dark grains thresholded in green, a polygon region and a 40 µm calibration bar",
+          "alt": "An optical micrograph of grains and their dark boundaries in black and white, sharpened, with a 20 µm calibration bar",
           "frame": "none"
         }
       ]

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.7
+
+- The splash screen shows two new pictures in black and white: a micrograph of grains with a calibration bar, and a plot of X-ray diffraction patterns of iron on heating.
+
 ## 2.2.6
 
 ## 2.2.5
