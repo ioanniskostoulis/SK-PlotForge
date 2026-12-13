@@ -2,6 +2,7 @@
 // Plots in the interface: each is drawn on the work surface as a figure on paper, white with black ink in every
 // appearance, at print size at 100% (plot.ts lays it out in points), and the inspector's Plot mode edits its title,
 // legend, axes, series and placement. The numbers come from the worksheets each time the plot is drawn.
+import { numberText, plainNumber } from "forge-shell/app/formats";
 import type { GroupPart, ListItem, RowPart, SectionPart } from "forge-shell/app/parts";
 
 import { roleFont } from "forge-shell/app/fonts";
@@ -436,7 +437,7 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
       part: "value",
       spec: {
         label: text, type: "number", value: axis[field] ?? "", unit: null, editable: "step", step: 1, width: "fill", disabled: false, tip,
-        allowEmpty: true, shownText: (value) => (value === "" ? `Auto (${automatic})` : String(value)), editText: (value) => (value === "" ? "" : String(value)),
+        allowEmpty: true, shownText: (value) => (value === "" ? `Auto (${numberText(automatic)})` : String(value)), editText: (value) => (value === "" ? "" : String(value)),
         onCommit: (value) => { const next = String(value).trim(), why = problem(next); if (why) { report(why); return false; } apply(next); return true; },
       },
     };
@@ -449,7 +450,7 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
   // A category axis (text X) is placed by its categories: it has a title, and nothing to set of its range.
   if (scale.categories) {
     return [...secondaryActions(host, plot, key, scale, seriesLabel), title,
-      readRow("Categories", String(scale.categories.length), `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`), angle];
+      readRow("Categories", numberText(scale.categories.length), `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`), angle];
   }
   const log = selectRow<"linear" | "log">("Scale", [["linear", "Linear"], ["log", "Log"]], axis.log ? "log" : "linear", (next) => target((item) => { item.log = next === "log"; }),
     { tip: "Log spaces powers of ten equally, with 2 to 9 times each between them; values at or below 0 are left out." });
@@ -480,9 +481,9 @@ function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared
   const main = scale.linked!.main, problem = scale.linked!.problem;
   const refuse = (next: AxisLink) => linkProblem(next, main);
   const choose = (next: AxisLink) => { const why = refuse(next); if (why) report(why); else setLink(next); };
-  const number = (label: string, value: number, build: (value: number) => AxisLink, tip: string): RowPart => textValueRow(label, String(value),
-    (text) => { const read = strictNumber(text); return read === null ? `Enter a number for the ${label.toLowerCase()}.` : refuse(build(read)); },
-    (text) => setLink(build(strictNumber(text)!)), report, { tip, editText: String(value) });
+  const number = (label: string, value: number, build: (value: number) => AxisLink, tip: string): RowPart => textValueRow(label, numberText(value),
+    (text) => { const read = strictNumber(plainNumber(text) ?? "?"); return read === null ? `Enter a number for the ${label.toLowerCase()}.` : refuse(build(read)); },
+    (text) => setLink(build(strictNumber(plainNumber(text) ?? "?")!)), report, { tip, editText: numberText(value) });
   const fields: RowPart[] = [];
   switch (link.kind) {
     case "power":
@@ -512,7 +513,7 @@ function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared
     { tip: "The major ticks, as values on this axis, separated by commas or spaces; empty picks round ones that sit apart.", editText: ticks?.length ? ticks.join(", ") : "" });
   const map = problem ? null : linkMap(link, main);
   const end = (value: number) => (Number.isFinite(value) ? scaleLabel(scale, value) : value < 0 ? "−∞" : "∞");
-  const range = readRow("Range", map && typeof map !== "string" ? `${end(map.low)} to ${end(map.high)}` : "Not drawn", "The values at the main axis' two ends; it follows the main axis, so it has no ends of its own to set.");
+  const range = readRow("Range", map && typeof map !== "string" ? `${numberText(end(map.low))} to ${numberText(end(map.high))}` : "Not drawn", "The values at the main axis' two ends; it follows the main axis, so it has no ends of its own to set.");
   return [...actions, ...(problem ? [readRow("Status", problem, "The link cannot be drawn over the main axis as it is.")] : []), relation, ...fields, shared.title, list, range, ...shared.numbers, shared.angle];
 }
 
@@ -527,20 +528,20 @@ function minorField(axis: PlotAxis, scale: AxisScale, target: (change: (axis: Pl
   }
   const auto = scale.step / minorParts(scale.step, null);
   const fits = axis.minorStep === null || axis.minorStep === 0 || minorStepFits(scale.step, axis.minorStep);
-  const shown = axis.minorStep === null ? (minorParts(scale.step, null) > 1 ? `Auto (${tickLabel(auto, auto)})` : "Auto (none)") : axis.minorStep === 0 ? "None" : fits ? String(axis.minorStep) : `${axis.minorStep}, uneven: Auto`;
+  const shown = axis.minorStep === null ? (minorParts(scale.step, null) > 1 ? `Auto (${numberText(tickLabel(auto, auto))})` : "Auto (none)") : axis.minorStep === 0 ? "None" : fits ? numberText(axis.minorStep) : `${numberText(axis.minorStep)}, uneven: Auto`;
   return textValueRow("Minor step", shown,
     (next) => {
       if (/^\s*none\s*$/i.test(next)) return null;
-      const value = parseAxisValue(next);
+      const value = parseAxisValue(plainNumber(next) ?? "?");
       if (value === null) return null;
       if (Number.isNaN(value) || value <= 0) return "Invalid minor step. Enter a number above 0, none, or leave it empty for auto.";
       return minorStepFits(scale.step, value) ? null : `A minor step of ${value} does not divide the major step ${scaleLabel(scale, scale.step)} evenly. Enter a part of it, such as ${tickLabel(auto, auto)}.`;
     },
-    (next) => target((item) => { item.minorStep = /^\s*none\s*$/i.test(next) ? 0 : parseAxisValue(next); }), report,
+    (next) => target((item) => { item.minorStep = /^\s*none\s*$/i.test(next) ? 0 : parseAxisValue(plainNumber(next) ?? "?"); }), report,
     { tip: fits
       ? "The distance between minor ticks, drawn inside the plot area; it divides the major step evenly. Empty takes a round fifth, quarter or half of it; none shows none."
       : `${axis.minorStep} does not divide the major step ${scaleLabel(scale, scale.step)} evenly, so the automatic minor step is drawn.`,
-    editText: axis.minorStep === null ? "" : axis.minorStep === 0 ? "none" : String(axis.minorStep) });
+    editText: axis.minorStep === null ? "" : axis.minorStep === 0 ? "none" : numberText(axis.minorStep) });
 }
 
 /**

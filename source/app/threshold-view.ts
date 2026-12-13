@@ -11,6 +11,7 @@
 //   automatic methods; on a colour image the shell's colour picker, the tolerance and the ranges that follow.
 // - Mask step: its operation, its iterations when it repeats, and the phases it acts on: every phase's mask separately,
 //   or one phase's.
+import { numberText } from "forge-shell/app/formats";
 import { hsbToRgb, labToRgb, rgbToHex } from "forge-shell/app/colour-models";
 import { EYEDROPPER_SIZES, eyedropperSizeLabel } from "forge-shell/app/eyedropper";
 import type { GraphBand, GraphData } from "forge-shell/app/graph";
@@ -116,7 +117,7 @@ export interface ThresholdViewOptions {
   report(message: string): void;
 }
 
-const percent = (count: number, total: number) => `${total ? (Math.round((count / total) * 1000) / 10).toFixed(1) : "0.0"}%`;
+const percent = (count: number, total: number) => numberText(`${total ? (Math.round((count / total) * 1000) / 10).toFixed(1) : "0.0"}%`);
 
 /** The Threshold step's rows, and its current phase as a group under the phase's name. */
 export function thresholdRows(options: ThresholdViewOptions): { rows: RowPart[]; groups: GroupPart[] } {
@@ -141,8 +142,8 @@ export function thresholdRows(options: ThresholdViewOptions): { rows: RowPart[];
     },
   });
   if (coverage) {
-    rows.push(readRow("In no phase", percent(coverage.unassigned, coverage.pixels), `${coverage.unassigned} of ${coverage.pixels} px lie in no phase.`));
-    if (coverage.overlap) rows.push(readRow("In two or more", percent(coverage.overlap, coverage.pixels), `${coverage.overlap} px lie in more than one phase and are counted in each, so the phases' fractions add up to more than 100%.`));
+    rows.push(readRow("In no phase", percent(coverage.unassigned, coverage.pixels), `${numberText(coverage.unassigned)} of ${numberText(coverage.pixels)} px lie in no phase.`));
+    if (coverage.overlap) rows.push(readRow("In two or more", percent(coverage.overlap, coverage.pixels), `${numberText(coverage.overlap)} px lie in more than one phase and are counted in each, so the phases' fractions add up to more than 100%.`));
   }
   rows.push(selectRow<MaskDisplay>("Show as", (["colours", "bw", "overUnder"] as const).map((mode) => [mode, DISPLAY_LABELS[mode]]), options.display, options.setDisplay, { tip: `${DISPLAY_TIPS[options.display]} Display only.` }));
   return { rows, groups: current ? [{ key: "phase", title: current.name, rows: phaseRows(current, options) }] : [] };
@@ -155,8 +156,8 @@ function phaseRows(phase: Phase, options: ThresholdViewOptions): RowPart[] {
   const rows: RowPart[] = [];
   const total = working ? imagePixels(working) : 0;
   if (mask?.result) {
-    rows.push(readRow("Masked", `${percent(mask.result.count, total)}`, `${mask.result.count} of ${total} px; region measurements come with the results table.`));
-    if (mask.result.t !== null) rows.push(readRow("Split", String(mask.result.t), "The grey value the method found; the range keeps one side of it."));
+    rows.push(readRow("Masked", `${percent(mask.result.count, total)}`, `${numberText(mask.result.count)} of ${numberText(total)} px; region measurements come with the results table.`));
+    if (mask.result.t !== null) rows.push(readRow("Split", numberText(mask.result.t), "The grey value the method found; the range keeps one side of it."));
   } else if (mask?.problem) {
     rows.push(readRow("Masked", "None", mask.problem));
   }
@@ -269,7 +270,7 @@ export function maskRows(step: MaskStep, phases: readonly Phase[], change: (patc
 // MARK: colour helpers
 
 /** A range as a readout: `244 to 316`, in at most two decimals; a wrapped hue range reads through 0°. */
-const rangeText = ([low, high]: Range) => `${formatMeasure(Math.round(low * 100) / 100)} to ${formatMeasure(Math.round(high * 100) / 100)}`;
+const rangeText = ([low, high]: Range) => `${numberText(formatMeasure(Math.round(low * 100) / 100))} to ${numberText(formatMeasure(Math.round(high * 100) / 100))}`;
 
 /** The colour at the middle of a threshold's three ranges, 0 to 255 per component; null when it lies outside sRGB. */
 export function rangesCentre(model: ColourModel3, ranges: readonly Range[]): [number, number, number] | null {

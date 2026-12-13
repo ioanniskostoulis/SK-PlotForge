@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.5
+
+- On forge-shell 2.7.34. Settings opens in a window of its own on the desktop, and Settings › General › Formats chooses how numbers and dates are written: the inspector and the Measure pane follow it, and take a decimal comma. The Results table keeps the decimal point.
+
 ## 2.2.4
 
 - On forge-shell 2.7.28. The Terminal has no Clear button; type `clear` to empty it.

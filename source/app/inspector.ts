@@ -3,6 +3,7 @@
 // the image's properties, its step list and the parameters of the current step, and with several the size of the
 // selection. It is stated as parts (`forge-shell/app/parts`): sections of typed rows, each drawn by the shell with its
 // controls.ts builder. `Inspector.parts` makes the list; createApp draws it and draws it again when its key changes.
+import { numberText } from "forge-shell/app/formats";
 import { dataColour } from "forge-shell/app/colour-palettes";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import type { GroupPart, InspectorParts, RowPart, SectionPart } from "forge-shell/app/parts";
@@ -10,7 +11,7 @@ import { partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { shortcutText } from "forge-shell/app/menus";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow } from "./fields";
+import { beginParts, findPartsWith, readNumbers, ungrouped, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
@@ -281,7 +282,7 @@ export class Inspector {
       rows: [actions, name,
         readRow("File", doc?.path ? doc.path.split(/[\\/]/).pop()! : "Not saved", doc?.path ? `Saved at ${doc.path}.` : null),
         readRow("Images", String(doc?.project.images.length ?? 0)), ...(doc?.project.data.length ? [readRow("Data", String(doc.project.data.length))] : []),
-        readRow("Grid", `${doc?.project.grid.spacing ?? 16} px`),
+        readRow("Grid", numberText(`${doc?.project.grid.spacing ?? 16} px`)),
         checkRow("Snap to grid", doc?.project.grid.snap ?? true, (on) => this.host.setSnap(on), { tip: "Move images in grid steps; hold Option while dragging to place them freely." })],
     };
   }
@@ -422,10 +423,10 @@ export class Inspector {
         readRow("File", image.file, image.embedded ? "Pasted, and kept inside the document; it has no file of its own." : image.path ? `Read-only original at ${image.path}.` : "Read-only original; the browser preview gives no folder."),
         readRow("Status", state?.kind === "missing" ? "Missing" : state?.kind === "unreadable" ? "Unreadable" : state?.kind === "loading" ? "Loading" : image.embedded ? "Inside the document" : "Linked, read-only"),
         readRow("Format", FORMAT_LABELS[image.source.format]),
-        readRow("Pixels", `${image.source.widthPx} × ${image.source.heightPx}`),
+        readRow("Pixels", `${numberText(image.source.widthPx)} × ${numberText(image.source.heightPx)}`),
         readRow("Bit depth", `${image.source.bitDepth} bit`),
         readRow("Colour", COLOUR_LABELS[image.source.colour]),
-        readRow("File size", fileSize(image.source.bytes)),
+        readRow("File size", numberText(fileSize(image.source.bytes))),
       ],
       groups,
     };
@@ -478,10 +479,10 @@ export class Inspector {
         current: () => label.text, label: "Label text", validate: (value) => (value.trim() && value.length <= 200 ? null : "Enter some text, at most 200 characters."),
         apply: (value) => this.host.changeLabel(label.id, { text: value }), onError: report,
       }, "Click to change the text."));
-      rows.push(textValueRow("At", `${formatMeasure(label.x)}, ${formatMeasure(label.y)} px`,
-        (value) => { const parts = value.split(/[\s,]+/).map(Number); return parts.length === 2 && parts.every(Number.isFinite) ? null : "Enter x and y in pixels, separated by a space."; },
-        (value) => { const [x, y] = value.split(/[\s,]+/).map(Number); this.host.changeLabel(label.id, { x, y }); }, report,
-        { tip: "The label's left end, at its baseline, in pixels of the result of the steps. Click to type x and y.", editText: `${label.x} ${label.y}` }));
+      rows.push(textValueRow("At", `${numberText(formatMeasure(label.x))}, ${numberText(formatMeasure(label.y))} px`,
+        (value) => { const parts = readNumbers(value); return parts.length === 2 && parts.every(Number.isFinite) ? null : "Enter x and y in pixels, separated by a space."; },
+        (value) => { const [x, y] = readNumbers(value); this.host.changeLabel(label.id, { x, y }); }, report,
+        { tip: "The label's left end, at its baseline, in pixels of the result of the steps. Click to type x and y.", editText: `${ungrouped(label.x)} ${ungrouped(label.y)}` }));
     });
     return { key: "labels", title: "Labels", place: "properties", rows };
   }

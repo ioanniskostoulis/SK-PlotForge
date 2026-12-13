@@ -1,6 +1,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // Regions of interest in the Measure pane and the toolbar: the image's regions as the list sub-pane's lines, the selected region's name, box, exact area, pixel count and perimeter or length, and the region
 // tools with their icons and keys. Fields come from the shell's kit.
+import { numberText } from "forge-shell/app/formats";
 import { CANVAS_TOOLS, type CanvasTool } from "forge-shell/app/canvas-tools";
 import type { RowPart } from "forge-shell/app/parts";
 import { showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
@@ -106,10 +107,10 @@ export function regionRows(options: Pick<RoiViewOptions, "image" | "result" | "s
         (value) => options.change(roi.id, { [key]: value } as Partial<Roi>), tip));
     }
   }
-  if (roi.type === "line") return [...rows, readRow("Length", formatLength(roiPerimeter(roi, scale), scale.unit))];
+  if (roi.type === "line") return [...rows, readRow("Length", numberText(formatLength(roiPerimeter(roi, scale), scale.unit)))];
   const mask = options.result ? roiMask(roi, options.result) : null;
-  rows.push(readRow("Area", formatArea(roiArea(roi, scale), scale.unit), "The exact area of the outline."),
-    readRow("Pixels", mask ? String(maskCount(mask)) : "Not shown", "Pixels whose centres lie inside the region; measurements count these."),
-    readRow("Perimeter", formatLength(roiPerimeter(roi, scale), scale.unit)));
+  rows.push(readRow("Area", numberText(formatArea(roiArea(roi, scale), scale.unit)), "The exact area of the outline."),
+    readRow("Pixels", mask ? numberText(maskCount(mask)) : "Not shown", "Pixels whose centres lie inside the region; measurements count these."),
+    readRow("Perimeter", numberText(formatLength(roiPerimeter(roi, scale), scale.unit))));
   return rows;
 }

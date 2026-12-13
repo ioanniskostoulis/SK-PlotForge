@@ -2,6 +2,7 @@
 // The inspector's Calibration rows, for the selected image or for the document's default: how the scale is
 // given (a known length, units per pixel, the document's default, or pixels), its fields, and what it gives (the size
 // of one pixel and of the image after its steps). Fields come from the shell's kit.
+import { numberText } from "forge-shell/app/formats";
 import type { RowPart } from "forge-shell/app/parts";
 import {
   calibrationProblem, directScale, formatLength, formatMeasure, knownLength, LENGTH_UNITS, type Calibration, type ImageCalibration, type LengthUnit, type Scale,
@@ -14,17 +15,17 @@ export type CalibrationChoice = "document" | "known" | "scale" | "pixels";
 export const CHOICE_LABELS: Record<CalibrationChoice, string> = { document: "Document", known: "Known length", scale: "Scale", pixels: "Pixels" };
 
 /** A calibration in a few words: `200 px = 50 µm`, `0.25 µm per pixel`, with the aspect ratio when it is not 1. */
-export function calibrationSummary(calibration: Calibration | null): string {
+export function calibrationSummary(calibration: Calibration | null, write: (text: string) => string = String): string {
   if (!calibration) return "Pixels";
   const base = calibration.mode === "known"
-    ? `${formatMeasure(calibration.pixelLength)} px = ${formatLength(calibration.realLength, calibration.unit)}`
-    : `${formatLength(calibration.realLength, calibration.unit)} per pixel`;
-  return calibration.aspect === 1 ? base : `${base}, aspect ${formatMeasure(calibration.aspect)}`;
+    ? `${write(formatMeasure(calibration.pixelLength))} px = ${write(formatLength(calibration.realLength, calibration.unit))}`
+    : `${write(formatLength(calibration.realLength, calibration.unit))} per pixel`;
+  return calibration.aspect === 1 ? base : `${base}, aspect ${write(formatMeasure(calibration.aspect))}`;
 }
 
 /** The size of one pixel: `0.25 µm`, or `0.1 × 0.2 mm` when it is not square. */
-export function pixelSizeText(scale: Scale): string {
-  return scale.x === scale.y ? formatLength(scale.x, scale.unit) : `${formatMeasure(scale.x)} × ${formatLength(scale.y, scale.unit)}`;
+export function pixelSizeText(scale: Scale, write: (text: string) => string = String): string {
+  return scale.x === scale.y ? write(formatLength(scale.x, scale.unit)) : `${write(formatMeasure(scale.x))} × ${write(formatLength(scale.y, scale.unit))}`;
 }
 
 /** A positive number, with or without the field's unit after it; NaN otherwise. */
@@ -80,10 +81,10 @@ export function calibrationRows(options: CalibrationViewOptions): RowPart[] {
     options.apply(next === "document" ? null : next === "pixels" ? (target === "image" ? "pixels" : null) : startCalibration(next, current));
   }, { tip: target === "image" ? "Lengths and areas of this image are reported in these units; pixels never change." : "The calibration of images that follow the document's default." }));
   if (own && own !== "pixels") rows.push(...fieldRows(own, options));
-  else if (choice === "document") rows.push(readRow("Default", calibrationSummary(options.documentDefault), "Set the default with nothing selected."));
+  else if (choice === "document") rows.push(readRow("Default", calibrationSummary(options.documentDefault, numberText), "Set the default with nothing selected."));
   if (options.result) {
     const { scale, widthPx, heightPx } = options.result;
-    rows.push(readRow("Pixel size", pixelSizeText(scale)), readRow("Size", `${formatMeasure(widthPx * scale.x)} × ${formatLength(heightPx * scale.y, scale.unit)}`));
+    rows.push(readRow("Pixel size", pixelSizeText(scale, numberText)), readRow("Size", `${numberText(formatMeasure(widthPx * scale.x))} × ${numberText(formatLength(heightPx * scale.y, scale.unit))}`));
   }
   return rows;
 }
@@ -101,7 +102,7 @@ function fieldRows(calibration: Calibration, options: CalibrationViewOptions): R
     rows.push(unitRow(label, calibration[key], unit, (value, u) => (u ? formatLength(value, u) : formatMeasure(value)), parsePositive, (value) => change({ [key]: value }, label.toLowerCase()), tip));
   };
   if (calibration.mode === "known" && calibration.line !== undefined) {
-    rows.push(readRow("Pixel length", `${formatMeasure(calibration.pixelLength)} px`, "The length of the line, in pixels along x of the original image; it follows the line."), readRow("From line", options.followedLine ?? "Removed"));
+    rows.push(readRow("Pixel length", numberText(`${formatMeasure(calibration.pixelLength)} px`), "The length of the line, in pixels along x of the original image; it follows the line."), readRow("From line", options.followedLine ?? "Removed"));
     field("Real length", "realLength", calibration.unit, "The real length of the line, such as the length printed on a scale bar.");
   } else if (calibration.mode === "known") {
     field("Pixel length", "pixelLength", "px", "A distance on the original image, in pixels along x, such as a scale bar.");

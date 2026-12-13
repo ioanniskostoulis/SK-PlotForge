@@ -3,6 +3,7 @@
 // headings with designations, the Long Name and Units rows, its rows and a workbook's sheet tabs) on a translucent panel, and the inspector's
 // Data mode (the file, how it is read, its named ranges, the chosen column and its placement). The file is read-only,
 // shown as it is: columns by letter, rows by number. Names of its cells, read options and placement are the document's.
+import { numberText } from "forge-shell/app/formats";
 import type { RowPart, SectionPart } from "forge-shell/app/parts";
 import { drawIcon } from "forge-shell/app/canvas-icons";
 import { roleFont } from "forge-shell/app/fonts";
@@ -438,9 +439,9 @@ export function dataSections(host: DataSectionsHost, link: ProjectData, others: 
     key: "subject", title: "Worksheet", place: "properties",
     rows: [...host.actions(loaded?.table ?? null), name, file, status, relink,
       readRow("Format", DATA_FORMAT_LABELS[link.source.format]),
-      readRow("Rows", loaded ? loaded.table.rows.toLocaleString("en") : "—"),
-      readRow("Columns", loaded ? String(loaded.table.columns.length) : "—"),
-      readRow("File size", host.fileSize(link.source.bytes))],
+      readRow("Rows", loaded ? numberText(loaded.table.rows) : "—"),
+      readRow("Columns", loaded ? numberText(loaded.table.columns.length) : "—"),
+      readRow("File size", numberText(host.fileSize(link.source.bytes)))],
     groups: [{
       key: "placement", title: "Placement", folded: true,
       rows: placementRows({ noun: "the worksheet", box: link, min: { width: SHEET.minWidth, height: SHEET.minHeight }, apply: (key, value) => host.place(link.id, { [key]: value }) }),
@@ -500,11 +501,11 @@ function readingSection(host: DataSectionsHost, link: ProjectData, state: DataSt
 /** The chosen column, by its letter: what was read in it. */
 function columnSection(column: DataColumn, table: DataTable): SectionPart {
   const kind = { number: "Numbers", date: "Dates", text: "Text", empty: "Empty" }[column.kind];
-  const stat = (value: number | null) => (value === null ? "—" : column.kind === "date" ? formatDate(value) : formatMeasure(value));
+  const stat = (value: number | null) => (value === null ? "—" : column.kind === "date" ? formatDate(value) : numberText(formatMeasure(value)));
   const rows: RowPart[] = [readRow("Kind", kind)];
   if (column.stats.count) {
     const { stats } = column;
-    rows.push(readRow("Count", String(stats.count)), readRow("Missing", String(stats.missing)), readRow("Min", stat(stats.min)), readRow("Max", stat(stats.max)));
+    rows.push(readRow("Count", numberText(stats.count)), readRow("Missing", numberText(stats.missing)), readRow("Min", stat(stats.min)), readRow("Max", stat(stats.max)));
     if (column.kind !== "date") rows.push(readRow("Mean", stat(stats.mean)), readRow("SD", stat(stats.sd)));
   }
   return { key: "column", title: `Column ${columnLetters(table.columns.indexOf(column))}`, place: "properties", rows };

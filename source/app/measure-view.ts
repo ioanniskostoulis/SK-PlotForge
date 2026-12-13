@@ -2,6 +2,8 @@
 // The Measure pane, drawn by the shell in its menu mode: the Measurements (Measure, the OD standard, what Measure takes and
 // Limit to threshold) and the Density standard in its menu, the selected image's regions in its one sub-pane. The menu is
 // made once; a row that does not apply to the selection is greyed, and `render` updates the controls in place.
+import { numberText } from "forge-shell/app/formats";
+import { readNumbers, ungrouped } from "./fields";
 import { createButton, createButtonRow, createCheckbox, createDropDown, createTextField, createValueRow, setButtonState, setDropDownValue } from "forge-shell/app/controls";
 import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
 import { shortcutText } from "forge-shell/app/menus";
@@ -203,12 +205,13 @@ export class MeasurePane {
     } else {
       const fitted = fitDensity(standard);
       const [a, b, c] = fitted.coefficients;
-      const term = (k: number, text: string) => ` ${k < 0 ? "−" : "+"} ${formatMeasure(Math.abs(k))}${text}`;
-      this.equation.set(`${formatMeasure(a)}${term(b, " v")}${c === undefined ? "" : term(c, " v²")}`);
-      setTip(this.rows.equation.control, `${describeFit(fitted, standard.points.length, formatMeasure)}. Grey values outside the standard's range are extrapolated.`);
-      this.rSquared.set(formatMeasure(fitted.rSquared));
+      const written = (value: number) => numberText(formatMeasure(value));
+      const term = (k: number, text: string) => ` ${k < 0 ? "−" : "+"} ${written(Math.abs(k))}${text}`;
+      this.equation.set(`${written(a)}${term(b, " v")}${c === undefined ? "" : term(c, " v²")}`);
+      setTip(this.rows.equation.control, `${describeFit(fitted, standard.points.length, written)}. Grey values outside the standard's range are extrapolated.`);
+      this.rSquared.set(written(fitted.rSquared));
       setTip(this.rows.rSquared.control, "1 − residual over total sum of squares of the standard's points.");
-      this.greyRange.set(`${formatMeasure(fitted.low)} to ${formatMeasure(fitted.high)}`);
+      this.greyRange.set(`${written(fitted.low)} to ${written(fitted.high)}`);
       setTip(this.rows.greyRange.control, "The grey values the standard covers; outside them the fit is extrapolated.");
     }
     setDropDownValue(this.fit, standard.fit);
@@ -217,7 +220,7 @@ export class MeasurePane {
   }
   /** The section's rows with a field for each point of the standard, drawn again only when the points change. */
   private drawPoints(points: readonly DensityStandard["points"][number][], enabled: boolean, standard?: DensityStandard): void {
-    const signature = JSON.stringify(points);
+    const signature = JSON.stringify([points, numberText(1.5)]);
     if (signature === this.pointsShown || !this.pane) return;
     this.pointsShown = signature;
     const r = this.rows, fixed: MenuRow[] = [r.actions, r.equation, r.rSquared, r.greyRange, r.fit];
@@ -226,11 +229,11 @@ export class MeasurePane {
     const fields: MenuRow[] = points.map((point, index) => ({
       label: `Point ${index + 1}`, disabled: !enabled,
       control: createTextField({
-        label: `Point ${index + 1}`, type: "text", value: `${point.grey} ${point.od}`, width: "fill", disabled: false,
+        label: `Point ${index + 1}`, type: "text", value: `${ungrouped(point.grey)} ${ungrouped(point.od)}`, width: "fill", disabled: false,
         tip: "A grey value of the standard and its known optical density, separated by a space.",
-        validate: (text) => { const parts = text.trim().split(/[\s,]+/).map(Number); return parts.length === 2 && parts.every(Number.isFinite) && parts[0] >= 0; },
+        validate: (text) => { const parts = readNumbers(text); return parts.length === 2 && parts.every(Number.isFinite) && parts[0] >= 0; },
         onCommit: (text) => {
-          const [grey, od] = String(text).trim().split(/[\s,]+/).map(Number);
+          const [grey, od] = readNumbers(String(text));
           if (standard) this.host.setDensity({ ...standard, points: standard.points.map((item, i) => (i === index ? { grey, od } : item)) });
         },
       }).element,

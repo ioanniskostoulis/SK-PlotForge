@@ -6,6 +6,7 @@
 // SSE, RMSE and the points, with Copy and the residual plot). A fit belongs to its series and is computed from the
 // series' cells on every change, so what is shown is always the fit as it is now. It replaces the Fits pane of
 // 2026-11-18, which stood beside Results.
+import { numberText, readNumber } from "forge-shell/app/formats";
 import type { DataColourControlOptions } from "forge-shell/app/data-colour";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import type { RowPart, SectionPart } from "forge-shell/app/parts";
@@ -160,7 +161,7 @@ export function seriesFitRows(given: FittingHost, plot: ProjectPlot, series: Plo
         const actions = lineOf(fit);
         return {
           id: fit.id, name: `${index + 1}. ${modelName(fit)}`,
-          detail: result === null ? "" : typeof result === "string" ? "Not drawn" : result.r2 !== null ? `R² ${result.r2.toFixed(4)}` : "",
+          detail: result === null ? "" : typeof result === "string" ? "Not drawn" : result.r2 !== null ? `R² ${numberText(result.r2.toFixed(4))}` : "",
           select: actions.select, hover: actions.hover,
           menu: () => [{ label: fit.enabled ? "Hide" : "Show", action: () => host.editSeries((target) => { const found = target.fits.find((item) => item.id === fit.id); if (found) found.enabled = !fit.enabled; }) }, ...actions.menu()],
         };
@@ -218,9 +219,9 @@ function modelSections(host: FittingHost, fit: SeriesFit, result: FitResult | st
   if (isSmoothing(fit.kind)) return model();
   rows.push(selectRow<FitWeights>("Weights", FIT_WEIGHTS.map((value) => [value, FIT_WEIGHT_NAMES[value]] as const), fit.weights ?? "none", (next) => set({ weights: next === "none" ? undefined : next }),
     { tip: "How much each point counts: all alike, by 1/y as counts are (Poisson), or by 1/y² for an error that grows with y." }));
-  const end = (label: "From x" | "To x", value: number | null | undefined, which: "from" | "to") => textRow(host, label, value == null ? (which === "from" ? "First point" : "Last point") : fitNumber(value), value == null ? "" : String(value),
-    (text) => (!text || Number.isFinite(Number(text.replace("−", "-"))) ? null : `${label} takes a number, or nothing for the ${which === "from" ? "first" : "last"} point.`),
-    (text) => set({ [which]: text ? Number(text.replace("−", "-")) : undefined }), "Fit only the points with x in this range; empty takes the data's end.");
+  const end = (label: "From x" | "To x", value: number | null | undefined, which: "from" | "to") => textRow(host, label, value == null ? (which === "from" ? "First point" : "Last point") : numberText(fitNumber(value)), value == null ? "" : numberText(value),
+    (text) => (!text || Number.isFinite(readNumber(text)) ? null : `${label} takes a number, or nothing for the ${which === "from" ? "first" : "last"} point.`),
+    (text) => set({ [which]: text ? readNumber(text) : undefined }), "Fit only the points with x in this range; empty takes the data's end.");
   rows.push(end("From x", fit.from, "from"), end("To x", fit.to, "to"));
   // Each parameter's starting value (empty: the model's own guess from the data) and whether it is held there.
   const names = fitParameterNames(fit);
@@ -229,10 +230,10 @@ function modelSections(host: FittingHost, fit: SeriesFit, result: FitResult | st
   const starts: RowPart[] = [], holds: RowPart[] = [];
   for (const name of names) {
     const given = fit.fixed?.[name] ?? fit.start?.[name];
-    starts.push(textRow(host, `Start ${name}`, given === undefined ? "Auto" : fitNumber(given), given === undefined ? "" : String(given),
-      (text) => (!text || /^auto$/i.test(text) || Number.isFinite(Number(text.replace("−", "-"))) ? null : `The start of ${name} is a number, or empty for the model's guess.`),
+    starts.push(textRow(host, `Start ${name}`, given === undefined ? "Auto" : numberText(fitNumber(given)), given === undefined ? "" : numberText(given),
+      (text) => (!text || /^auto$/i.test(text) || Number.isFinite(readNumber(text)) ? null : `The start of ${name} is a number, or empty for the model's guess.`),
       (text) => edit((current) => {
-        const value = !text || /^auto$/i.test(text) ? null : Number(text.replace("−", "-"));
+        const value = !text || /^auto$/i.test(text) ? null : readNumber(text);
         const begun = { ...(current.start ?? {}) }, fixed = { ...(current.fixed ?? {}) };
         if (value === null) delete begun[name]; else begun[name] = value;
         if (name in fixed) { if (value === null) delete fixed[name]; else fixed[name] = value; }
@@ -303,25 +304,26 @@ function labelRows(fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): Ro
 
 /** Each fitted parameter with its standard error; its 95% interval is in the tip. */
 function parameterRows(result: FitResult): RowPart[] {
-  return (result.parameters ?? []).map((p) => readRow(p.name, p.fixed ? `${number(p.value)} (held)` : `${number(p.value)} ± ${number(p.se)}`,
-    p.fixed ? `${p.name} is held at ${number(p.value)}.` : `${p.name} = ${number(p.value)}, standard error ${number(p.se)}; 95% interval ${number(p.low)} to ${number(p.high)}.`));
+  const written = (value: number | null | undefined) => numberText(number(value));
+  return (result.parameters ?? []).map((p) => readRow(p.name, p.fixed ? `${written(p.value)} (held)` : `${written(p.value)} ± ${written(p.se)}`,
+    p.fixed ? `${p.name} is held at ${written(p.value)}.` : `${p.name} = ${written(p.value)}, standard error ${written(p.se)}; 95% interval ${written(p.low)} to ${written(p.high)}.`));
 }
 
 function resultsRows(host: FittingHost, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void, parameters: readonly RowPart[]): RowPart[] {
   const rows: RowPart[] = [buttonRow([{ label: "Copy", disabled: typeof result === "string" || isSmoothing(fit.kind), tip: "Copy the parameters and statistics as text, to paste into a spreadsheet.", onClick: () => host.copy(fitTableText(host.name, fit, result), "the fit's parameters and statistics") }])];
   if (typeof result === "string") return [...rows, readRow("Status", "Not drawn", result)];
   if (result.note) rows.push(readRow("Note", result.note, result.note));
-  if (isSmoothing(fit.kind)) return [...rows, readRow("Points", String(result.count))];
+  if (isSmoothing(fit.kind)) return [...rows, readRow("Points", numberText(result.count))];
   if (result.equation) rows.push(readRow("Equation", result.equation, result.equation));
   rows.push(...parameters);
   const s = result.statistics;
   if (s) {
     for (const [label, value, tip] of [
-      ["R²", r2Text(s.r2), "The share of the data's variance the fit explains: 1 − SSE over the total sum of squares."],
-      ["Adjusted R²", r2Text(s.adjR2), "R² allowing for the number of parameters fitted."],
-      ["SSE", number(s.sse), "The sum of the squared residuals (weighted, with weights)."],
-      ["RMSE", number(s.rmse), "The residuals' root mean square, over the degrees of freedom."],
-      ["Points", `${s.n}, ${s.dof} free`, "The points fitted, and the degrees of freedom: points less the parameters fitted."],
+      ["R²", numberText(r2Text(s.r2)), "The share of the data's variance the fit explains: 1 − SSE over the total sum of squares."],
+      ["Adjusted R²", numberText(r2Text(s.adjR2)), "R² allowing for the number of parameters fitted."],
+      ["SSE", numberText(number(s.sse)), "The sum of the squared residuals (weighted, with weights)."],
+      ["RMSE", numberText(number(s.rmse)), "The residuals' root mean square, over the degrees of freedom."],
+      ["Points", `${numberText(s.n)}, ${numberText(s.dof)} free`, "The points fitted, and the degrees of freedom: points less the parameters fitted."],
     ] as const) rows.push(readRow(label, value, tip));
   }
   rows.push(checkRow("Plot residuals", fit.residuals, (on) => set({ residuals: on }), { tip: "Draw each point's residual, y less the fit, in a small plot under this one, against the same x." }));

@@ -3,6 +3,7 @@
 // Height in that order, whole pixels with "px" after them, each a field when it can be changed and a plain row when it
 // cannot (an image's size is its pixels; a selection's box is read from its objects). An image adds its Angle, the turn
 // its lever gives it.
+import { numberText } from "forge-shell/app/formats";
 import type { RowPart } from "forge-shell/app/parts";
 import { readRow, unitRow } from "./fields";
 
@@ -42,7 +43,7 @@ export function placementRows(options: PlacementOptions): RowPart[] {
   };
   for (const key of KEYS) {
     const label = LABELS[key], tip = options.tips?.[key] ?? standard[key];
-    if (!editable.has(key)) { rows.push(readRow(label, px(box[key]), tip)); continue; }
+    if (!editable.has(key)) { rows.push(readRow(label, numberText(px(box[key])), tip)); continue; }
     const min = key === "width" ? options.min?.width ?? 1 : key === "height" ? options.min?.height ?? 1 : -Infinity;
     rows.push(unitRow(label, box[key], "px", px,
       (text) => { const match = /^\s*(-?\d+(?:\.\d+)?)\s*(px)?\s*$/i.exec(text); const value = match ? Math.round(Number(match[1])) : NaN; return value >= min ? value : NaN; },

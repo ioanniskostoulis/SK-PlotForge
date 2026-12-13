@@ -2,6 +2,7 @@
 // The inspector's rows as the shell's parts (`forge-shell/app/parts`): spec helpers that fill the keys that are the same
 // throughout the inspector and return a `RowPart` for a section's `rows`. They draw nothing; the shell draws each row
 // with its controls.ts builder, each with its `tip`.
+import { numberText, plainNumber } from "forge-shell/app/formats";
 import type { RowPart } from "forge-shell/app/parts";
 import type { RenameOptions } from "forge-shell/app/rename";
 
@@ -33,6 +34,17 @@ export function drawnPart<T = unknown>(id: string): T | null {
 /** The row's drawn button `index`, for a menu to open under; null before the row is drawn. */
 export function buttonOf(id: string, index: number): HTMLElement | null {
   return [...(elementOf(partOf(id))?.querySelectorAll("button") ?? [])][index] ?? null;
+}
+
+// MARK: two numbers in one field
+
+/** A number with the decimal mark chosen in Settings and no grouping: a space may part it from the next one. */
+export const ungrouped = (value: number): string => String(value).replace(".", numberText(1.5).charAt(1));
+
+/** Numbers as typed, parted by spaces, or by commas when nothing else parts them; NaN for one that cannot be read. */
+export function readNumbers(text: string): number[] {
+  const trimmed = text.trim(), spaced = trimmed.split(/,?[\s;]+,?/);
+  return (spaced.length > 1 ? spaced : trimmed.split(",")).map((part) => Number(plainNumber(part) || NaN));
 }
 
 // MARK: rows
