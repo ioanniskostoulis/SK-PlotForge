@@ -7,13 +7,13 @@ import { withinImage, type Raster } from "./raster";
 /** The most pixels written at once; a larger image is exported a region at a time. */
 export const MAX_XY_PIXELS = 5_000_000;
 
-/** The pixels a region covers (the whole image without one), or a sentence when there are none or too many. */
-export function xyProblem(raster: Raster, region: Uint8Array | null): string | null {
+/** The pixels a region covers (the whole image without one), or a sentence when there are none or too many; `write` writes its counts. */
+export function xyProblem(raster: Raster, region: Uint8Array | null, write: (count: number) => string = String): string | null {
   region = withinImage(raster, region);
   let n = raster.widthPx * raster.heightPx;
   if (region) { n = 0; for (const inside of region) n += inside; }
   if (!n) return "The region covers no pixel centre.";
-  if (n > MAX_XY_PIXELS) return `That is ${n.toLocaleString("en")} pixels, more than ${MAX_XY_PIXELS.toLocaleString("en")}. Select a smaller region.`;
+  if (n > MAX_XY_PIXELS) return `That is ${write(n)} pixels, more than ${write(MAX_XY_PIXELS)}. Select a smaller region.`;
   return null;
 }
 

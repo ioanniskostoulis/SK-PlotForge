@@ -21,14 +21,8 @@ The shell draws the field; PlotForge reads what is typed.
 
 | Reader | What it reads | Card |
 | --- | --- | --- |
-| calibration-view.ts `parsePositive`, its own Unit drop-down | Calibration lengths and pixel size | OPEN-154 |
-| inspector.ts `parsePx`, `parseValue`; step-wording.ts `parseNumber` | Step values (pixels, grey values, numbers with a unit) | OPEN-154 |
-| placement-view.ts (two patterns) | X, Y, width, height and angle | OPEN-154 |
-| roi-view.ts (one pattern) | Region X, Y, width and height | OPEN-154 |
-| data-view.ts (one pattern) | Skip rows | OPEN-154 |
-| inspector.ts label position, fields.ts `readNumbers` | Two numbers in one field (At), and number lists | OPEN-154, OPEN-188 |
-| step-wording.ts `parseKernel` | A filter kernel: decimal point only, since a comma parts its numbers | OPEN-188 |
-| plot-view.ts `parseAxisValue`, `parseAxisDate` | Axis ends and steps; a date only as 2026-03-01 | OPEN-188 |
+| fields.ts `readNumbers`; plot-view.ts `typedTicks` | Numbers parted by spaces (a manual grid, linked ticks), each read by the shell's `readNumber` | app's own: the shell has no list of numbers |
+| step-wording.ts `parseKernel` | A filter kernel: decimal point only, since a comma parts its numbers | app's own |
 | display-view.ts `parseStops` | Custom lookup table colours | app's own: `#rrggbb` lists |
 | main.ts Terminal parsers (`signed`, `positive`, `parseAxisValue`) | Command values, always with a decimal point | app's own: the Terminal keeps the point |
 
@@ -36,16 +30,13 @@ The shell draws the field; PlotForge reads what is typed.
 
 | Where | What | Card |
 | --- | --- | --- |
-| main.ts, engine/coordinates.ts `toLocaleString("en")` | Row and pixel counts in Messages | OPEN-188 |
-| main.ts `maskReport` | The masked share in a Messages line | OPEN-188 |
-| engine `formatDate`, plot ticks | Dates in the worksheet and on axes, year first | OPEN-188 (figures and CSV keep it) |
-| Summaries of several numbers passed to `numberText` as one text | Only the first number follows the format (image size, calibration size) | OPEN-188 |
+| engine `formatDate`, plot ticks | Dates in worksheet cells and figures, year first | a figure, a saved document and the CSV keep it |
+| Sentences made for Messages and the Terminal alike (`WriteNumber` in main.ts) | The Terminal's copy | the Terminal keeps the point |
 
 ## Shell parts not yet taken
 
 | App's own | Shell part | Card |
 | --- | --- | --- |
-| main.ts Settings calibration: a number and a Unit choice | a number with a unit | OPEN-187 |
 | Images and plots exported with no preview | the export window (`ExportHost.window`) | OPEN-189 |
 
 ## Drawing and maths the shell does not do

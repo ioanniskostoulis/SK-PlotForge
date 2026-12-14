@@ -102,8 +102,7 @@ export function regionRows(options: Pick<RoiViewOptions, "image" | "result" | "s
     for (const [key, label, tip] of [["x", "X", "The left edge, in pixels of the result of the steps."], ["y", "Y", "The top edge, in pixels of the result of the steps."],
       ["width", "Width", "The width, in pixels."], ["height", "Height", "The height, in pixels."]] as const) {
       const positive = key === "width" || key === "height";
-      rows.push(unitRow(label, roi[key], "px", (value, unit) => `${formatMeasure(value)} ${unit}`,
-        (text) => { const match = /^\s*(-?\d*\.?\d+)\s*(px)?\s*$/i.exec(text); const value = match ? Number(match[1]) : NaN; return positive && !(value > 0) ? NaN : value; },
+      rows.push(unitRow(label, roi[key], "px", (value, unit) => `${formatMeasure(value)} ${unit}`, { units: ["px"], ...(positive ? { above: 0 } : {}) },
         (value) => options.change(roi.id, { [key]: value } as Partial<Roi>), tip));
     }
   }

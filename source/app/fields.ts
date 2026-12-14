@@ -2,8 +2,9 @@
 // The inspector's rows as the shell's parts (`forge-shell/app/parts`): spec helpers that fill the keys that are the same
 // throughout the inspector and return a `RowPart` for a section's `rows`. They draw nothing; the shell draws each row
 // with its controls.ts builder, each with its `tip`.
-import { numberText, plainNumber } from "forge-shell/app/formats";
+import { dateText, numberText, plainNumber, readDate, readNumber } from "forge-shell/app/formats";
 import type { RowPart } from "forge-shell/app/parts";
+import { parseQuantity } from "forge-shell/app/quantity";
 import type { RenameOptions } from "forge-shell/app/rename";
 
 // MARK: drawn rows
@@ -41,10 +42,24 @@ export function buttonOf(id: string, index: number): HTMLElement | null {
 /** A number with the decimal mark chosen in Settings and no grouping: a space may part it from the next one. */
 export const ungrouped = (value: number): string => String(value).replace(".", numberText(1.5).charAt(1));
 
-/** Numbers as typed, parted by spaces, or by commas when nothing else parts them; NaN for one that cannot be read. */
+/** Numbers as typed, parted by spaces, or by commas when the decimal mark is a point and nothing else parts them; NaN for one that cannot be read. */
 export function readNumbers(text: string): number[] {
   const trimmed = text.trim(), spaced = trimmed.split(/,?[\s;]+,?/);
-  return (spaced.length > 1 ? spaced : trimmed.split(",")).map((part) => Number(plainNumber(part) || NaN));
+  return (spaced.length > 1 || ungrouped(1.5).includes(",") ? spaced : trimmed.split(",")).map(readNumber);
+}
+
+// MARK: dates
+
+/** A worksheet's or axis' date (milliseconds in UTC, as cells are read) in the format chosen in Settings, with its time when it is not midnight. */
+export function utcDateText(value: number): string {
+  const date = new Date(value), time = date.toISOString().slice(11, 19).replace(/:00$/, "");
+  return `${dateText(new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))}${time === "00:00" ? "" : ` ${time}`}`;
+}
+
+/** A date typed in the chosen format, or year first, with a time if there is one, as milliseconds in UTC; NaN when it cannot be read. */
+export function readUtcDate(text: string): number {
+  const date = readDate(text);
+  return date ? Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()) : NaN;
 }
 
 // MARK: rows
@@ -106,10 +121,51 @@ export function textValueRow(label: string, value: string, check: (text: string)
   };
 }
 
-/** A number field with its unit inside the value; text `parse` cannot read turns its border red and is not applied. */
-export function unitRow(label: string, value: number, unit: string, format: (value: number, unit: string) => string, parse: (text: string, unit: string) => number, apply: (value: number) => void, tip: string | null = null): RowPart {
-  return { part: "unit", spec: { label, value, unit, width: "fill", disabled: false, tip, format, parse, onCommit: apply } };
+/** What a number with a unit may be, beyond a number its unit converts to. */
+export interface QuantityLimits {
+  /** Rounded to a whole number. */
+  whole?: boolean;
+  /** The least value taken, in the field's unit. */
+  least?: number;
+  /** The value must be greater than this, in the field's unit. */
+  above?: number;
+  /** The only units taken; every unit that converts to the field's when left out. */
+  units?: readonly string[];
 }
+
+/** Typed text in plain form as a number in `unit`, within `limits`; NaN for one that cannot be read or is refused. */
+export function readQuantity(text: string, unit: string, limits: QuantityLimits = {}): number {
+  const read = parseQuantity(text, unit, limits.units ? { units: limits.units } : {});
+  const value = limits.whole ? Math.round(read) : read;
+  return value < (limits.least ?? -Infinity) || value <= (limits.above ?? -Infinity) ? NaN : value;
+}
+
+/** Why a number that reads is refused by its limits; null when the limits are not the reason (the shell then says why). */
+export function limitReason(text: string, unit: string, limits: QuantityLimits): string | null {
+  const plain = plainNumber(text) ?? "";
+  if (!Number.isFinite(parseQuantity(plain, unit, limits.units ? { units: limits.units } : {})) || !Number.isNaN(readQuantity(plain, unit, limits))) return null;
+  const bound = limits.above !== undefined ? `above ${numberText(limits.above)}` : `of ${numberText(limits.least!)} or more`;
+  return `Enter a number ${bound}${unit ? `, in ${unit}` : ""}.`;
+}
+
+/**
+ * A number field with its unit inside the value, read by the shell (`parseQuantity`): a bare number is in the unit shown,
+ * and a unit that converts is taken (`5 mm` in a field in µm). `limits` says what else is refused, with the reason in
+ * Messages. `convert` (a calibration) makes the unit typed the value's own: `apply` then gets it as its second argument,
+ * with the value in the field's unit.
+ */
+export function unitRow(label: string, value: number, unit: string, format: (value: number, unit: string) => string, limits: QuantityLimits, apply: (value: number, typed: string | null) => void, tip: string | null = null, convert = false): RowPart {
+  return {
+    part: "unit",
+    spec: {
+      label, value, unit, width: "fill", disabled: false, tip, format, ...(limits.units ? { units: limits.units } : {}), ...(convert ? { shownIn: null } : {}),
+      parse: (text, own) => readQuantity(text, own, limits), reason: (text, own) => limitReason(text, own, limits), onCommit: (next, typed) => apply(next, typed ?? null),
+    },
+  };
+}
+
+/** The limits of a length in whole pixels. */
+export const WHOLE_PX: QuantityLimits = { whole: true, units: ["px"] };
 
 /** A drop-down of `[value, label]` choices; a held value that is not among them is listed as itself. */
 export function selectRow<T extends string>(label: string, choices: readonly (readonly [T, string])[], value: T, onChoose: (value: T) => void, options: { disabled?: boolean; tip?: string | null } = {}): RowPart {

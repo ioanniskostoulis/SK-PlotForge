@@ -59,11 +59,11 @@ const METHOD_TIPS: Record<ThresholdMethod, string> = {
 /** A mask operation in a few words: `Erode`, `Open × 2`, `Fill holes`. */
 export const operationText = (operation: MaskOperation): string => `${OPERATION_LABELS[operation.kind]}${operation.iterations > 1 ? ` × ${operation.iterations}` : ""}${(operation.count ?? 1) > 1 ? `, count ${operation.count}` : ""}`;
 
-/** A threshold in a few words: `Otsu, light objects`, `Manual 40 to 200`, `None`, with its mask operations after a semicolon. */
-export function thresholdSummary(threshold: Threshold | null): string {
+/** A threshold in a few words: `Otsu, light objects`, `Manual 40 to 200`, `None`, with its mask operations after a semicolon; `write` writes each number (plain in the Terminal). */
+export function thresholdSummary(threshold: Threshold | null, write: (value: number) => string = String): string {
   if (!threshold) return "None";
-  const base = threshold.mode === "manual" ? `Manual ${threshold.low} to ${threshold.high}`
-    : threshold.mode === "colour" ? `${MODEL_LABELS[threshold.model]} ${threshold.ranges.map((range) => `${range[0]}–${range[1]}`).join(", ")}`
+  const base = threshold.mode === "manual" ? `Manual ${write(threshold.low)} to ${write(threshold.high)}`
+    : threshold.mode === "colour" ? `${MODEL_LABELS[threshold.model]} ${threshold.ranges.map((range) => `${write(range[0])}–${write(range[1])}`).join(", ")}`
     : `${THRESHOLD_LABELS[threshold.mode]}, ${OBJECT_LABELS[threshold.objects].toLowerCase()}`;
   return threshold.operations?.length ? `${base}; ${threshold.operations.map(operationText).join(", ").toLowerCase()}` : base;
 }

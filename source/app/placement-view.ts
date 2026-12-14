@@ -5,7 +5,7 @@
 // its lever gives it.
 import { numberText } from "forge-shell/app/formats";
 import type { RowPart } from "forge-shell/app/parts";
-import { readRow, unitRow } from "./fields";
+import { readRow, unitRow, WHOLE_PX } from "./fields";
 
 export type PlacementKey = "x" | "y" | "width" | "height";
 export type PlacementBox = Record<PlacementKey, number>;
@@ -44,15 +44,12 @@ export function placementRows(options: PlacementOptions): RowPart[] {
   for (const key of KEYS) {
     const label = LABELS[key], tip = options.tips?.[key] ?? standard[key];
     if (!editable.has(key)) { rows.push(readRow(label, numberText(px(box[key])), tip)); continue; }
-    const min = key === "width" ? options.min?.width ?? 1 : key === "height" ? options.min?.height ?? 1 : -Infinity;
-    rows.push(unitRow(label, box[key], "px", px,
-      (text) => { const match = /^\s*(-?\d+(?:\.\d+)?)\s*(px)?\s*$/i.exec(text); const value = match ? Math.round(Number(match[1])) : NaN; return value >= min ? value : NaN; },
-      (value) => apply!(key, value), tip));
+    const least = key === "width" || key === "height" ? { least: options.min?.[key] ?? 1 } : {};
+    rows.push(unitRow(label, box[key], "px", px, { ...WHOLE_PX, ...least }, (value) => apply!(key, value), tip));
   }
   if (options.angle) {
     const turn = options.angle;
-    rows.push(unitRow("Angle", turn.value, "°", (value) => `${Math.round(value * 100) / 100}°`,
-      (text) => { const match = /^\s*(-?\d+(?:\.\d+)?)\s*°?\s*$/.exec(text); return match ? Number(match[1]) : NaN; },
+    rows.push(unitRow("Angle", turn.value, "°", (value, unit) => (unit === "°" ? `${Math.round(value * 100) / 100}°` : `${Math.round(value * 10000) / 10000} ${unit}`), {},
       (value) => turn.apply(value),
       `How far ${noun} is turned on the work surface, in degrees clockwise; drag the lever above it to turn it, with Shift for 15° steps. Its pixels, regions and measurements are unchanged.`));
   }

@@ -25,8 +25,8 @@ import { bands } from "../../source/app/threshold-view";
 import { cellText, MEASURE_KEY, tableColumns, tableRows, visibleColumns } from "../../source/app/results-view";
 import type { ResultRow } from "../../source/engine";
 import { shortcutTier } from "forge-shell/app/shortcuts";
-import { calibrationSummary, parsePositive, parseUnit, pixelSizeText, startCalibration } from "../../source/app/calibration-view";
-import { ADD_STEP_ITEMS, conversionText, kernelText, parseKernel, parseNumber, STEP_NAMES, stepSummary } from "../../source/app/step-wording";
+import { calibrationSummary, parseUnit, pixelSizeText, startCalibration } from "../../source/app/calibration-view";
+import { ADD_STEP_ITEMS, conversionText, kernelText, parseKernel, STEP_NAMES, stepSummary } from "../../source/app/step-wording";
 import { EXPORT_KEY, IMPORT_KEY, plotMenus, shortcutRegistry, stepMenuLabel, type MenuState } from "../../source/app/menu-bar";
 import { fileSize } from "../../source/app/inspector";
 import { PlotDocument, UNDO_LIMIT } from "../../source/app/plot-document";
@@ -405,16 +405,7 @@ test("PlotForge words its shared commands, menus and Settings as the shell does 
   for (const state of STATES) assert.deepEqual(blockConformance({ blocks: BLOCKS, environment: ENVIRONMENT, catalog: CATALOG, menus: plotMenus(state), settingsPages }), [], JSON.stringify(state));
 });
 
-test("calibration fields take numbers above 0, with or without their unit", () => {
-  assert.equal(parsePositive("0.25", "µm"), 0.25);
-  assert.equal(parsePositive("0.25 µm", "µm"), 0.25);
-  assert.equal(parsePositive("0.25 um", "µm"), 0.25);
-  assert.equal(parsePositive("2e-3 mm", "mm"), 0.002);
-  assert.ok(Number.isNaN(parsePositive("0", "µm")));
-  assert.equal(parsePositive("0.000001", "µm"), 0.000001);
-  assert.ok(Number.isNaN(parsePositive("-1", "µm")));
-  assert.ok(Number.isNaN(parsePositive("3 mm", "µm")));
-  assert.ok(Number.isNaN(parsePositive("abc", "")));
+test("a calibration's unit is one of six", () => {
   assert.equal(parseUnit("um"), "µm");
   assert.equal(parseUnit("in"), "in");
   assert.equal(parseUnit("ft"), null);
@@ -617,8 +608,6 @@ test("filter kernels read as rows of numbers, an odd square, and print back the 
   assert.deepEqual(parseKernel("5"), [5]);
   for (const bad of ["1 2\n3 4", "1 2 3\n4 5\n6 7 8", "a b c\n1 2 3\n4 5 6", ""]) assert.equal(parseKernel(bad), null, bad);
   assert.equal(kernelText([0, 1, 0, 1, -4, 1, 0, 1, 0]), "0 1 0\n1 -4 1\n0 1 0");
-  assert.equal(parseNumber("1.5 px", "px"), 1.5);
-  assert.ok(Number.isNaN(parseNumber("1.5 mm", "px")));
   assert.equal(stepSummary({ id: "s", type: "filter", enabled: true, filter: "median", radius: 2, weight: 0.6, kernel: [], normalize: true }), "radius 2 px");
   assert.equal(stepSummary({ id: "s", type: "filter", enabled: true, filter: "unsharp", radius: 1, weight: 0.6, kernel: [], normalize: true }), "σ 1 px, weight 0.6");
 });

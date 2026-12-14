@@ -74,24 +74,24 @@ export function conversionText(conversions: readonly ImportConversion[]): string
 export const phaseNameIn = (steps: readonly Step[]) => (id: string): string =>
   (steps.find((step) => step.type === "threshold") as Extract<Step, { type: "threshold" }> | undefined)?.phases.find((phase) => phase.id === id)?.name ?? "a removed phase";
 
-/** The parameters of a step in a few words, as the step list shows them beside its name. */
-export function stepSummary(step: Step, nameOf: (imageId: string) => string = (id) => id || "no image", phaseName: (phaseId: string) => string = (id) => id): string {
+/** The parameters of a step in a few words, as the step list shows them beside its name; `write` writes each number (plain in the Terminal). */
+export function stepSummary(step: Step, nameOf: (imageId: string) => string = (id) => id || "no image", phaseName: (phaseId: string) => string = (id) => id, write: (value: number) => string = String): string {
   switch (step.type) {
     case "grey": return GREY_METHOD_LABELS[step.method];
-    case "8-bit": return step.mapping === "minmax" ? MAPPING_LABELS.minmax : `${step.low} to ${step.high}`;
-    case "crop": return `${step.width} × ${step.height} px at ${step.x}, ${step.y}`;
+    case "8-bit": return step.mapping === "minmax" ? MAPPING_LABELS.minmax : `${write(step.low)} to ${write(step.high)}`;
+    case "crop": return `${write(step.width)} × ${write(step.height)} px at ${write(step.x)}, ${write(step.y)}`;
     case "rotate": return TURN_LABELS[step.quarterTurns];
     case "flip": return AXIS_LABELS[step.axis];
-    case "canvas": return `${step.width} × ${step.height} px, image at ${step.x}, ${step.y}`;
-    case "levels": return `${step.black} to ${step.white}, gamma ${step.gamma}`;
+    case "canvas": return `${write(step.width)} × ${write(step.height)} px, image at ${write(step.x)}, ${write(step.y)}`;
+    case "levels": return `${write(step.black)} to ${write(step.white)}, gamma ${write(step.gamma)}`;
     case "invert": return "";
     case "filter":
       if (step.filter === "convolve") { const n = Math.round(Math.sqrt(step.kernel.length)); return `${n} × ${n}${step.normalize && step.kernel.reduce((a, b) => a + b, 0) !== 0 ? ", normalised" : ""}`; }
       if (!FILTER_VALUES[step.filter].length) return "3 × 3";
-      return FILTER_VALUES[step.filter].map((key) => key !== "radius" ? `${key} ${step[key]}` : `${SIGMA_FILTERS.includes(step.filter) ? "σ" : "radius"} ${step.radius} px`).join(", ");
-    case "math": return step.operation === "log" ? MATH_LABELS.log : `${MATH_LABELS[step.operation]} ${step.value}`;
-    case "fill": return `${step.region.name}, value ${step.value}`;
-    case "contrast": return step.method === "normalize" ? `${CONTRAST_LABELS.normalize}, ${step.saturated}% saturated` : CONTRAST_LABELS.equalize;
+      return FILTER_VALUES[step.filter].map((key) => key !== "radius" ? `${key} ${write(step[key])}` : `${SIGMA_FILTERS.includes(step.filter) ? "σ" : "radius"} ${write(step.radius)} px`).join(", ");
+    case "math": return step.operation === "log" ? MATH_LABELS.log : `${MATH_LABELS[step.operation]} ${write(step.value)}`;
+    case "fill": return `${step.region.name}, value ${write(step.value)}`;
+    case "contrast": return step.method === "normalize" ? `${CONTRAST_LABELS.normalize}, ${write(step.saturated)}% saturated` : CONTRAST_LABELS.equalize;
     case "calculator": return `${CALCULATOR_LABELS[step.operation]} ${nameOf(step.imageId)}`;
     case "paste": return `${nameOf(step.imageId)} into ${step.region.name}`;
     case "threshold": return step.phases.length === 1 ? step.phases[0].name : `${step.phases.length} phases`;
@@ -169,11 +169,4 @@ export function parseKernel(text: string): number[] | null {
   if (n % 2 === 0 || rows.some((row) => row.length !== n)) return null;
   const values = rows.flat().map((word) => (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(word) ? Number(word) : NaN));
   return values.every(Number.isFinite) ? values : null;
-}
-
-/** A number, with or without its unit after it; NaN otherwise. */
-export function parseNumber(text: string, unit: string): number {
-  const match = /^\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*(\S*)\s*$/.exec(text);
-  if (!match || (match[2] && match[2] !== unit)) return NaN;
-  return Number(match[1]);
 }

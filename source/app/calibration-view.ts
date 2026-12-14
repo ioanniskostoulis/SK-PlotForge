@@ -4,6 +4,7 @@
 // of one pixel and of the image after its steps). Fields come from the shell's kit.
 import { numberText } from "forge-shell/app/formats";
 import type { RowPart } from "forge-shell/app/parts";
+import { convertQuantity } from "forge-shell/app/quantity";
 import {
   calibrationProblem, directScale, formatLength, formatMeasure, knownLength, LENGTH_UNITS, type Calibration, type ImageCalibration, type LengthUnit, type Scale,
 } from "../engine";
@@ -28,12 +29,13 @@ export function pixelSizeText(scale: Scale, write: (text: string) => string = St
   return scale.x === scale.y ? write(formatLength(scale.x, scale.unit)) : `${write(formatMeasure(scale.x))} × ${write(formatLength(scale.y, scale.unit))}`;
 }
 
-/** A positive number, with or without the field's unit after it; NaN otherwise. */
-export function parsePositive(text: string, unit: string): number {
-  const match = /^\s*(\d*\.?\d+(?:e[-+]?\d+)?)\s*(\S*)\s*$/i.exec(text);
-  if (!match || (match[2] && match[2] !== unit && !(unit === "µm" && match[2] === "um"))) return NaN;
-  const value = Number(match[1]);
-  return value > 0 ? value : NaN;
+/**
+ * A real length as a calibration holds it: `value` is in `unit`, and the unit it was typed in becomes the calibration's
+ * (5000 µm typed as `5 mm` is 5 in mm); null keeps the unit.
+ */
+export function typedLength(value: number, unit: LengthUnit, typed: string | null): Pick<Calibration, "realLength" | "unit"> {
+  const next = (typed && parseUnit(typed)) || unit;
+  return { realLength: next === unit ? value : convertQuantity(value, unit, next), unit: next };
 }
 
 /** A unit as typed: the six units, with `um` for µm. */
@@ -89,7 +91,7 @@ export function calibrationRows(options: CalibrationViewOptions): RowPart[] {
   return rows;
 }
 
-/** The fields of a known length or a scale, then the unit and the aspect ratio. */
+/** The fields of a known length or a scale, then the aspect ratio; the real length carries the unit. */
 function fieldRows(calibration: Calibration, options: CalibrationViewOptions): RowPart[] {
   const rows: RowPart[] = [];
   const change = (patch: Partial<Calibration>, label: string) => {
@@ -98,19 +100,20 @@ function fieldRows(calibration: Calibration, options: CalibrationViewOptions): R
     if (problem) { options.report(`Invalid ${label}. ${problem}`); return; }
     options.apply(next);
   };
-  const field = (label: string, key: "pixelLength" | "realLength" | "aspect", unit: string, tip: string) => {
-    rows.push(unitRow(label, calibration[key], unit, (value, u) => (u ? formatLength(value, u) : formatMeasure(value)), parsePositive, (value) => change({ [key]: value }, label.toLowerCase()), tip));
-  };
+  const write = (value: number, unit: string) => (unit ? formatLength(value, unit) : formatMeasure(value));
+  const pixels = () => rows.push(unitRow("Pixel length", calibration.pixelLength, "px", write, { above: 0, units: ["px"] }, (pixelLength) => change({ pixelLength }, "pixel length"),
+    "A distance on the original image, in pixels along x, such as a scale bar."));
+  const length = (label: string, tip: string) => rows.push(unitRow(label, calibration.realLength, calibration.unit, write, { above: 0, units: LENGTH_UNITS },
+    (value, typed) => change(typedLength(value, calibration.unit, typed), label.toLowerCase()), `${tip} Type a unit to change it: nm, µm, mm, cm, m or in.`, true));
   if (calibration.mode === "known" && calibration.line !== undefined) {
     rows.push(readRow("Pixel length", numberText(`${formatMeasure(calibration.pixelLength)} px`), "The length of the line, in pixels along x of the original image; it follows the line."), readRow("From line", options.followedLine ?? "Removed"));
-    field("Real length", "realLength", calibration.unit, "The real length of the line, such as the length printed on a scale bar.");
+    length("Real length", "The real length of the line, such as the length printed on a scale bar.");
   } else if (calibration.mode === "known") {
-    field("Pixel length", "pixelLength", "px", "A distance on the original image, in pixels along x, such as a scale bar.");
-    field("Real length", "realLength", calibration.unit, "The real length of that distance.");
+    pixels();
+    length("Real length", "The real length of that distance.");
   } else {
-    field("Per pixel", "realLength", calibration.unit, "The real width of one pixel.");
+    length("Per pixel", "The real width of one pixel.");
   }
-  rows.push(selectRow("Unit", LENGTH_UNITS.map((value): [LengthUnit, string] => [value, value]), calibration.unit, (unit) => change({ unit }, "unit")));
-  field("Aspect ratio", "aspect", "", "The height of a pixel over its width; 1 for square pixels.");
+  rows.push(unitRow("Aspect ratio", calibration.aspect, "", write, { above: 0 }, (aspect) => change({ aspect }, "aspect ratio"), "The height of a pixel over its width; 1 for square pixels."));
   return rows;
 }

@@ -11,14 +11,14 @@ import { partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { shortcutText } from "forge-shell/app/menus";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { beginParts, findPartsWith, readNumbers, ungrouped, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow } from "./fields";
+import { beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
 import { placementRows } from "./placement-view";
 import { maskRows, thresholdRows } from "./threshold-view";
 import { displayRows } from "./display-view";
-import { CALCULATOR_LABELS, CALCULATOR_TIPS, STEP_GROUPS, stepGroupItems, AXIS_LABELS, CONTRAST_LABELS, MATH_LABELS, MATH_TIPS, conversionText, FILTER_LABELS, FILTER_TIPS, kernelText, parseKernel, parseNumber, GREY_METHOD_LABELS, MAPPING_LABELS, phaseNameIn, stepName, stepSummary, TURN_LABELS } from "./step-wording";
+import { CALCULATOR_LABELS, CALCULATOR_TIPS, STEP_GROUPS, stepGroupItems, AXIS_LABELS, CONTRAST_LABELS, MATH_LABELS, MATH_TIPS, conversionText, FILTER_LABELS, FILTER_TIPS, kernelText, parseKernel, GREY_METHOD_LABELS, MAPPING_LABELS, phaseNameIn, stepName, stepSummary, TURN_LABELS } from "./step-wording";
 import { dataSections } from "./data-view";
 import { plotSections } from "./plot-view";
 import { regionRows } from "./roi-view";
@@ -151,10 +151,8 @@ export function fileSize(bytes: number): string {
 
 /** Content pixels: whole numbers, with the unit after a space. */
 const formatPx = (value: number, unit: string) => `${Math.round(value)} ${unit}`;
-const parsePx = (text: string) => { const match = /^\s*(-?\d+(?:\.\d+)?)\s*(px)?\s*$/i.exec(text); return match ? Math.round(Number(match[1])) : NaN; };
 /** Grey values: whole numbers without a unit. */
 const formatValue = (value: number) => String(Math.round(value));
-const parseValue = (text: string) => (/^\s*\d+(\.\d+)?\s*$/.test(text) ? Math.round(Number(text)) : NaN);
 /** Gamma: two decimals at most. */
 const formatGamma = (value: number) => String(Math.round(value * 100) / 100);
 /** The gamma slider's range; the field takes any value above 0. */
@@ -479,10 +477,8 @@ export class Inspector {
         current: () => label.text, label: "Label text", validate: (value) => (value.trim() && value.length <= 200 ? null : "Enter some text, at most 200 characters."),
         apply: (value) => this.host.changeLabel(label.id, { text: value }), onError: report,
       }, "Click to change the text."));
-      rows.push(textValueRow("At", `${numberText(formatMeasure(label.x))}, ${numberText(formatMeasure(label.y))} px`,
-        (value) => { const parts = readNumbers(value); return parts.length === 2 && parts.every(Number.isFinite) ? null : "Enter x and y in pixels, separated by a space."; },
-        (value) => { const [x, y] = readNumbers(value); this.host.changeLabel(label.id, { x, y }); }, report,
-        { tip: "The label's left end, at its baseline, in pixels of the result of the steps. Click to type x and y.", editText: `${ungrouped(label.x)} ${ungrouped(label.y)}` }));
+      const place = (key: "x" | "y", tip: string) => unitRow(`${index + 1}. ${key.toUpperCase()}`, label[key], "px", (value, unit) => `${formatMeasure(value)} ${unit}`, { units: ["px"] }, (value) => this.host.changeLabel(label.id, { [key]: value }), tip);
+      rows.push(place("x", "The label's left end, in pixels of the result of the steps."), place("y", "The label's baseline, in pixels of the result of the steps."));
     });
     return { key: "labels", title: "Labels", place: "properties", rows };
   }
@@ -502,7 +498,7 @@ export class Inspector {
       { label: "Remove", disabled: !current, tip: "Remove the current step.", onClick: () => { if (current) this.host.removeStep(current); } },
     ])];
     if (ready?.decoded.conversions.length) rows.push(readRow("On import", conversionText(ready.decoded.conversions), "Import made these changes to reach a grey or RGB image; the file is unchanged."));
-    const details = image.steps.map((step) => (problems.get(step.id) ? "Not run" : stepSummary(step, (id) => doc.image(id)?.name ?? "a missing image", phaseNameIn(image.steps))));
+    const details = image.steps.map((step) => (problems.get(step.id) ? "Not run" : stepSummary(step, (id) => doc.image(id)?.name ?? "a missing image", phaseNameIn(image.steps), numberText)));
     // Each step is a part line: its number and name, its summary; a click, Enter or Space makes it current, a right-click
     // opens its menu (which holds Step enabled), and a drag reorders the list.
     rows.push({
@@ -545,7 +541,7 @@ export class Inspector {
     const report = (message: string) => this.host.report(message, "error");
     const M = maxValue(before.bitDepth);
     const valueField = (label: string, key: string, value: number, unit: string, tip: string) => {
-      rows.push(unitRow(label, value, unit, unit ? formatPx : formatValue, unit ? parsePx : parseValue, (next) => change({ [key]: next } as Partial<Step>), tip));
+      rows.push(unitRow(label, value, unit, unit ? formatPx : formatValue, unit ? WHOLE_PX : { whole: true, least: 0 }, (next) => change({ [key]: next } as Partial<Step>), tip));
     };
     if (step.type === "grey") {
       rows.push(selectRow("Method", Object.entries(GREY_METHOD_LABELS), step.method, (method) => change({ method } as Partial<Step>),
@@ -561,7 +557,7 @@ export class Inspector {
     } else if (step.type === "crop") {
       rows.push(buttonRow([{ label: "Edit on image", onClick: () => this.host.editCrop(),
         tip: "Turn on the Crop tool: the image is shown uncropped with the box; drag the box, an edge or a corner to change it. Esc or the Select tool shows it cropped again." }]));
-      rows.push(readRow("Image", `${before.widthPx} × ${before.heightPx} px`, "The image this step receives; the image stays shown cropped unless the Crop tool is on."));
+      rows.push(readRow("Image", `${numberText(before.widthPx)} × ${numberText(before.heightPx)} px`, "The image this step receives; the image stays shown cropped unless the Crop tool is on."));
       valueField("X", "x", step.x, "px", "The left edge of the rectangle, in pixels of the image this step receives.");
       valueField("Y", "y", step.y, "px", "The top edge of the rectangle, in pixels of the image this step receives.");
       valueField("Width", "width", step.width, "px", "The width of the rectangle, in pixels.");
@@ -569,7 +565,7 @@ export class Inspector {
     } else if (step.type === "rotate") {
       rows.push(selectRow("Angle", Object.entries(TURN_LABELS), String(step.quarterTurns), (turns) => change({ quarterTurns: Number(turns) } as Partial<Step>)));
     } else if (step.type === "canvas") {
-      rows.push(readRow("Image", `${before.widthPx} × ${before.heightPx} px`, "The image this step receives. A canvas of the same size with the image moved is a translation."));
+      rows.push(readRow("Image", `${numberText(before.widthPx)} × ${numberText(before.heightPx)} px`, "The image this step receives. A canvas of the same size with the image moved is a translation."));
       valueField("Width", "width", step.width, "px", "The canvas's width, in pixels.");
       valueField("Height", "height", step.height, "px", "The canvas's height, in pixels.");
       valueField("X", "x", step.x, "px", "Where the image's left edge goes on the canvas; negative cuts the left side off.");
@@ -640,7 +636,7 @@ export class Inspector {
 
   /** A number typed in, with an optional unit, in the shared field layout. */
   private numberRow(value: number, label: string, unit: string, apply: (value: number) => void, tip: string): RowPart {
-    return unitRow(label, value, unit, (v, u) => (u ? `${v} ${u}` : String(v)), parseNumber, apply, tip);
+    return unitRow(label, value, unit, (v, u) => (u ? `${v} ${u}` : String(v)), unit ? { units: [unit] } : {}, apply, tip);
   }
 
   /** A filter step: its kind, then the options that kind reads (`FILTER_VALUES`). */

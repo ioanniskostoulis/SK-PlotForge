@@ -2,7 +2,7 @@
 // Plots in the interface: each is drawn on the work surface as a figure on paper, white with black ink in every
 // appearance, at print size at 100% (plot.ts lays it out in points), and the inspector's Plot mode edits its title,
 // legend, axes, series and placement. The numbers come from the worksheets each time the plot is drawn.
-import { numberText, plainNumber } from "forge-shell/app/formats";
+import { dateReason, formatReason, numberText, readNumber } from "forge-shell/app/formats";
 import type { GroupPart, ListItem, RowPart, SectionPart } from "forge-shell/app/parts";
 
 import { roleFont } from "forge-shell/app/fonts";
@@ -17,10 +17,10 @@ import {
   PT, resolvePlot, AXIS_FORMATS, AXIS_FORMAT_NAMES, type AxisFormat, LABEL_ANGLES, type LabelAngle, axisNumbers, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type SeriesXAxis, rowsText, parseRowsInput, SYMBOL_NAMES, SYMBOL_SHAPES, scaleLabel, SHEET, type AxisScale, minorParts, minorStepFits, tickLabel,
   type CellRange, type LineConnect, type PlotSources, type DrawnSeries, type SeriesData, type FitKind, type FitResult, type SeriesFit,
   pointMarker, chosenPoints, LEGEND_PLACES, LEGEND_BACKS, type LegendPlace, type LegendBack, swapAxes, textFamily, type PlotPart, DEFAULT_FIT, FIT_KINDS, FIT_NAMES, FIT_WINDOWS, hasOrder, isSmoothing, plotSheet, type LineDash, type MeasureText, type PlotAxis, type PlotKind, type PlotScene, type PlotSeries, type ProjectData, type ProjectPlot, type SceneItem,
-  type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey, type AxisLink, linkDefault, linkMap, linkProblem, tickListFromText, strictNumber,
+  type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey, type AxisLink, linkDefault, linkMap, linkProblem, 
 } from "../engine";
 import { placementRows } from "./placement-view";
-import { buttonRow, checkRow, drawnPart, emptyNote, readRow, renameRow, selectRow, textValueRow } from "./fields";
+import { buttonRow, checkRow, drawnPart, emptyNote, readNumbers, readRow, readUtcDate, renameRow, selectRow, textValueRow, ungrouped, utcDateText } from "./fields";
 import { crisp } from "./crisp";
 import { dataColourRow, fitSections, plotColours, seriesFitRows } from "./fitting-view";
 
@@ -238,19 +238,15 @@ export interface PlotSectionsHost {
   measure(): MeasureText;
 }
 
-/** A number typed in a field, or null for empty or "auto"; NaN when it cannot be read. */
-/** A date typed for a date axis' end: 2026-03-01, or with a time, 2026-03-01 14:30, in UTC as the cells are read; NaN otherwise. */
-export function parseAxisDate(text: string): number | null {
-  const trimmed = text.trim();
-  if (!trimmed || /^auto$/i.test(trimmed)) return null;
-  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(trimmed);
-  return match ? Date.UTC(+match[1], +match[2] - 1, +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0)) : NaN;
-}
+/** A value typed for an axis, by `read`: null for empty or "auto", NaN when it cannot be read. */
+const typedAxis = (text: string, read: (text: string) => number): number | null => (/^\s*(auto)?\s*$/i.test(text) ? null : read(text));
 
-export function parseAxisValue(text: string): number | null {
-  const trimmed = text.trim().replace(/^−/, "-");
-  if (!trimmed || /^auto$/i.test(trimmed)) return null;
-  return /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/i.test(trimmed) ? Number(trimmed) : NaN;
+/** A linked axis' ticks as typed: 1 to 50 numbers parted by spaces, null for empty or auto, or the message of what is wrong. */
+export function typedTicks(text: string): number[] | null | string {
+  if (/^\s*(auto)?\s*$/i.test(text)) return null;
+  const values = readNumbers(text);
+  if (!values.every(Number.isFinite)) return `Enter numbers parted by spaces, such as ${ungrouped(0.5)} ${ungrouped(1.5)}, or leave it empty for auto.`;
+  return values.length > 50 ? "Enter at most 50 ticks." : values;
 }
 
 const AXIS_KEYS = { x: "xAxis", y: "yAxis", y2: "y2Axis", x2: "x2Axis" } as const;
@@ -307,7 +303,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
     ...plot.series.map((series, index) => {
       const points = drawn.find((item) => item.series === series)?.data.xs.length;
       const problem = problems.find((item) => item.series === series);
-      return { target: { kind: "series", series: series.id } as PlotPart, name: `${index + 1}. ${label(series)}`, detail: problem ? "Not drawn" : points !== undefined ? `${points} point${points === 1 ? "" : "s"}` : "" };
+      return { target: { kind: "series", series: series.id } as PlotPart, name: `${index + 1}. ${label(series)}`, detail: problem ? "Not drawn" : points !== undefined ? `${numberText(points)} point${points === 1 ? "" : "s"}` : "" };
     }),
   ];
   // The part a line stands for is marked while it, or a fit or points of it, is chosen.
@@ -418,27 +414,28 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
   const title = textValueRow("Title", shown || "None", () => null,
     (next) => target((item) => { item.title = !next || (column && next === axisTitle({ ...item, title: null }, column)) ? null : next; }), report,
     { tip: column ? `Empty takes the range's name and unit: ${axisTitle({ ...axis, title: null }, column)}.` : "The axis title; empty takes the name and unit of the first series' range, once it is named.", editText: shown });
-  // On a date axis the ends are dates (2026-03-01) and the step is in days, as Excel's date axis.
+  // On a date axis the ends are dates, in the chosen format, and the step is in days, as Excel's date axis.
   const dated = scale.format === "date";
-  const isoOf = (value: number) => new Date(value).toISOString().slice(0, 16).replace("T", " ").replace(/ 00:00$/, "");
-  const shownValue = (field: "min" | "max" | "step", value: number) => (dated && field !== "step" ? isoOf(value) : String(value));
-  const parse = (field: "min" | "max" | "step", text: string) => (dated && field !== "step" ? parseAxisDate(text) : parseAxisValue(text));
   const number = (field: "min" | "max" | "step", text: string, auto: number): RowPart => {
-    const automatic = field === "step" && axis.log ? "decade" : field === "step" && dated ? `${Number((auto / 86400000).toPrecision(6))} d` : scaleLabel(scale, auto);
+    const automatic = field === "step" && axis.log ? "decade" : field === "step" && dated ? `${Number((auto / 86400000).toPrecision(6))} d` : dated ? utcDateText(auto) : scaleLabel(scale, auto);
     const tip = field === "step" ? "The distance between major ticks; empty picks a round step." : `The axis' ${field === "min" ? "start" : "end"}; empty rounds the data's ${field === "min" ? "least" : "greatest"} value out to a major tick.`;
-    const problem = (next: string) => {
-      const value = parse(field, next);
-      return Number.isNaN(value) || (field === "step" && value !== null && value <= 0) ? `Invalid ${text.toLowerCase()}. Enter ${dated && field !== "step" ? "a date such as 2026-03-01" : `a number${field === "step" ? (dated ? " of days above 0" : " above 0") : ""}`}, or leave it empty for auto.` : null;
-    };
-    const apply = (next: string) => target((item) => { item[field] = parse(field, next); });
+    const apply = (value: number | null) => target((item) => { item[field] = value; });
     // A date is typed as text; a number as the shell's stepped value, empty (auto) shown as Auto (the step).
-    if (dated && field !== "step") return textValueRow(text, axis[field] === null ? `Auto (${automatic})` : shownValue(field, axis[field]!), problem, apply, report, { tip, editText: axis[field] === null ? "" : shownValue(field, axis[field]!) });
+    if (dated && field !== "step") {
+      const held = axis[field] === null ? null : utcDateText(axis[field]!);
+      return textValueRow(text, held ?? `Auto (${automatic})`, (next) => (Number.isNaN(typedAxis(next, readUtcDate)) ? `Invalid ${text.toLowerCase()}. ${dateReason(next)} Leave it empty for auto.` : null),
+        (next) => apply(typedAxis(next, readUtcDate)), report, { tip, editText: held ?? "" });
+    }
     return {
       part: "value",
       spec: {
         label: text, type: "number", value: axis[field] ?? "", unit: null, editable: "step", step: 1, width: "fill", disabled: false, tip,
         allowEmpty: true, shownText: (value) => (value === "" ? `Auto (${numberText(automatic)})` : String(value)), editText: (value) => (value === "" ? "" : String(value)),
-        onCommit: (value) => { const next = String(value).trim(), why = problem(next); if (why) { report(why); return false; } apply(next); return true; },
+        onCommit: (value) => {
+          if (field === "step" && value !== "" && Number(value) <= 0) { report(`Invalid step. Enter a number${dated ? " of days" : ""} above 0, or leave it empty for auto.`); return false; }
+          apply(value === "" ? null : Number(value));
+          return true;
+        },
       },
     };
   };
@@ -482,8 +479,8 @@ function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared
   const refuse = (next: AxisLink) => linkProblem(next, main);
   const choose = (next: AxisLink) => { const why = refuse(next); if (why) report(why); else setLink(next); };
   const number = (label: string, value: number, build: (value: number) => AxisLink, tip: string): RowPart => textValueRow(label, numberText(value),
-    (text) => { const read = strictNumber(plainNumber(text) ?? "?"); return read === null ? `Enter a number for the ${label.toLowerCase()}.` : refuse(build(read)); },
-    (text) => setLink(build(strictNumber(plainNumber(text) ?? "?")!)), report, { tip, editText: numberText(value) });
+    (text) => { const read = readNumber(text); return !Number.isFinite(read) ? formatReason(text) ?? `Enter a number for the ${label.toLowerCase()}.` : refuse(build(read)); },
+    (text) => setLink(build(readNumber(text))), report, { tip, editText: numberText(value) });
   const fields: RowPart[] = [];
   switch (link.kind) {
     case "power":
@@ -507,12 +504,12 @@ function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared
   }
   const relation = selectRow<AxisLink["kind"]>("Relation", [["power", "Power"], ["reciprocal", "Reciprocal"], ["factor-offset", "Factor and offset"], ["composition", "Composition"], ["formula", "Formula"]], link.kind,
     (kind) => choose(linkDefault(kind)), { tip: "How the axis' values come from the main axis' values." });
-  const list = textValueRow("Ticks", ticks?.length ? ticks.map(String).join(", ") : "Auto",
-    (text) => { const read = tickListFromText(text); return typeof read === "string" ? read : null; },
-    (text) => setTicks(tickListFromText(text) as number[] | null), report,
-    { tip: "The major ticks, as values on this axis, separated by commas or spaces; empty picks round ones that sit apart.", editText: ticks?.length ? ticks.join(", ") : "" });
+  const list = textValueRow("Ticks", ticks?.length ? ticks.map(ungrouped).join(" ") : "Auto",
+    (text) => { const read = typedTicks(text); return typeof read === "string" ? read : null; },
+    (text) => setTicks(typedTicks(text) as number[] | null), report,
+    { tip: "The major ticks, as values on this axis, separated by spaces; empty picks round ones that sit apart.", editText: ticks?.length ? ticks.map(ungrouped).join(" ") : "" });
   const map = problem ? null : linkMap(link, main);
-  const end = (value: number) => (Number.isFinite(value) ? scaleLabel(scale, value) : value < 0 ? "−∞" : "∞");
+  const end = (value: number) => (Number.isFinite(value) ? (scale.format === "date" ? utcDateText(value) : scaleLabel(scale, value)) : value < 0 ? "−∞" : "∞");
   const range = readRow("Range", map && typeof map !== "string" ? `${numberText(end(map.low))} to ${numberText(end(map.high))}` : "Not drawn", "The values at the main axis' two ends; it follows the main axis, so it has no ends of its own to set.");
   return [...actions, ...(problem ? [readRow("Status", problem, "The link cannot be drawn over the main axis as it is.")] : []), relation, ...fields, shared.title, list, range, ...shared.numbers, shared.angle];
 }
@@ -532,15 +529,15 @@ function minorField(axis: PlotAxis, scale: AxisScale, target: (change: (axis: Pl
   return textValueRow("Minor step", shown,
     (next) => {
       if (/^\s*none\s*$/i.test(next)) return null;
-      const value = parseAxisValue(plainNumber(next) ?? "?");
+      const value = typedAxis(next, readNumber);
       if (value === null) return null;
-      if (Number.isNaN(value) || value <= 0) return "Invalid minor step. Enter a number above 0, none, or leave it empty for auto.";
-      return minorStepFits(scale.step, value) ? null : `A minor step of ${value} does not divide the major step ${scaleLabel(scale, scale.step)} evenly. Enter a part of it, such as ${tickLabel(auto, auto)}.`;
+      if (Number.isNaN(value) || value <= 0) return formatReason(next) ?? "Invalid minor step. Enter a number above 0, none, or leave it empty for auto.";
+      return minorStepFits(scale.step, value) ? null : `A minor step of ${numberText(value)} does not divide the major step ${numberText(scaleLabel(scale, scale.step))} evenly. Enter a part of it, such as ${numberText(tickLabel(auto, auto))}.`;
     },
-    (next) => target((item) => { item.minorStep = /^\s*none\s*$/i.test(next) ? 0 : parseAxisValue(plainNumber(next) ?? "?"); }), report,
+    (next) => target((item) => { item.minorStep = /^\s*none\s*$/i.test(next) ? 0 : typedAxis(next, readNumber); }), report,
     { tip: fits
       ? "The distance between minor ticks, drawn inside the plot area; it divides the major step evenly. Empty takes a round fifth, quarter or half of it; none shows none."
-      : `${axis.minorStep} does not divide the major step ${scaleLabel(scale, scale.step)} evenly, so the automatic minor step is drawn.`,
+      : `${numberText(axis.minorStep!)} does not divide the major step ${numberText(scaleLabel(scale, scale.step))} evenly, so the automatic minor step is drawn.`,
     editText: axis.minorStep === null ? "" : axis.minorStep === 0 ? "none" : numberText(axis.minorStep) });
 }
 

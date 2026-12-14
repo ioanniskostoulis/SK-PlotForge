@@ -13,6 +13,7 @@ import { createTextInputState } from "forge-shell/app/text-input";
 import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
 import { existsRow, formatRow, qualityRow, resolutionRow } from "forge-shell/app/export-settings";
 import type { SettingRow } from "forge-shell/app/settings-dialog";
+import { numberText } from "forge-shell/app/formats";
 import { defineSettings, type SettingItemDefinition, type SettingsSectionDefinition } from "forge-shell/app/settings-block";
 import { askToSave, askToSaveAll } from "forge-shell/app/dialogs";
 import { closeDocumentTab, hasUnsavedWork, untitledName } from "forge-shell/app/documents";
@@ -49,10 +50,10 @@ import {
   basename, crc32, dirname, IMAGE_EXTENSIONS, isImagePath, maxValue, newProjectImage, newStep, parseProject, pixelAt, placeNew, PROJECT_EXTENSION, resultSize,
   serializeProject, stem, traceShapes, workingShape, type PixelValue, type ProjectImage, type Step,
   formatArea, formatLength, hullOf, isBox, maskCount, newRoiId, newRoiName, roiArea, roiMask, roiPerimeter, roiProblem, type Roi, type RoiType,
-  thresholdProblem, type Threshold, type ThresholdMethod, measureRecord, newResultId, resultsCsv, xyCoordinatesCsv, xyProblem, cellValue, columnHeading, imagePixels, type MeasureKey, type ResultRow,
+  thresholdProblem, type Threshold, type ThresholdMethod, measureRecord, newResultId, resultsCsv, xyCoordinatesCsv, xyProblem, strictNumber, cellValue, columnHeading, imagePixels, type MeasureKey, type ResultRow,
   BUILT_IN_EXPORT, BUILT_IN_IMAGE, cleanExportSettings, cleanImageSettings, effective, MASK_COLOURS, parseCalibration, resetOverride, setOverride, type ImageSettings,
   EXPORT_FORMATS, EXPORT_FORMAT_LIST, DEFAULT_EXPORT, type ExportOptions, type OverwriteChoice,
-  calibrationProblem, directScale, formatMeasure, knownLength, LENGTH_UNITS, positionOf, resolveCalibration, scaleAfterSteps, scaleOf, type Calibration, type CropBox, type ImageCalibration, type Scale,
+  calibrationProblem, directScale, formatMeasure, knownLength, positionOf, resolveCalibration, scaleAfterSteps, scaleOf, type Calibration, type CropBox, type ImageCalibration, type Scale,
   cropFromRoi, followCalibrationLine, lineCalibration, moveRoi, type LengthUnit,
   DEFAULT_BINS, histogramOf, laneProfile, lineProfile, peakArea, type Profile,
   scaleBarFor, isScaleBarLength, scaleBarNumber, MATH_OPERATIONS, mathProblem, type MathOperation, DEFAULT_DISPLAY, autoRange, displayProblem, type DisplaySettings, type LutName,
@@ -70,7 +71,7 @@ import {
   CALLOUT_NAMES, CALLOUT_TEXTS, calloutAt, setCallout, type CalloutText, pointRow, chosenPoints, swapAxes, linkFromWords, linkProblem, tickListFromText,
   normalAngle, keepTurnedPlace,
 } from "../engine";
-import { calibrationSummary, parseUnit, pixelSizeText, startCalibration } from "./calibration-view";
+import { calibrationSummary, parseUnit, pixelSizeText } from "./calibration-view";
 import { ACTIONS, APP_DEFINED, BLOCKS, ENVIRONMENT, bindItems, WORKSPACE, CATALOG, COMMANDS, FRAME_COMMANDS, ITEM_VERBS, PROFILE, runItemVerb, STEP_ADD_FORMS, STEP_PARAMETERS, valueProblem } from "./commands";
 import { setObjectShadows } from "./crisp";
 import { decode, exportPicture, exportPng, loadImage, processed, shownPng, type ScaleBarDrawing } from "./images";
@@ -89,10 +90,10 @@ import { ChartsPane } from "./chart-view";
 import { MeasurePane } from "./measure-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
-import { parseAxisValue, plotExportBytes, plotMeasure } from "./plot-view";
+import { plotExportBytes, plotMeasure } from "./plot-view";
 import { createHoverDetails } from "forge-shell/app/hover-details";
 import { PLOT_KIND_ICONS, PLOT_TOOL_KEYS, plotKindForKey } from "./plot-icons";
-import { FORMAT_LABELS as EXPORT_FORMAT_LABELS, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, scaleBarLengthChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
+import { calibrationSettings, FORMAT_LABELS as EXPORT_FORMAT_LABELS, newPlotStyleItem, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, scaleBarLengthChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
 
 declare const __APP_LOGO__: string;
 declare const __FORGE_VERSION__: string;
@@ -598,8 +599,8 @@ async function addImagesNow(doc: PlotDocument, incoming: IncomingImage[], announ
       doc.selection = new Set([image.id]);
       added.push(image);
       if (announce) report(item.embed
-        ? `Pasted ${image.name}, ${loaded.info.widthPx} × ${loaded.info.heightPx} px, kept inside the document.`
-        : `Added ${image.file}, ${loaded.info.widthPx} × ${loaded.info.heightPx} px.`, "info", doc);
+        ? `Pasted ${image.name}, ${numberText(loaded.info.widthPx)} × ${numberText(loaded.info.heightPx)} px, kept inside the document.`
+        : `Added ${image.file}, ${numberText(loaded.info.widthPx)} × ${numberText(loaded.info.heightPx)} px.`, "info", doc);
     } catch (error) {
       report(`Couldn't add ${item.file}: ${reason(error)}`, "error", doc);
     }
@@ -674,7 +675,7 @@ async function addData(doc: PlotDocument, incoming: IncomingData[], announce = t
       doc.selectedColumn = null;
       added.push(link);
       const sheet = loaded.sheet && loaded.sheets.length > 1 ? `, sheet ${loaded.sheet} of ${loaded.sheets.length}` : "";
-      if (announce) report(`Added ${link.file}: ${loaded.table.columns.length} columns, ${loaded.table.rows.toLocaleString("en")} rows${sheet}.`, "info", doc);
+      if (announce) report(`Added ${link.file}: ${numberText(loaded.table.columns.length)} columns, ${numberText(loaded.table.rows)} rows${sheet}.`, "info", doc);
     } catch (error) {
       report(`Couldn't add ${item.file}: ${reason(error)}`, "error", doc);
     }
@@ -753,7 +754,7 @@ async function reloadData(id: string): Promise<void> {
     const bytes = await files.readData(link.path);
     await readTable(doc, link, bytes);
     const state = doc.tables.get(link.id);
-    report(state?.kind === "ready" ? `Read ${link.file} again: ${state.loaded.table.columns.length} columns, ${state.loaded.table.rows.toLocaleString("en")} rows.` : `Couldn't read ${link.file}: ${state?.kind === "unreadable" ? state.reason : "unknown"}`, state?.kind === "ready" ? "info" : "error");
+    report(state?.kind === "ready" ? `Read ${link.file} again: ${numberText(state.loaded.table.columns.length)} columns, ${numberText(state.loaded.table.rows)} rows.` : `Couldn't read ${link.file}: ${state?.kind === "unreadable" ? state.reason : "unknown"}`, state?.kind === "ready" ? "info" : "error");
   } catch (error) {
     const missing = /ENOENT|no such file/i.test(String(error));
     doc.tables.set(link.id, missing ? { kind: "missing" } : { kind: "unreadable", reason: reason(error) });
@@ -1196,7 +1197,7 @@ async function copyCells(): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     const rows = text.split("\n").length;
-    report(`Copied ${rows} row${rows === 1 ? "" : "s"} of cells.`, "info");
+    report(`Copied ${numberText(rows)} row${rows === 1 ? "" : "s"} of cells.`, "info");
   } catch (error) { report(`Couldn't copy the cells: ${reason(error)}`, "error"); }
 }
 
@@ -1689,14 +1690,14 @@ function regionHull(roiId: string): string {
 }
 
 /** Crop the selected image to a region's bounding box: a Crop step, with the regions moved along. */
-function cropToRegion(roiId: string): string {
+function cropToRegion(roiId: string, write: WriteNumber = String): string {
   const doc = active!, image = stepImage()!, roi = image.rois.find((item) => item.id === roiId)!;
   const ready = doc.ready(image.id);
   if (!ready) return `${image.name} is not shown, so it cannot be cropped.`;
   const box = cropFromRoi(roi, ready.working.widthPx, ready.working.heightPx);
   if (!box) return `${roi.name} lies outside the image.`;
   addStep("crop", box);
-  return `Cropped ${image.name} to ${roi.name}: ${box.width} × ${box.height} px at ${box.x}, ${box.y}.`;
+  return `Cropped ${image.name} to ${roi.name}: ${write(box.width)} × ${write(box.height)} px at ${write(box.x)}, ${write(box.y)}.`;
 }
 
 /**
@@ -1719,7 +1720,7 @@ function fillRegion(roiId: string, outside: boolean, value?: number): string {
  * Calibrate the selected image by a line region: the line's length becomes the known pixel length, and the scale
  * follows the line from then on. Without a length, the current real length and unit are kept (1 µm when there are none).
  */
-function calibrateFromLine(roiId: string, length?: number, unit?: LengthUnit): string | null {
+function calibrateFromLine(roiId: string, length?: number, unit?: LengthUnit, write: WriteNumber = String): string | null {
   const doc = active, image = stepImage();
   const roi = image?.rois.find((item) => item.id === roiId);
   if (!doc || !image || !roi || roi.type !== "line") return null;
@@ -1728,7 +1729,7 @@ function calibrateFromLine(roiId: string, length?: number, unit?: LengthUnit): s
   const problem = calibrationProblem(next);
   if (problem) return problem;
   setCalibration("image", next);
-  return `${image.name} is calibrated by ${roi.name}: ${calibrationSummary(next)}.${length === undefined ? " Enter its real length in the Calibration section." : ""}`;
+  return `${image.name} is calibrated by ${roi.name}: ${calibrationSummary(next, write)}.${length === undefined ? " Enter its real length in the Calibration section." : ""}`;
 }
 
 function selectRoi(imageId: string, roiId: string | null): void {
@@ -1759,7 +1760,7 @@ let showScaleBar = false;
  * Set the current phase's threshold as one undoable edit: a new phase when the image has none, the current phase
  * removed with null. A range that cannot apply is refused with its reason.
  */
-function setThreshold(next: Threshold | null): string | null {
+function setThreshold(next: Threshold | null, write: WriteNumber = String): string | null {
   const doc = active, image = stepImage();
   if (!doc || !image) return null;
   const working = doc.ready(image.id)?.working;
@@ -1767,19 +1768,19 @@ function setThreshold(next: Threshold | null): string | null {
   if (problem) { report(problem, "error"); return null; }
   const phase = doc.phase(image);
   if (!next) return phase ? removePhase(phase.id) : `${image.name} has no phase.`;
-  if (!phase) return addPhase(next);
+  if (!phase) return addPhase(next, write);
   // The Threshold step keeps the range; the mask operations are the mask steps after it.
   editActive((current) => { thresholdStep(current.image(image.id)!.steps)!.phases.find((item) => item.id === phase.id)!.threshold = rangeOnly(next); });
   const mask = doc.mask(image.id, phase.id)?.result;
-  return `${image.name}, ${phase.name}: ${thresholdSummary(next)}${maskReport(mask, working)}.`;
+  return `${image.name}, ${phase.name}: ${thresholdSummary(next, write)}${maskReport(mask, working, write)}.`;
 }
 
 /** What a threshold found, for its report: the split a method chose, the range kept, and the share of pixels masked. */
-function maskReport(mask: { t: number | null; low: number; high: number; count: number } | null | undefined, working: Raster | null | undefined): string {
+function maskReport(mask: { t: number | null; low: number; high: number; count: number } | null | undefined, working: Raster | null | undefined, write: WriteNumber): string {
   if (!mask) return "";
   const total = working ? imagePixels(working) : 0;
-  const split = mask.t !== null ? `, split at ${mask.t} (keeps ${mask.low} to ${mask.high})` : "";
-  return `${split}, ${mask.count} px masked${total ? ` (${((mask.count / total) * 100).toFixed(1)}%)` : ""}`;
+  const split = mask.t !== null ? `, split at ${write(mask.t)} (keeps ${write(mask.low)} to ${write(mask.high)})` : "";
+  return `${split}, ${write(mask.count)} px masked${total ? ` (${write(((mask.count / total) * 100).toFixed(1))}%)` : ""}`;
 }
 
 /** The threshold a new phase starts with: the image's threshold method in effect, or every colour on a colour image. */
@@ -1791,7 +1792,7 @@ function startingThreshold(image: ProjectImage, working: Raster): Threshold {
  * Add a phase to the selected image's Threshold step, with a threshold (else the image's method in effect), and make it
  * current; without a Threshold step, one is added at the end of the grey steps. The Threshold step becomes current.
  */
-function addPhase(threshold?: Threshold): string {
+function addPhase(threshold?: Threshold, write: WriteNumber = String): string {
   const doc = active, image = stepImage(), working = image ? doc?.ready(image.id)?.working : null;
   if (!doc || !image || !working) return "Select one image that is shown to add a phase.";
   const start = rangeOnly(threshold ?? startingThreshold(image, working));
@@ -1811,7 +1812,7 @@ function addPhase(threshold?: Threshold): string {
   doc.currentPhase.set(image.id, phase.id);
   refresh();
   const mask = doc.mask(image.id, phase.id)?.result;
-  return `Added ${phase.name} to ${image.name}: ${thresholdSummary(start)}${maskReport(mask, working)}.`;
+  return `Added ${phase.name} to ${image.name}: ${thresholdSummary(start, write)}${maskReport(mask, working, write)}.`;
 }
 
 /**
@@ -1910,7 +1911,7 @@ function measureSelection(): string {
   editActive((current) => { for (const row of rows) current.project.results.push({ ...row, id: newResultId(current.project.results) }); });
   app.selectPane("results");
   const coverage = doc.coverage(image.id);
-  if (coverage?.overlap) report(`${coverage.overlap} px of ${image.name} lie in more than one phase and are counted in each, so its phase fractions add up to more than 100%.`, "warning");
+  if (coverage?.overlap) report(`${numberText(coverage.overlap)} px of ${image.name} lie in more than one phase and are counted in each, so its phase fractions add up to more than 100%.`, "warning");
   const what = `${regions.length === 1 ? regions[0]?.name ?? "the whole image" : `${regions.length} regions`}${imagePhases.length ? `, ${imagePhases.length} phase${imagePhases.length === 1 ? "" : "s"}` : ""}`;
   return `Measured ${what} of ${image.name}: ${rows.length} row${rows.length === 1 ? "" : "s"}.`;
 }
@@ -1956,7 +1957,7 @@ async function exportResults(): Promise<string | null> {
 }
 
 /** File › Export XY coordinates…: the selected image's pixels after its steps, only the selected region's when it has one. */
-async function exportCoordinates(): Promise<string | null> {
+async function exportCoordinates(write: WriteNumber = String): Promise<string | null> {
   const doc = active, image = stepImage(doc);
   if (!doc || !image) return "Select one image first.";
   const ready = doc.ready(image.id);
@@ -1964,17 +1965,17 @@ async function exportCoordinates(): Promise<string | null> {
   const selected = doc.currentRoi(), roi = selected?.image.id === image.id ? selected.roi : null;
   if (roi?.type === "line") return `${roi.name} is a line, which has no inside. Select a closed region, or none for the whole image.`;
   const region = roi ? roiMask(roi, ready.working) : null;
-  const problem = xyProblem(ready.working, region);
+  const problem = xyProblem(ready.working, region, write);
   if (problem) return problem;
   const { csv, pixels } = xyCoordinatesCsv(ready.working, region);
   const name = `${stem(image.name)}${roi ? ` ${roi.name}` : ""} XY`;
   const result = await exportFiles(exportHost(doc, "ask"), [{ name, format: EXPORT_FORMATS.csv, bytes: () => new TextEncoder().encode(csv) }]);
   if (!result) return null;
-  return desktop ? `Exported ${pixels} pixels to ${basename(result.written[0])}.` : `Downloaded ${result.written[0]}.`;
+  return desktop ? `Exported ${write(pixels)} pixels to ${basename(result.written[0])}.` : `Downloaded ${result.written[0]}.`;
 }
 
 function runExportCoordinates(): void {
-  void exportCoordinates().then((result) => { if (result) report(result, result.startsWith("Exported") || result.startsWith("Downloaded") ? "info" : "error"); })
+  void exportCoordinates(numberText).then((result) => { if (result) report(result, result.startsWith("Exported") || result.startsWith("Downloaded") ? "info" : "error"); })
     .catch((error) => report(`Couldn't export the coordinates: ${reason(error)}`, "error"));
 }
 
@@ -2020,7 +2021,7 @@ function cropEdited(edit: CropEdit, before: string, start: CropBox, box: CropBox
   keepTurnedPlace(target, place);
   if (doc.snapshot() === before) return;
   edited(doc, before);
-  report(`${target.name}: Crop ${box.width} × ${box.height} px at ${box.x}, ${box.y}.`, "info");
+  report(`${target.name}: Crop ${numberText(box.width)} × ${numberText(box.height)} px at ${numberText(box.x)}, ${numberText(box.y)}.`, "info");
 }
 
 /** Document › Threshold › Pick colour: the eyedropper, for the selected colour image. */
@@ -2036,7 +2037,7 @@ function pickFrom(rgb: [number, number, number], tolerance = picker.tolerance): 
   const image = stepImage(), threshold = image && active ? active.phase(image)?.threshold : null;
   if (!image || threshold?.mode !== "colour") return;
   const pick = { rgb: rgb.map((v) => Math.round(v * 100) / 100) as [number, number, number], tolerance };
-  const result = setThreshold({ ...threshold, ranges: rangesAround(threshold.model, pick.rgb, tolerance), pick });
+  const result = setThreshold({ ...threshold, ranges: rangesAround(threshold.model, pick.rgb, tolerance), pick }, numberText);
   if (result) report(`Chose RGB ${rgb.map((v) => Math.round(v)).join(", ")}. ${result}`, "info");
 }
 
@@ -2053,8 +2054,8 @@ function colourPicked(image: ProjectImage, x: number, y: number): void {
   const tolerance = current?.pick?.tolerance ?? picker.tolerance;
   const rgb = colour.map((v) => Math.round(v * 100) / 100) as [number, number, number];
   const next: Threshold = { mode: "colour", model, ranges: rangesAround(model, rgb, tolerance), pick: { rgb, tolerance }, ...(current?.operations ? { operations: current.operations } : {}) };
-  const result = setThreshold(next);
-  if (result) report(`Picked RGB ${colour.map((v) => Math.round(v)).join(", ")} at ${Math.floor(x)}, ${Math.floor(y)} (${picker.size} × ${picker.size} px). ${result}`, "info");
+  const result = setThreshold(next, numberText);
+  if (result) report(`Picked RGB ${colour.map((v) => Math.round(v)).join(", ")} at ${numberText(Math.floor(x))}, ${numberText(Math.floor(y))} (${picker.size} × ${picker.size} px). ${result}`, "info");
 }
 
 /** An image's calibration bar as the export options describe it, in a corner. */
@@ -2103,17 +2104,17 @@ function removeLabel(id: string): string {
 }
 
 /** Set or remove the selected image's density standard, as one edit; the fit is stated. */
-function setDensity(next: DensityStandard | undefined): string | null {
+function setDensity(next: DensityStandard | undefined, write: WriteNumber = String): string | null {
   const image = stepImage();
   if (!image) return null;
   editActive((doc) => { const target = doc.image(image.id)!; if (next) target.density = next; else delete target.density; });
   if (!next) return `${image.name} has no density standard; optical density is uncalibrated.`;
   const problem = densityProblem(next);
-  return problem ? `${image.name}: ${problem}` : `${image.name}: ${describeFit(fitDensity(next), next.points.length, formatMeasure)}.`;
+  return problem ? `${image.name}: ${problem}` : `${image.name}: ${describeFit(fitDensity(next), next.points.length, (value) => write(formatMeasure(value)))}.`;
 }
 
 /** A density point with the mean grey value of the selected region (or of the image) and the OD given (0 until typed). */
-function addDensityPoint(od = 0, grey?: number): string | null {
+function addDensityPoint(od = 0, grey?: number, write: WriteNumber = String): string | null {
   const doc = active, image = stepImage(), working = image ? doc?.ready(image.id)?.working : null;
   if (!doc || !image || !working) return "Select one image that is shown.";
   if (working.channels !== 1) return "A density standard needs a grey image. Add a Convert to grey step first.";
@@ -2125,7 +2126,7 @@ function addDensityPoint(od = 0, grey?: number): string | null {
     value = Math.round(mean * 100) / 100;
   }
   const standard: DensityStandard = image.density ? { ...image.density, points: [...image.density.points, { grey: value, od }] } : { fit: "linear", points: [{ grey: value, od }] };
-  return setDensity(standard);
+  return setDensity(standard, write);
 }
 
 /** Edit › Paste into selection: the clipboard's image, kept in the document, pasted into the selected region as a step. */
@@ -2261,15 +2262,15 @@ function imageScale(doc: PlotDocument, image: ProjectImage): Scale {
 }
 
 /** Set the selected image's own calibration, or the document's default, as one undoable edit. */
-function setCalibration(target: "image" | "document", next: ImageCalibration): string | null {
+function setCalibration(target: "image" | "document", next: ImageCalibration, write: WriteNumber = String): string | null {
   const image = stepImage();
   if (!active || (target === "image" && !image)) return null;
   editActive((doc) => {
     if (target === "document") doc.project.calibration = next === "pixels" ? null : next;
     else doc.image(image!.id)!.calibration = next;
   });
-  if (target === "document") return active.project.calibration ? `The document's default calibration is ${calibrationSummary(active.project.calibration)}.` : "Images that follow the document's default are measured in pixels.";
-  return next === null ? `${image!.name} follows the document's default calibration.` : next === "pixels" ? `${image!.name} is measured in pixels.` : `${image!.name} is calibrated: ${calibrationSummary(next)}.`;
+  if (target === "document") return active.project.calibration ? `The document's default calibration is ${calibrationSummary(active.project.calibration, write)}.` : "Images that follow the document's default are measured in pixels.";
+  return next === null ? `${image!.name} follows the document's default calibration.` : next === "pixels" ? `${image!.name} is measured in pixels.` : `${image!.name} is calibrated: ${calibrationSummary(next, write)}.`;
 }
 
 /** The shell's record of text typed in a field since it gained the focus (`createTextInputState`). */
@@ -2320,6 +2321,12 @@ function arrange(how: Arrangement): void {
 }
 
 // MARK: messages and status
+
+/**
+ * How a sentence writes its numbers. One made for both places takes it: `numberText` (the format chosen in Settings) for
+ * Messages, and `String` for the Terminal, which keeps the decimal point.
+ */
+type WriteNumber = (value: number | string) => string;
 
 function report(text: string, kind: "info" | "error" | "warning", doc: PlotDocument | null = active): void {
   logOf(doc).add(kind as MessageKind, text);
@@ -2436,20 +2443,20 @@ function run(picked: string): boolean {
   else if (id === "edit.copy") void copy();
   else if (id.startsWith("document.tool.") && active) setTool(id.slice(14) as Tool);
   else if (id === "document.threshold.pick") pickColour();
-  else if (id === "document.phase.add") report(addPhase(), "info");
+  else if (id === "document.phase.add") report(addPhase(undefined, numberText), "info");
   else if (id === "document.phase.remove" && active && stepImage()) { const phase = active.phase(stepImage()!); if (phase) report(removePhase(phase.id), "info"); }
   else if (id.startsWith("document.show.")) setMaskDisplay(MASK_DISPLAYS.find((mode) => menuWord(mode) === id.slice(14))!);
   else if (id.startsWith("document.threshold.") && active) {
     const image = stepImage(), working = image ? active.ready(image.id)?.working : null;
     // "default" starts the image's threshold mode in effect; the others name their method.
     const choice = id.slice(19) === "default" && image ? imageSettingsOf(image).thresholdMode : (["none", "manual", ...THRESHOLD_METHODS, "colour"] as const).find((item) => menuWord(item) === id.slice(19))!;
-    if (image && working) { const result = setThreshold(startThreshold(choice, active.phase(image)?.threshold ?? null, active.mask(image.id), working.bitDepth === 16 ? 65535 : 255)); if (result) report(result, "info"); }
+    if (image && working) { const result = setThreshold(startThreshold(choice, active.phase(image)?.threshold ?? null, active.mask(image.id), working.bitDepth === 16 ? 65535 : 255), numberText); if (result) report(result, "info"); }
   }
   else if (id === "view.mask") { showMask = !showMask; refresh(); }
   else if (id === "view.scale-bar") { showScaleBar = !showScaleBar; refresh(); }
   else if (id === "edit.paste-into") void pasteIntoSelection();
   else if (id === "document.label.add") report(addLabel(), "info");
-  else if (id === "document.roi.crop" && active?.currentRoi()) report(cropToRegion(active.currentRoi()!.roi.id), "info");
+  else if (id === "document.roi.crop" && active?.currentRoi()) report(cropToRegion(active.currentRoi()!.roi.id, numberText), "info");
   else if (id === "document.roi.hull" && active?.currentRoi()) report(regionHull(active.currentRoi()!.roi.id), "info");
   else if ((id === "document.roi.fill" || id === "document.roi.clear") && active?.currentRoi()) report(fillRegion(active.currentRoi()!.roi.id, id === "document.roi.clear"), "info");
   else if (id === "document.roi.remove" && active?.currentRoi()) { const { image, roi } = active.currentRoi()!; report(removeRoi(image.id, roi.id), "info"); }
@@ -3300,6 +3307,12 @@ function dataCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   return { lines: [setDataRead(link.id, patch) || "Nothing changed."] };
 }
 
+/** An axis value as the Terminal takes it, always with a decimal point: null for auto or nothing, NaN when it cannot be read. */
+function parseAxisValue(text: string): number | null {
+  const trimmed = text.trim();
+  return !trimmed || /^auto$/i.test(trimmed) ? null : strictNumber(trimmed) ?? NaN;
+}
+
 /** `plot`: list, make, select and place plots, and set a plot's title, axes, legend and series. */
 function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const [sub, ...words] = rest;
@@ -3967,9 +3980,6 @@ function imagesSections(): SettingsSectionDefinition[] {
 
 // MARK: the app's default calibration
 
-/** A calibration number as a person writes it: six significant digits (1 / 168 mm is 0.00595238), the value itself unchanged. */
-const shortNumber = (value: number): number => Number(value.toPrecision(6));
-
 /** Set the app's default calibration, the one beneath every document's; a sentence for the Terminal or the status bar. */
 function setAppCalibration(next: Calibration | null): string {
   const problem = next && calibrationProblem(next);
@@ -3978,53 +3988,16 @@ function setAppCalibration(next: Calibration | null): string {
   return next ? `The app's default calibration is ${calibrationSummary(next)}.` : "Images with no calibration of their own or their document's are measured in pixels.";
 }
 
-/** Settings › Images › Calibration: the choice, then the fields that choice has, each keyed for `settings <key> <value>`. */
-/** The keys of the calibration's number rows; Real length and Per pixel are never shown together, so they share one. */
-const NUMBER_KEYS = { pixelLength: "calibration-pixels", realLength: "calibration-length", aspect: "calibration-aspect" } as const;
-
-/** The units by name: a Settings label starts with a capital, so an option is not the bare symbol. */
-const UNIT_NAMES: Record<LengthUnit, string> = { nm: "Nanometre (nm)", "µm": "Micrometre (µm)", mm: "Millimetre (mm)", cm: "Centimetre (cm)", m: "Metre (m)", in: "Inch (in)" };
-/**
- * The rows of the calibration chosen now, read at each draw (defineSettings, a group's `items` as a function): the
- * choice, then Pixel length and Real length for a known length, or Per pixel for a scale, then Unit and Aspect ratio.
- */
-function calibrationItems(): SettingItemDefinition[] {
-  const current = settings.appCalibration;
-  const apply = (next: Calibration | null) => { const message = setAppCalibration(next); if (next && calibrationProblem(next)) report(message, "error"); };
-  const started = (choice: string) => (choice === "pixels" ? null : startCalibration(choice as "known" | "scale", settings.appCalibration));
-  const items: SettingItemDefinition[] = [{ type: "choice", id: "calibration", name: "Calibration", tip: "The calibration of images that neither have their own nor follow a document's default.",
-    default: "pixels", command: null, options: [{ id: "pixels", name: "Pixels" }, { id: "known", name: "Known length" }, { id: "scale", name: "Scale" }],
-    value: () => settings.appCalibration?.mode ?? "pixels", set: (choice) => apply(started(choice)) }];
-  if (!current) return items;
-  const changed = (patch: Partial<Calibration>): Calibration => ({ ...(settings.appCalibration ?? current), ...patch });
-  const number = (name: string, key: "pixelLength" | "realLength" | "aspect", tip: string, max: number): SettingItemDefinition => ({ type: "number", id: NUMBER_KEYS[key], name, tip,
-    default: 1, min: 0, max, command: null,
-    // The field shows the short number; leaving it unchanged sets nothing, so the stored value keeps every digit.
-    value: () => shortNumber((settings.appCalibration ?? current)[key]), set: (value) => apply(changed({ [key]: value })) });
-  if (current.mode === "known") items.push(number("Pixel length", "pixelLength", "A distance on the original image, in pixels along x, such as a scale bar.", 1e9), number("Real length", "realLength", "The real length of that distance, in the unit below.", 1e9));
-  else items.push(number("Per pixel", "realLength", "The real width of one pixel, in the unit below.", 1e9));
-  items.push({ type: "choice", id: "calibration-unit", name: "Unit", tip: "The unit of the real length.", default: LENGTH_UNITS[0], command: null,
-    options: LENGTH_UNITS.map((unit) => ({ id: unit, name: UNIT_NAMES[unit] })), value: () => (settings.appCalibration ?? current).unit, set: (unit) => apply(changed({ unit: unit as LengthUnit })) },
-  number("Aspect ratio", "aspect", "The height of a pixel over its width; 1 for square pixels.", 100));
-  return items;
-}
-
-/**
- * Settings › Plots › New plots › Style: the look a new plot takes, the default or a saved template; its options are
- * read at each draw (defineSettings, a choice's `options` as a function), Default alone while none is saved.
- */
-function newPlotStyleItem(): SettingItemDefinition {
-  const quoted = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
-  return { type: "choice", id: "new-plot-style", name: "Style", tip: "The look a new plot takes: the default, or a template saved from a plot (its size, axes, legend and series styles).",
-    default: "", options: () => [{ id: "", name: "Default" }, ...plotTemplates().map((item) => ({ id: item.name, name: item.name }))],
-    value: () => (settings.newPlotTemplate && plotTemplates().some((item) => item.name === settings.newPlotTemplate) ? settings.newPlotTemplate : ""),
-    set: (next) => setNewPlotTemplate(next || null), command: (next) => `plot template default ${next ? quoted(next) : "none"}` };
-}
+/** Settings › Images › Calibration (`calibrationSettings`), on the app's default. */
+const calibrationItems = (): SettingItemDefinition[] => calibrationSettings({
+  calibration: () => settings.appCalibration,
+  apply: (next) => { const message = setAppCalibration(next); if (next && calibrationProblem(next)) report(message, "error"); },
+});
 
 /** Plots: the look new plots take and the text of every plot, on the work surface and in an export. */
 function plotsSections(): SettingsSectionDefinition[] {
   return [
-    { name: "New plots", items: [newPlotStyleItem()] },
+    { name: "New plots", items: [newPlotStyleItem({ templates: () => plotTemplates().map((item) => item.name), chosen: () => settings.newPlotTemplate, choose: setNewPlotTemplate })] },
     { name: "Size", items: [defaultItem("plot-scale")] },
     { name: "Text", items: [...["plot-title", "plot-text"].map(defaultItem),
       shellItem(fontSettingRow({ key: "plot-font", label: "Font", tip: "The typeface of a plot's text and of an exported image's calibration bar: any installed font. Libertinus Serif ships with the app and is used when the font is missing.",
@@ -4089,14 +4062,14 @@ const chartsPane = new ChartsPane({
 const measurePane = new MeasurePane({
   doc: () => active, appCalibration: () => settings.appCalibration, appImageSettings: () => settings.imageSettings,
   measure: () => report(measureSelection(), "info"),
-  setDensity: (next) => { const result = setDensity(next); if (result) report(result, densityProblem(next ?? { fit: "linear", points: [{ grey: 0, od: 0 }, { grey: 1, od: 0 }] }) ? "warning" : "info"); },
-  addDensityPoint: () => { const result = addDensityPoint(); if (result) report(result, "info"); },
+  setDensity: (next) => { const result = setDensity(next, numberText); if (result) report(result, densityProblem(next ?? { fit: "linear", points: [{ grey: 0, od: 0 }, { grey: 1, od: 0 }] }) ? "warning" : "info"); },
+  addDensityPoint: () => { const result = addDensityPoint(undefined, undefined, numberText); if (result) report(result, "info"); },
   setImageSetting: (key, value) => setImageSetting(key, value),
   selectRoi: (roiId) => { const image = stepImage(); if (image) selectRoi(image.id, roiId); },
   removeRoi: (roiId) => { const image = stepImage(); if (image) report(removeRoi(image.id, roiId), "info"); },
   renameRoi: (roiId, name) => changeRoi(roiId, { name }),
   changeRoi,
-  cropToRegion: (roiId) => report(cropToRegion(roiId), "info"),
+  cropToRegion: (roiId) => report(cropToRegion(roiId, numberText), "info"),
   report: (text, kind) => report(text, kind),
 });
 
@@ -4250,7 +4223,7 @@ const inspector = new Inspector($("inspector"), {
   editPlot,
   exportSelection: runExport,
   appCalibration: () => settings.appCalibration,
-  setThreshold: (next) => { const result = setThreshold(next); if (result) report(result, "info"); },
+  setThreshold: (next) => { const result = setThreshold(next, numberText); if (result) report(result, "info"); },
   // While a slider moves, the mask is drawn without a new undo step; its release records one.
   setDisplay: (next) => { const image = stepImage(); if (image) editActive((doc) => { const target = doc.image(image.id)!; if (next) target.display = next; else delete target.display; }); },
   previewDisplay: (next) => { const image = stepImage(); if (image) { image.display = next; workspace.draw(); } },
@@ -4260,7 +4233,7 @@ const inspector = new Inspector($("inspector"), {
     const target = phase ? thresholdStep(image!.steps)?.phases.find((item) => item.id === phase.id) : undefined;
     if (target) { target.threshold = rangeOnly(next); workspace.draw(); }
   },
-  addPhase: () => report(addPhase(), "info"),
+  addPhase: () => report(addPhase(undefined, numberText), "info"),
   removePhase: (id) => report(removePhase(id), "info"),
   selectPhase,
   changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
@@ -4269,8 +4242,8 @@ const inspector = new Inspector($("inspector"), {
   choosePart, markPart: (plotId, part) => workspace.markPart(plotId, part), partMenu: plotPartMenu,
   copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
   editCrop: () => setTool("crop"),
-  calibrateFromLine: (roiId) => { const result = calibrateFromLine(roiId); if (result) report(result, "info"); },
-  setCalibration: (target, next) => { const result = setCalibration(target, next); if (result) report(result, "info"); },
+  calibrateFromLine: (roiId) => { const result = calibrateFromLine(roiId, undefined, undefined, numberText); if (result) report(result, "info"); },
+  setCalibration: (target, next) => { const result = setCalibration(target, next, numberText); if (result) report(result, "info"); },
   report: (text, kind) => report(text, kind),
   pickColour, pickFrom,
   setPickSize: (size) => eyedropper.setSize(size),

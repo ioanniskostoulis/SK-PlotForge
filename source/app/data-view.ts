@@ -9,11 +9,11 @@ import { drawIcon } from "forge-shell/app/canvas-icons";
 import { roleFont } from "forge-shell/app/fonts";
 import {
   columnLetters, headingText, ROWS_TOP, SHEET, tabLayout, sheetAxes, scrollAlong,
-  columnTitle, DATA_EXTENSIONS, formatDate, DATA_FORMAT_LABELS, DELIMITER_NAMES, DELIMITERS, formatMeasure, parseRangeInput, cellsText,
+  columnTitle, DATA_EXTENSIONS, DATA_FORMAT_LABELS, DELIMITER_NAMES, DELIMITERS, formatMeasure, parseRangeInput, cellsText,
   type DataColumn, type NamedRange, type DataTable, type DataReadOptions, type DecimalMark, type Delimiter, type LoadedData, type ProjectData,
   type SheetSelection,
 } from "../engine";
-import { buttonRow, readRow, renameRow, selectRow, textValueRow, unitRow } from "./fields";
+import { buttonRow, readRow, renameRow, selectRow, textValueRow, numberValueRow, utcDateText } from "./fields";
 import { crisp, drawAcrylic } from "./crisp";
 import { placementRows } from "./placement-view";
 
@@ -493,15 +493,15 @@ function readingSection(host: DataSectionsHost, link: ProjectData, state: DataSt
     rows.push(selectRow<"keep" | "no">("Header", [["keep", read.header === null ? "Guessed" : "First row"], ["no", "None (as it is)"]], "keep", (next) => { if (next === "no") host.setRead(link.id, { header: false }); },
       { tip: "This document is from before files were shown as they are. None shows the file as it is: columns by letter, every row a row." }));
   }
-  rows.push(unitRow("Skip rows", read.skipRows, "", (value) => String(value), (text) => (/^\s*\d+\s*$/.test(text) ? Number(text) : NaN),
-    (value) => host.setRead(link.id, { skipRows: value }), "Rows to leave out at the top; blank rows at the top hold nothing and are left out."));
+  rows.push(numberValueRow("Skip rows", read.skipRows, null, (next) => (Number.isInteger(next) && next >= 0 ? null : "Enter a whole number of rows, 0 or more."),
+    (next) => host.setRead(link.id, { skipRows: next }), (message) => host.report(message, "error"), "Rows to leave out at the top; blank rows at the top hold nothing and are left out."));
   return { key: "reading", title: "Reading", place: "properties", rows };
 }
 
 /** The chosen column, by its letter: what was read in it. */
 function columnSection(column: DataColumn, table: DataTable): SectionPart {
   const kind = { number: "Numbers", date: "Dates", text: "Text", empty: "Empty" }[column.kind];
-  const stat = (value: number | null) => (value === null ? "—" : column.kind === "date" ? formatDate(value) : numberText(formatMeasure(value)));
+  const stat = (value: number | null) => (value === null ? "—" : column.kind === "date" ? utcDateText(value) : numberText(formatMeasure(value)));
   const rows: RowPart[] = [readRow("Kind", kind)];
   if (column.stats.count) {
     const { stats } = column;
