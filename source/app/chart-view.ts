@@ -8,7 +8,7 @@ import type { GraphData } from "forge-shell/app/graph";
 import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
 import { numberText } from "forge-shell/app/formats";
 import {
-  formatMeasure, histogramOf, isBox, labelledPeaks, laneProfile, lineProfile, resolveCalibration, roiMask, scaleAfterSteps, scaleOf,
+  formatMeasure, histogramOf, isBox, labelledPeaks, laneProfile, lineProfile, outlinePoints, resolveCalibration, roiMask, scaleAfterSteps, scaleOf,
   type Calibration, type HistogramResult, type LabelledPeak, type Profile, type ProjectImage, type Roi,
 } from "../engine";
 import type { PlotDocument } from "./plot-document";
@@ -18,38 +18,48 @@ import type { PlotDocument } from "./plot-document";
 /** A measured number in the number format chosen in Settings. */
 const written = (value: number) => numberText(formatMeasure(value));
 
+/** What the menu lists beside a graph, a label and its value each: the plots hold no text of their own but the axes'. */
+export type Figures = readonly (readonly [label: string, value: string])[];
+
 /**
- * The histogram as bars (x = a bin's start, `xEnd` its end, y its count), with its statistics in the trace's note. With
- * `log` the counts stay as they are on a logarithmic side (`ranges`, from 1 to the decade above the highest count).
+ * The histogram as bars (x = a bin's start, `xEnd` its end, y its count). With `log` the counts stay as they are on a
+ * logarithmic side (`ranges`, from 1 to the decade above the highest count).
  */
 export function histogramGraph(result: HistogramResult, log: boolean, colour: string): GraphData {
   const { counts, binWidth } = result;
-  // numberText writes one number: each is given alone, not the whole note.
-  const stat = (value: number | null) => (value === null ? "None" : written(value));
-  const note = [
-    `Pixels ${numberText(result.count)}`, `Mean ${stat(result.mean)}`, `Std dev ${stat(result.stdDev)}`,
-    `Min and max ${result.min === null ? "None" : `${numberText(result.min)} to ${numberText(result.max!)}`}`, `Mode ${stat(result.modal)}`,
-  ].join("  ");
   return {
-    x: { lo: 0, hi: counts.length * binWidth, unit: "grey", name: "grey value" },
-    traces: [{ name: "Histogram", unit: "count", colour, note, x: counts.map((_, k) => k * binWidth), xEnd: counts.map((_, k) => (k + 1) * binWidth), y: counts }],
-    ...(log ? { ranges: new Map([["count", { lo: 1, hi: 10 ** Math.ceil(Math.log10(counts.reduce((most, n) => Math.max(most, n), 10))), log: true }]]) } : {}),
+    x: { lo: 0, hi: counts.length * binWidth, unit: "", name: "grey value" },
+    traces: [{ name: "Histogram", unit: "", colour, x: counts.map((_, k) => k * binWidth), xEnd: counts.map((_, k) => (k + 1) * binWidth), y: counts }],
+    ...(log ? { ranges: new Map([["", { lo: 1, hi: 10 ** Math.ceil(Math.log10(counts.reduce((most, n) => Math.max(most, n), 10))), log: true }]]) } : {}),
   };
 }
 
-/** The profile as one trace (distance against grey value), its labelled peaks as marks and their areas in the note. */
+/** The histogram's statistics; None for each while there is none. */
+export function histogramFigures(result: HistogramResult | null): Figures {
+  const stat = (value: number | null | undefined) => (value == null ? "None" : written(value));
+  return [
+    ["Pixels", result ? numberText(result.count) : "None"], ["Mean", stat(result?.mean)], ["Std dev", stat(result?.stdDev)],
+    ["Min and max", result?.min == null ? "None" : `${numberText(result.min)} to ${numberText(result.max!)}`], ["Mode", stat(result?.modal)],
+  ];
+}
+
+/** The profile as one trace (distance against grey value), its labelled peaks as marks. */
 export function profileGraph(profile: Profile, kind: string, peaks: readonly LabelledPeak[] | undefined, colour: string): GraphData {
-  const length = profile.distances.at(-1) || 1;
-  const low = Math.min(...profile.values), high = Math.max(...profile.values);
-  const note = [
-    `Samples ${numberText(profile.values.length)}`, `Length ${written(length)} ${profile.unit}`, `Range ${written(low)} to ${written(high)}`,
-    ...(peaks ?? []).map((peak) => `Peak ${peak.label} at ${written(peak.distance)} ${profile.unit}, area ${written(peak.area)}`),
-  ].join("  ");
   return {
-    x: { lo: 0, hi: length, unit: profile.unit, name: "distance" },
-    traces: [{ name: kind, unit: "grey value", colour, note, x: profile.distances, y: profile.values }],
+    x: { lo: 0, hi: profile.distances.at(-1) || 1, unit: profile.unit, name: "distance" },
+    traces: [{ name: kind, unit: "", colour, x: profile.distances, y: profile.values }],
     marks: (peaks ?? []).map((peak) => ({ x: peak.distance, trace: kind, kind: "peak" as const, label: String(peak.label) })),
   };
+}
+
+/** The profile's type, size and range, then where each labelled peak is and its area; None for each while there is none. */
+export function profileFigures(profile: Profile | null, kind: string, peaks: readonly LabelledPeak[] | undefined): Figures {
+  if (!profile?.values.length) return [["Type", "None"], ["Samples", "None"], ["Length", "None"], ["Range", "None"]];
+  return [
+    ["Type", kind], ["Samples", numberText(profile.values.length)], ["Length", `${written(profile.distances.at(-1) || 1)} ${profile.unit}`],
+    ["Range", `${written(Math.min(...profile.values))} to ${written(Math.max(...profile.values))}`],
+    ...(peaks ?? []).map((peak): [string, string] => [`Peak ${peak.label}`, `${written(peak.distance)} ${profile.unit}, area ${written(peak.area)}`]),
+  ];
 }
 
 /** Tab-separated text with a header line, for the clipboard. */
@@ -81,6 +91,14 @@ function chartedRegion(doc: PlotDocument | null): { image: ProjectImage; roi: Ro
   return image && roi ? { image, roi } : null;
 }
 
+/** The menu's sections that list the figures; `setRows` finds a section by its title. */
+const HISTOGRAM = "Histogram", PROFILE = "Profile";
+
+/** Figures as read-only rows of the menu, greyed while there is no graph. */
+const figureRows = (figures: Figures, disabled: boolean): MenuRow[] => figures.map(([label, value]) => ({
+  label, disabled, control: createValueRow({ label, type: "text", value, unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null }).element,
+}));
+
 export class ChartsPane {
   /** Histograms are drawn on a log scale while this is on; session only. */
   private histogramLog = false;
@@ -102,8 +120,9 @@ export class ChartsPane {
       return true;
     },
   });
-  private readonly kind = createValueRow({ label: "Profile", type: "text", value: "None", unit: null, editable: "no", step: null, width: null, disabled: false, tip: null, onCommit: null });
-  private readonly rows: { log: MenuRow; prominence: MenuRow; kind: MenuRow };
+  private readonly rows: { log: MenuRow; prominence: MenuRow };
+  /** The figures each section shows now, so that a redraw that changes none keeps its rows. */
+  private readonly shown = new Map<string, string>();
 
   /** The pane's spec for createApp: its rows are made once, and `render` updates them in place. */
   readonly spec: MenuPaneSpec;
@@ -112,11 +131,10 @@ export class ChartsPane {
     this.rows = {
       log: { label: "Log scale", control: this.log.element, disabled: true },
       prominence: { label: "Prominence", control: this.prominence.element, disabled: true },
-      kind: { label: "Profile", control: this.kind.element, disabled: true },
     };
     const copy = (at: 0 | 1) => ({ id: "copy", label: "Copy values", tip: "Copy the chart's numbers as tab-separated text.", run: () => this.copies[at]?.() });
     this.spec = {
-      menu: [{ title: "Options", rows: [this.rows.log, this.rows.prominence] }, { title: "Selection", rows: [this.rows.kind] }],
+      menu: [{ title: "Options", rows: [this.rows.log, this.rows.prominence] }, { title: HISTOGRAM, rows: figureRows(histogramFigures(null), true) }, { title: PROFILE, rows: figureRows(profileFigures(null, "", undefined), true) }],
       subpanes: [
         { kind: "graph", title: "Histogram", note: HISTOGRAM_NOTE, readout: this.names[0], actions: [copy(0)] },
         { kind: "graph", title: "Profile", note: PROFILE_NOTE, readout: this.names[1], actions: [copy(1)] },
@@ -127,6 +145,14 @@ export class ChartsPane {
   /** Called once by the shell with the drawn pane. */
   ready(pane: MenuPane): void {
     this.pane = pane;
+  }
+
+  /** List a graph's figures in its section of the menu; `empty` greys them. */
+  private list(pane: MenuPane, section: string, figures: Figures, empty: boolean): void {
+    const key = JSON.stringify([figures, empty]);
+    if (this.shown.get(section) === key) return;
+    this.shown.set(section, key);
+    pane.setRows(section, figureRows(figures, empty));
   }
 
   /** Draw the charts of the selected region; only while the pane shows (`select` draws it as it is chosen). */
@@ -149,9 +175,9 @@ export class ChartsPane {
       histogram.setNote(histogramNote); profile.setNote(profileNote);
       histogram.set(null); profile.set(null);
       this.names.forEach((name) => { name.textContent = ""; });
-      this.kind.set("None");
+      this.list(pane, HISTOGRAM, histogramFigures(null), true); this.list(pane, PROFILE, profileFigures(null, "", undefined), true);
       enable(0, null); enable(1, null);
-      pane.setRowDisabled(this.rows.log, true); pane.setRowDisabled(this.rows.prominence, true); pane.setRowDisabled(this.rows.kind, true);
+      pane.setRowDisabled(this.rows.log, true); pane.setRowDisabled(this.rows.prominence, true);
     };
     // Histograms and profiles are of grey values; the whole image's histogram is the Threshold section's.
     if (!doc || !charted) { clear(); histogram.redraw(); return; }
@@ -165,24 +191,25 @@ export class ChartsPane {
     this.log.set(this.histogramLog);
     pane.setRowDisabled(this.rows.log, false);
     histogram.set(histogramGraph(counted, this.histogramLog, colour));
+    this.list(pane, HISTOGRAM, histogramFigures(counted), false);
     this.names[0].textContent = roi.type !== "line" ? roi.name : "";
     enable(0, () => this.host.copyText(tableText(["Bin start", "Count"], counted.counts.map((n, k) => [formatMeasure(k * counted.binWidth), n])), "the histogram"));
     if (roi.type !== "line" && roi.type !== "rectangle") {
-      profile.setNote("A profile needs a line or a rectangle: select one on the image."); profile.set(null); this.names[1].textContent = ""; this.kind.set("None"); enable(1, null);
-      pane.setRowDisabled(this.rows.prominence, true); pane.setRowDisabled(this.rows.kind, true);
+      profile.setNote("A profile needs a line or a rectangle: select one on the image."); profile.set(null); this.names[1].textContent = ""; enable(1, null);
+      this.list(pane, PROFILE, profileFigures(null, "", undefined), true);
+      pane.setRowDisabled(this.rows.prominence, true);
       histogram.redraw();
       return;
     }
     const lane = roi.type === "rectangle" && isBox(roi);
-    const traced: Profile = roi.type === "line" ? lineProfile(working, roi.points, scale) : lane ? laneProfile(working, roi, scale) : { distances: [], values: [], unit: scale.unit };
+    const traced: Profile = roi.type === "line" ? lineProfile(working, outlinePoints(roi), scale) : lane ? laneProfile(working, roi, scale) : { distances: [], values: [], unit: scale.unit };
     const kind = roi.type === "line" ? "Line profile" : "Lane profile";
     const span = traced.values.length ? Math.max(...traced.values) - Math.min(...traced.values) : 0;
     const minProminence = this.peakProminence ?? Math.round(span * 0.1 * 100) / 100;
     const peaks = roi.type === "rectangle" && traced.values.length ? labelledPeaks(traced, minProminence) : undefined;
     this.prominence.set(minProminence);
-    this.kind.set(kind);
+    this.list(pane, PROFILE, profileFigures(traced, kind, peaks), !traced.values.length);
     pane.setRowDisabled(this.rows.prominence, roi.type !== "rectangle");
-    pane.setRowDisabled(this.rows.kind, false);
     this.names[1].textContent = roi.name;
     if (traced.values.length) {
       profile.set(profileGraph(traced, kind, peaks, colour));

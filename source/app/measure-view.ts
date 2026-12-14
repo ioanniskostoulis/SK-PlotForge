@@ -5,6 +5,7 @@
 import { numberText } from "forge-shell/app/formats";
 import { readNumbers, ungrouped } from "./fields";
 import { createButton, createButtonRow, createCheckbox, createDropDown, createTextField, createValueRow, setButtonState, setDropDownValue } from "forge-shell/app/controls";
+import type { MenuEntry } from "forge-shell/app/context-menu";
 import type { MenuPane, MenuPaneSpec, MenuRow } from "forge-shell/app/menu-pane";
 import { shortcutText } from "forge-shell/app/menus";
 import { setTip } from "forge-shell/app/tips";
@@ -31,6 +32,10 @@ export interface MeasureHost {
   renameRoi(roiId: string, name: string): void;
   changeRoi(roiId: string, patch: Partial<Roi>): void;
   cropToRegion(roiId: string): void;
+  simplifyRegion(roiId: string): void;
+  convertRegion(roiId: string): void;
+  isEditing(roiId: string): boolean;
+  editRegion(roiId: string, on: boolean): void;
   report(text: string, kind: "info" | "error"): void;
 }
 
@@ -40,6 +45,13 @@ const readValue = (label: string) => createValueRow({ label, type: "text", value
 /** One of a button row's buttons, made once; its state and tip are set as the selection changes. */
 const button = (label: string, kind: "button" | "primary", position: readonly [1 | 2, 1 | 2], onClick: () => void) =>
   createButton({ label, icon: null, kind, disabled: true, busy: null, row: position, width: "full", onClick });
+
+/** Buttons across the menu's whole width: the menu gives a control that is a `row` both columns, and any other the second. */
+const fillRow = (buttons: readonly HTMLButtonElement[]): HTMLElement => {
+  const line = createButtonRow(buttons);
+  line.classList.add("row");
+  return line;
+};
 
 /** The Density standard section's title: `setRows` replaces its rows as the standard's points change. */
 const DENSITY = "Density standard";
@@ -76,12 +88,12 @@ export class MeasurePane {
     onChange: (item) => { const standard = this.image?.density; if (standard && item !== standard.fit) this.host.setDensity({ ...standard, fit: item as DensityStandard["fit"] }); },
   });
   private readonly rows = {
-    measure: { label: "", control: createButtonRow([this.measure]), disabled: true } satisfies MenuRow,
-    odStandard: { label: "", control: createButtonRow([this.odStandard]), disabled: true } satisfies MenuRow,
+    measure: { label: "", control: fillRow([this.measure]), disabled: true } satisfies MenuRow,
+    odStandard: { label: "", control: fillRow([this.odStandard]), disabled: true } satisfies MenuRow,
     takes: { label: "Takes", control: this.takes.element, disabled: true } satisfies MenuRow,
     phases: { label: "Rows", control: this.phases.element, disabled: true } satisfies MenuRow,
     limit: { label: "", control: this.limit.element, disabled: true } satisfies MenuRow,
-    actions: { label: "", control: createButtonRow([this.addPoint, this.removePoint]), disabled: true } satisfies MenuRow,
+    actions: { label: "", control: fillRow([this.addPoint, this.removePoint]), disabled: true } satisfies MenuRow,
     equation: { label: "OD", control: this.equation.element, disabled: true } satisfies MenuRow,
     rSquared: { label: "R²", control: this.rSquared.element, disabled: true } satisfies MenuRow,
     greyRange: { label: "Grey range", control: this.greyRange.element, disabled: true } satisfies MenuRow,
@@ -170,15 +182,24 @@ export class MeasurePane {
     if (crop) crop.disabled = !roi || !grey.shown;
     this.count.textContent = image ? `${image.rois.length} region${image.rois.length === 1 ? "" : "s"}` : "";
     if (!doc || !image) { this.regions = null; view.setNote(NO_IMAGE); view.set([], null); return; }
-    const resolved = resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration;
-    const result = doc.ready(image.id);
-    this.regions = {
-      image, current: roi, result: result ? result.working : null, scale: scaleAfterSteps(scaleOf(resolved), image.steps),
-      select: (id) => this.host.selectRoi(id), remove: (id) => this.host.removeRoi(id), rename: (id, name) => this.host.renameRoi(id, name),
-      change: (id, patch) => this.host.changeRoi(id, patch), cropTo: (id) => this.host.cropToRegion(id), report: (message) => this.host.report(message, "error"),
-    };
+    this.regions = this.regionOptions(doc, image, roi);
     view.setNote("No regions.");
     view.set(regionItems(image), roi?.id ?? null);
+  }
+
+  /** The menu of a region of the selected image, as its line here and the region on the work surface show it; `at` is where Rename… opens. */
+  menuOf(doc: PlotDocument, image: ProjectImage, id: string, at: { x: number; y: number }): MenuEntry[] {
+    return regionMenu(id, this.regionOptions(doc, image, image.rois.find((roi) => roi.id === id) ?? null), () => at);
+  }
+
+  private regionOptions(doc: PlotDocument, image: ProjectImage, roi: Roi | null): RoiViewOptions {
+    const resolved = resolveCalibration(image.calibration, doc.project.calibration, this.host.appCalibration()).calibration;
+    const result = doc.ready(image.id);
+    return {
+      image, current: roi, result: result ? result.working : null, scale: scaleAfterSteps(scaleOf(resolved), image.steps),
+      select: (id) => this.host.selectRoi(id), remove: (id) => this.host.removeRoi(id), rename: (id, name) => this.host.renameRoi(id, name),
+      change: (id, patch) => this.host.changeRoi(id, patch), cropTo: (id) => this.host.cropToRegion(id), simplify: (id) => this.host.simplifyRegion(id), convert: (id) => this.host.convertRegion(id), editing: (id) => this.host.isEditing(id), edit: (id, on) => this.host.editRegion(id, on), report: (message) => this.host.report(message, "error"),
+    };
   }
 
   /** Where a region's line is, for the field its Rename… opens under it. */

@@ -4,6 +4,7 @@
 // in --pick. Images move by dragging or with the arrow keys, snapping to the grid unless Option is held. Each image is
 // drawn as the result of its steps, and the pixel under the pointer is read from that result. With a region tool, a
 // drag (rectangle, ellipse, line, freehand) or clicks (polygon) draw a region of interest on the image under the pointer.
+// A selected rectangle or ellipse is resized and turned by the shell's box editor. The nodes and curves of a selected polygon, freehand or line region are edited with the shell's node editor (`attachPointEdit`).
 // Cropped images are always shown cropped. With the Crop tool on and a Crop step current, the image is drawn as the
 // step receives it, with the box and its handles: the shell's box editor (`attachBoxEdit`) drags an edge, a corner or
 // the box, with the resize cursor over each handle, Shift and Option, and Esc to cancel (I9). Regions, the crop and the
@@ -11,15 +12,18 @@
 // keeps a drawn rectangle, ellipse or crop square and a line to 45° steps; Option draws a box from its centre. The eyedropper (Pick colour) reads the colour under a
 // click for a colour threshold. Labels, and the calibration bar when View › Show calibration bar is on, are drawn over
 // each image and never change its pixels (I14).
-import { attachBoxEdit, boxFromDrag, constrainAngle, dragModifiers, editHit, handleHit, leverTurn, BOX_CURSORS, type DragModifiers } from "forge-shell/app/box-handles";
-import { drawBoxHandles, drawCloseMark, drawRegion, drawRegionLabel, labelSize, OVERLAY_PICK, overlayColor, pictureSurface, type OverlaySurface, type RegionShape, type RegionState } from "forge-shell/app/canvas-overlay";
+import { attachBoxEdit, boxFromDrag, constrainAngle, dragModifiers, editHit, handleAt, handleHit, leverTurn, BOX_CURSORS, type DragModifiers } from "forge-shell/app/box-handles";
+import { boxFramed, drawBoxHandles, drawCloseMark, drawPathHandles, drawRegion, drawRegionLabel, labelSize, OVERLAY_PICK, overlayColor, pictureSurface, type OverlaySurface, type RegionShape, type RegionState } from "forge-shell/app/canvas-overlay";
 import { boxMark, createHoverTracker, HIT_PX, MARK_LINE, markState, pickFor } from "forge-shell/app/canvas-marks";
 import { boxHits, boxRect, dragStarted, drawSelectionBox, fitBounds, nextSelection, pickColor, selectionMode } from "forge-shell/app/content-selection";
+import { fitStroke, mapPath, moveAnchor, type BezierPath } from "forge-shell/app/bezier-path";
 import { roleFont } from "forge-shell/app/fonts";
+import { attachPointEdit } from "forge-shell/app/point-edit";
+import type { MenuEntry } from "forge-shell/app/context-menu";
 import { Viewport } from "forge-shell/app/viewport";
 import { wheelIntent } from "forge-shell/app/wheel";
 import {
-  boxFrom, FREEHAND_STEP_PX, normalAngle, radians, turnedBounds, turnPoint, unturn, isBox, objectAt, pixelUnder, roiHit, roiProblem, snapValue, type Box, type PixelValue, type Point, type ProjectImage,
+  addPieces, boxFrom, boxPath, roiContains, turnRoi, type BoxRoi, FREEHAND_FIT_PX, FREEHAND_STEP_PX, moveRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, normalAngle, radians, turnedBounds, turnPoint, unturn, isBox, objectAt, pixelUnder, roiHit, roiProblem, snapValue, type Box, type PixelValue, type Point, type ProjectImage,
   type Roi, type RoiType, type CropBox, cropFromDrag, wholeCropBox, type CropStep, type Raster, type ScaleBarPlace,
   SHEET, sheetPart, sheetAxes, cellSelected, viewAxes, placeAt, PLOT_SIZE, ROWS_TOP, pressSelection, dragSelection, type ProjectData, type ProjectPlot, type SheetPart, type SheetPoint, type SheetSelection, type SheetView, type SheetAxis,
 } from "../engine";
@@ -73,8 +77,8 @@ const EASE = 0.35;
 /** What a right-click on the work surface is on. */
 /** A right-click's target: chosen cells, or a plot (on its legend, which has its own options first). */
 export type SurfaceMenuTarget = { kind: "cells"; dataId: string; column: number | null } | { kind: "plot"; plotId: string; legend?: boolean }
-  /** An image or a worksheet off its cells, selected by the right-click; the empty work surface. */
-  | { kind: "object"; id: string } | { kind: "workspace" };
+  /** An image or a worksheet off its cells, or a region, selected by the right-click; the empty work surface. */
+  | { kind: "object"; id: string } | { kind: "region"; roiId: string } | { kind: "workspace" };
 
 export interface WorkspaceHost {
   document(): PlotDocument | null;
@@ -100,6 +104,8 @@ export interface WorkspaceHost {
   cropDrawn(imageId: string, box: CropBox): void;
   /** A click on a region selects it (and its image); `null` clears the region selection. */
   roiSelected(imageId: string, roiId: string | null): void;
+  /** A right-click on a node of the selected region: the node menu's entries, at a client point. */
+  nodeMenu(entries: MenuEntry[], x: number, y: number): void;
   /** A click away from the crop box ends the Crop tool: back to Select, the image shown cropped. */
   leaveTool(): void;
   /** A click with a plot tool: a plot of its kind with its top-left corner at x and y on the surface. */
@@ -158,7 +164,203 @@ export class Workspace {
     this.canvas.addEventListener("pointermove", (event) => { if (!event.buttons) this.updateHover(event); this.readPixel(event); });
     this.canvas.addEventListener("pointerleave", () => { this.hover.clear(); this.hoverRoi.clear(); this.hoverPart.clear(); this.hoverTab.clear(); this.draw(); this.host.pointerMoved(null, null); this.host.pointHovered(null); });
     this.canvas.addEventListener("wheel", (event) => this.wheel(event), { passive: false });
+    this.canvas.addEventListener("pointerdown", (event) => { this.pressed = event.button === 0; }, true);
+    for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, () => { this.pressed = false; });
+    // The double-click whose second click started editing adds no node.
+    this.canvas.addEventListener("dblclick", (event) => { if (this.editing && performance.now() - this.editing.since < DOUBLE_CLICK_MS) event.stopImmediatePropagation(); }, true);
     this.attachCropEdit();
+    this.attachBoxRegion();
+  }
+
+  // MARK: rectangles and ellipses
+
+  /** The selected rectangle or ellipse, which is resized and turned by its handles with the Select tool. */
+  private boxRegion(): { image: ProjectImage; roi: BoxRoi } | null {
+    const at = this.editedRegion();
+    return at && isBox(at.roi) ? { image: at.image, roi: at.roi } : null;
+  }
+
+  /** Whether the pointer is on a handle or the lever of `boxRegion`, kept from the press to the release of a drag. */
+  private onBoxHandle = false;
+
+  /**
+   * The shell's box editor on the selected rectangle or ellipse: its eight handles resize it and its lever turns it, each
+   * drag one undo step. The editor would also take the inside, which a region leaves to the picture under it (`roiHit`),
+   * so it is given the pointer's place only on a handle.
+   */
+  private attachBoxRegion(): void {
+    let before: string | null = null, startAngle = 0;
+    const place = (clientX: number, clientY: number): { x: number; y: number } => {
+      const at = this.boxRegion(), rect = this.canvas.getBoundingClientRect();
+      if (!at) return { x: NaN, y: NaN };
+      const [x, y] = this.toImage(at.image, ...(this.viewport().toWorld(clientX - rect.left, clientY - rect.top) as Point), false);
+      return { x, y };
+    };
+    const look = (event: PointerEvent) => {
+      if (held) return;
+      const at = this.boxRegion(), scale = at ? this.regionScale(at.image) : 1, p = place(event.clientX, event.clientY);
+      this.onBoxHandle = !!at && handleAt(at.roi, p.x, p.y, handleHit(event.pointerType) / scale, false, scale, true, radians(at.roi.angle ?? 0)) !== null;
+    };
+    // The pointer leaves the handle during a drag (a side follows it one way only), so a press on one holds it.
+    let held = false;
+    this.canvas.addEventListener("pointermove", look, true);
+    this.canvas.addEventListener("pointerdown", (event) => { look(event); held = this.onBoxHandle && event.button === 0; }, true);
+    for (const type of ["pointerup", "pointercancel"] as const) this.canvas.addEventListener(type, () => { held = false; }, true);
+    const begin = (roi: BoxRoi) => { if (before === null) { before = this.doc!.snapshot(); startAngle = roi.angle ?? 0; } };
+    attachBoxEdit({
+      surface: this.canvas,
+      box: () => this.boxRegion()?.roi ?? null,
+      angle: () => radians(this.boxRegion()?.roi.angle ?? 0),
+      scale: () => { const at = this.boxRegion(); return at ? this.regionScale(at.image) : 1; },
+      toContent: (clientX, clientY) => (this.onBoxHandle ? place(clientX, clientY) : { x: NaN, y: NaN }),
+      rotate: () => true,
+      onDrag: (box) => {
+        const at = this.boxRegion();
+        if (!at) return;
+        begin(at.roi);
+        Object.assign(at.roi, { x: round2(box.x), y: round2(box.y), width: round2(box.width), height: round2(box.height) });
+        this.draw();
+      },
+      onRotate: (turn) => {
+        const at = this.boxRegion();
+        if (!at) return;
+        begin(at.roi);
+        turnRoi(at.roi, startAngle + (turn * 180) / Math.PI);
+        this.draw();
+      },
+      onEnd: () => { if (before !== null) this.regionEdited(before); before = null; },
+      onCancel: () => { before = null; },
+    });
+  }
+
+  /** The handles and the lever of the selected rectangle or ellipse. */
+  private paintBoxHandles(): void {
+    const at = this.boxRegion();
+    if (!at) return;
+    const { roi, image } = at, [x, y] = this.toViewPoint(image, [roi.x, roi.y]), [x1, y1] = this.toViewPoint(image, [roi.x + roi.width, roi.y + roi.height]);
+    const box = { x, y, width: x1 - x, height: y1 - y };
+    this.turned(image, "view", () => drawBoxHandles(this.ctx, box, 1, { rotate: true, angle: radians(roi.angle ?? 0), surface: this.surfaceOf(image), frame: boxFramed({ kind: roi.type, box }) }));
+  }
+
+  /** View px per pixel of an image's result. */
+  private regionScale(image: ProjectImage): number { return (this.viewport().scale * image.width) / this.resultSize(image)[0]; }
+
+  /**
+   * The region whose handles or nodes show. Selecting a region only marks it; a click on the selected region, or Edit shape
+   * or Edit nodes in its menu, starts editing it, and Esc or another selection ends that.
+   */
+  private editing: { doc: PlotDocument; roiId: string; imageId: string; since: number } | null = null;
+  /** Whether a button is down on the work surface: Esc is then the drag's, which it puts back. */
+  private pressed = false;
+
+  /** Select a region and show its handles or nodes. */
+  editRegion(imageId: string, roiId: string): void {
+    const doc = this.doc;
+    if (!doc?.roi(imageId, roiId)) return;
+    if (doc.selectedRoi?.imageId !== imageId || doc.selectedRoi.roiId !== roiId) this.host.roiSelected(imageId, roiId);
+    if (this.tool !== "select") this.host.leaveTool();
+    this.editing = { doc, imageId, roiId, since: performance.now() };
+    this.draw();
+  }
+
+  /** Whether a region's handles or nodes show. */
+  isEditing(roiId: string): boolean { return this.editedRegion()?.roi.id === roiId; }
+
+  /** Put the handles or nodes away, the region still selected; true when they showed and no drag was under way. */
+  stopEditing(): boolean {
+    if (this.pressed || !this.editedRegion()) return false;
+    this.editing = null;
+    this.draw();
+    return true;
+  }
+
+  /** The edited region: the selected one, with the Select tool, outside a crop edit of its image. */
+  private editedRegion(): { image: ProjectImage; roi: Roi } | null {
+    const doc = this.doc, at = doc?.currentRoi(), on = this.editing;
+    return at && on && on.doc === doc && on.imageId === at.image.id && on.roiId === at.roi.id && this.tool === "select" && !this.spaceDown && this.host.cropEdit()?.image.id !== at.image.id ? at : null;
+  }
+
+  // MARK: nodes
+
+  /** The selected nodes of the selected region, and the one whose control handles show. */
+  private nodes: readonly number[] = [];
+  private node: number | null = null;
+  /** The box of a Shift-drag that selects nodes, in pixels of the image. */
+  private nodeBox: { x: number; y: number; width: number; height: number } | null = null;
+  /** The region the node editor is on, with its number of nodes: another one, or an undo, starts with none selected. */
+  private nodesOf = "";
+  private detachNodes: (() => void) | null = null;
+
+  /** The selected polygon, freehand or line region, whose nodes are edited with the Select tool. */
+  private nodeRegion(): { image: ProjectImage; roi: PointsRoi } | null {
+    const at = this.editedRegion();
+    return at && !isBox(at.roi) ? { image: at.image, roi: at.roi } : null;
+  }
+
+  /** The shell's node editor, attached again for each region, since it keeps the nodes selected in it to itself. */
+  private attachNodes(): void {
+    const doc = this.doc, on = this.editing;
+    if (on && (on.doc !== doc || doc.selectedRoi?.imageId !== on.imageId || doc.selectedRoi.roiId !== on.roiId)) this.editing = null;
+    const at = this.nodeRegion(), key = at ? `${at.image.id} ${at.roi.id} ${at.roi.points.length}` : "";
+    if (key === this.nodesOf) return;
+    this.nodesOf = key;
+    this.detachNodes?.();
+    this.detachNodes = null;
+    this.nodes = []; this.node = null; this.nodeBox = null;
+    if (!at) return;
+    let before: string | null = null;
+    this.detachNodes = attachPointEdit({
+      surface: this.canvas,
+      path: () => { const now = this.nodeRegion(); return now && roiPath(now.roi); },
+      curves: () => true,
+      scale: () => { const now = this.nodeRegion(); return now ? this.regionScale(now.image) : 1; },
+      toContent: (clientX, clientY) => {
+        const now = this.nodeRegion(), rect = this.canvas.getBoundingClientRect();
+        if (!now) return { x: 0, y: 0 };
+        const [x, y] = this.toImage(now.image, ...(this.viewport().toWorld(clientX - rect.left, clientY - rect.top) as Point), false);
+        return { x, y };
+      },
+      onDrag: (path) => { before ??= this.doc!.snapshot(); this.setNodePath(path); },
+      onSplit: (pieces) => { const now = this.nodeRegion(); if (now) addPieces(now.image.rois, pieces); },
+      onEnd: () => { if (before !== null) this.regionEdited(before); before = null; },
+      onCancel: () => { before = null; },
+      onSelect: (index) => { this.node = index; this.draw(); },
+      onSelectNodes: (indices) => { this.nodes = indices; this.draw(); },
+      onSelectionBox: (box) => { this.nodeBox = box; this.draw(); },
+      onNodeMenu: (entries, { clientX, clientY }) => this.host.nodeMenu(entries, clientX, clientY),
+    });
+  }
+
+  /** Show the selected region with an edited path; the editor keeps its nodes selected. */
+  private setNodePath(path: BezierPath): void {
+    const at = this.nodeRegion();
+    if (!at) return;
+    setRoiPath(at.roi, path);
+    this.nodesOf = `${at.image.id} ${at.roi.id} ${at.roi.points.length}`;
+    this.draw();
+  }
+
+  /** Record an edit of the selected region by its handles or nodes as one undo step, or put it back when it can no longer be kept. */
+  private regionEdited(before: string): void {
+    const doc = this.doc!, at = doc.currentRoi(), problem = at && roiProblem(at.roi);
+    if (!at || !problem) { this.host.edited(before); return; }
+    const old = (JSON.parse(before) as PlotDocument["project"]).images.find((image) => image.id === at.image.id);
+    if (old) at.image.rois = old.rois;
+    this.host.hint(problem);
+    this.draw();
+  }
+
+  /** The selected region's nodes over its line, the selected ones filled, with the control handles of the last one. */
+  private paintNodes(): void {
+    const at = this.nodeRegion();
+    if (!at) return;
+    const path = mapPath(roiPath(at.roi)!, (points) => points.map(({ x, y }) => { const [vx, vy] = this.toViewPoint(at.image, [x, y]); return { x: vx, y: vy }; }));
+    this.turned(at.image, "view", () => {
+      drawPathHandles(this.ctx, path, 1, { surface: this.surfaceOf(at.image), selected: this.node, selectedNodes: this.nodes });
+      if (!this.nodeBox) return;
+      const { x, y, width, height } = this.nodeBox, [x0, y0] = this.toViewPoint(at.image, [x, y]), [x1, y1] = this.toViewPoint(at.image, [x + width, y + height]);
+      drawSelectionBox(this.ctx, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, 1, pickColor());
+    });
   }
 
   // MARK: tools
@@ -167,6 +369,7 @@ export class Workspace {
   setTool(tool: Tool): void {
     this.tool = tool;
     this.draft = null;
+    this.editing = null;
     this.canvas.classList.toggle("drawing", tool !== "select");
     this.draw();
   }
@@ -445,8 +648,11 @@ export class Workspace {
       if (edit?.image.id === image.id) return;
       const selected = doc.selectedRoi?.imageId === image.id && doc.selectedRoi.roiId === roi.id;
       const hovered = this.hoverRoi.current?.imageId === image.id && this.hoverRoi.current.roiId === roi.id;
-      this.turned(image, "view", () => this.paintRoi(image, roi.type, isBox(roi) ? [[roi.x, roi.y], [roi.x + roi.width, roi.y + roi.height]] : roi.points, selected ? "selected" : hovered ? "hovered" : "normal", overlayColor(index, this.surfaceOf(image)), roi.name));
+      this.turned(image, "view", () => this.paintRoi(image, roi.type, isBox(roi) ? [[roi.x, roi.y], [roi.x + roi.width, roi.y + roi.height]] : outlinePoints(roi), selected ? "selected" : hovered ? "hovered" : "normal", overlayColor(index, this.surfaceOf(image)), roi.name, isBox(roi) && roi.angle ? boxPath(roi) : undefined));
     });
+    this.attachNodes();
+    this.paintNodes();
+    this.paintBoxHandles();
     if (this.draft) {
       const image = doc.image(this.draft.imageId);
       const points = this.draft.pointer ? [...this.draft.points, this.draft.pointer] : this.draft.points;
@@ -555,11 +761,14 @@ export class Workspace {
    * One region in view space, drawn by the shell's overlay: bare in its colour, in the pick colour when selected, dashed
    * and open while drawn. A box is given by two corners, an outline or a line by its points.
    */
-  private paintRoi(image: ProjectImage, type: RoiType, points: Point[], state: RegionState, colour: string, name?: string): void {
-    const view = points.map((point) => this.toViewPoint(image, point));
+  private paintRoi(image: ProjectImage, type: RoiType, points: Point[], state: RegionState, colour: string, name?: string, path?: BezierPath): void {
+    const inView = (list: readonly { x: number; y: number }[]) => list.map(({ x, y }) => { const [vx, vy] = this.toViewPoint(image, [x, y]); return { x: vx, y: vy }; });
+    // A turned box is drawn as its path, its name above its highest and leftmost points.
+    const view = (path ? path.anchors.map(({ x, y }): Point => [x, y]) : points).map((point) => this.toViewPoint(image, point));
     const surface = this.surfaceOf(image);
     let shape: RegionShape;
-    if (type === "rectangle" || type === "ellipse") {
+    if (path) shape = { kind: "path", path: mapPath(path, inView) };
+    else if (type === "rectangle" || type === "ellipse") {
       const [[x0, y0], [x1, y1]] = view;
       shape = { kind: type, box: { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) } };
     } else shape = { kind: type, points: view.map(([x, y]) => ({ x, y })) };
@@ -764,7 +973,14 @@ export class Workspace {
       if (!doc.selection.has(top.id)) { doc.selection = new Set([top.id]); this.host.selectionChanged(); this.draw(); }
       this.host.contextMenu({ kind: "object", id: top.id }, event.clientX, event.clientY);
     };
-    if (isImage(top)) { objectMenu(); return; }
+    if (isImage(top)) {
+      // On a region, its own menu.
+      const roi = this.roiAt(top, wx, wy);
+      if (!roi) { objectMenu(); return; }
+      if (doc.selectedRoi?.imageId !== top.id || doc.selectedRoi.roiId !== roi.id) this.host.roiSelected(top.id, roi.id);
+      this.host.contextMenu({ kind: "region", roiId: roi.id }, event.clientX, event.clientY);
+      return;
+    }
     if (top && isSheet(top)) {
       const part = sheetPart(top, this.sheetView(top), wx, wy);
       const point = part ? Workspace.pointOf(part) : null;
@@ -915,20 +1131,22 @@ export class Workspace {
 
   /**
    * The region of an image whose outline is near a world point, once the image (or one of its regions) is selected:
-   * the last drawn first. The inside of a region does not take it.
+   * the last drawn first. The inside of a region takes it only while that region is selected.
    */
   private roiAt(image: ProjectImage, wx: number, wy: number): Roi | undefined {
     const doc = this.doc!;
     if (!doc.selection.has(image.id) && doc.selectedRoi?.imageId !== image.id) return undefined;
     const [px, py] = this.toImage(image, wx, wy, false);
     const tolerance = (HIT_PX / this.viewport().scale) * (this.resultSize(image)[0] / image.width);
-    return [...image.rois].reverse().find((roi) => roiHit(roi, px, py, tolerance));
+    const own = doc.selectedRoi?.imageId === image.id ? doc.currentRoi()?.roi : undefined;
+    return [...image.rois].reverse().find((roi) => roiHit(roi, px, py, tolerance)) ?? (own && roiContains(own, px, py) ? own : undefined);
   }
 
-  /** Select a region and move it by dragging, in whole pixels of its image; one undo step on release. */
+  /** Select a region and move it by dragging, in whole pixels of its image; one undo step on release. A click on the selected region shows its handles or nodes. */
   private dragRoi(event: PointerEvent, image: ProjectImage, roi: Roi, wx0: number, wy0: number): void {
     const doc = this.doc!;
-    this.host.roiSelected(image.id, roi.id);
+    const selected = doc.selectedRoi?.imageId === image.id && doc.selectedRoi.roiId === roi.id;
+    if (!selected) this.host.roiSelected(image.id, roi.id);
     const [vx0, vy0] = this.eventPoint(event);
     const before = doc.snapshot();
     const start = JSON.parse(JSON.stringify(roi)) as Roi;
@@ -942,10 +1160,9 @@ export class Workspace {
       const [px, py] = this.toImage(image, wx, wy, false);
       const dx = Math.round(px - px0), dy = Math.round(py - py0);
       const target = image.rois.find((item) => item.id === roi.id)!;
-      if (isBox(target) && isBox(start)) { target.x = start.x + dx; target.y = start.y + dy; }
-      else if (!isBox(target) && !isBox(start)) target.points = start.points.map(([x, y]) => [x + dx, y + dy]);
+      Object.assign(target, moveRoi(start, dx, dy));
       this.draw();
-    }, () => { if (dragging) this.host.edited(before); });
+    }, () => { if (dragging) this.host.edited(before); else if (selected && !this.isEditing(roi.id)) this.editRegion(image.id, roi.id); });
   }
 
   // MARK: drawing regions
@@ -1081,6 +1298,8 @@ export class Workspace {
     }
     const roi: DrawnRoi = draft.type === "rectangle" || draft.type === "ellipse"
       ? { type: draft.type, ...boxFrom(points[0], points.at(-1)!) }
+      // A freehand stroke is kept as a curve of few nodes along it, so it can be edited.
+      : draft.type === "freehand" && points.length > 2 ? pathShape(fitStroke(points.map(([x, y]) => ({ x, y })), FREEHAND_FIT_PX, true), "freehand")
       : { type: draft.type, points: points.map(([x, y]) => [round2(x), round2(y)] as Point) };
     if (isBoxDraft(roi)) Object.assign(roi, { x: round2(roi.x), y: round2(roi.y), width: round2(roi.width), height: round2(roi.height) });
     const problem = roiProblem({ ...roi, id: "", name: "" } as Roi);
@@ -1143,7 +1362,14 @@ export class Workspace {
     if (this.drawingKeyDown(event)) return true;
     if (event.key === " " && !event.metaKey && !event.ctrlKey) { this.spaceDown = true; this.canvas.classList.add("panning"); return true; }
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    const arrow = arrows[event.key];
+    const arrow = arrows[event.key], at = this.nodes.length ? this.nodeRegion() : null;
+    // With nodes selected the arrows move them, by a pixel of the image, or ten with Shift.
+    if (arrow && at && !event.metaKey && !event.ctrlKey) {
+      const before = doc.snapshot(), step = event.shiftKey ? NUDGE_LARGE : 1;
+      this.setNodePath(this.nodes.reduce((path, i) => moveAnchor(path, i, { x: path.anchors[i].x + arrow[0] * step, y: path.anchors[i].y + arrow[1] * step }), roiPath(at.roi)!));
+      this.regionEdited(before);
+      return true;
+    }
     if (arrow && doc.selection.size && !event.metaKey && !event.ctrlKey) {
       const grid = doc.project.grid;
       const step = (grid.snap && !event.altKey ? grid.spacing : 1) * (event.shiftKey ? NUDGE_LARGE : 1);

@@ -11,6 +11,7 @@
 //   wide), along its long side, as gel lanes are read. Each sample is at the centre of its column or row.
 // - Peak area: the area between a profile and the straight baseline joining its values at two samples, by the
 //   trapezoid rule, in grey value times distance. Parts below the baseline count as negative.
+import { turnPoint } from "./layout";
 import { lengthOf, type Scale } from "./calibration";
 import { maxValue, type Raster } from "./raster";
 import type { Point } from "./roi";
@@ -96,9 +97,35 @@ export function lineProfile(raster: Raster, points: readonly Point[], scale: Sca
   return { distances, values, unit: scale.unit };
 }
 
+/**
+ * The lane profile of a turned rectangle: means across its short side, along its long side, in its own frame, one sample
+ * per pixel each way between pixel centres (`interpolate`). Samples outside the image are left out.
+ */
+function turnedLane(raster: Raster, box: { x: number; y: number; width: number; height: number }, angle: number, scale: Scale): Profile {
+  const { x, y, width, height } = box, alongX = width >= height;
+  const long = Math.max(1, Math.round(alongX ? width : height)), short = Math.max(1, Math.round(alongX ? height : width));
+  const at = (along: number, across: number) => turnPoint(x + (alongX ? along : across) * width, y + (alongX ? across : along) * height, x + width / 2, y + height / 2, angle);
+  const [sx, sy] = at(0, 0.5), [ex, ey] = at(1, 0.5), step = lengthOf(ex - sx, ey - sy, scale) / long;
+  const distances: number[] = [], values: number[] = [];
+  let first = -1;
+  for (let a = 0; a < long; a++) {
+    let sum = 0, n = 0;
+    for (let b = 0; b < short; b++) {
+      const [px, py] = at((a + 0.5) / long, (b + 0.5) / short);
+      if (px >= 0 && py >= 0 && px <= raster.widthPx && py <= raster.heightPx) { sum += interpolate(raster, px, py); n++; }
+    }
+    if (!n) continue;
+    if (first < 0) first = a;
+    values.push(sum / n);
+    distances.push((a - first + 0.5) * step);
+  }
+  return { distances, values, unit: scale.unit };
+}
+
 /** The lane profile of a rectangle: means across its short side, along its long side; whole pixels inside it. */
-export function laneProfile(raster: Raster, box: { x: number; y: number; width: number; height: number }, scale: Scale): Profile {
+export function laneProfile(raster: Raster, box: { x: number; y: number; width: number; height: number; angle?: number }, scale: Scale): Profile {
   if (raster.channels !== 1) throw new Error("A profile needs a grey image. Add a Convert to grey step first.");
+  if (box.angle) return turnedLane(raster, box, box.angle, scale);
   const W = raster.widthPx, H = raster.heightPx;
   const x0 = Math.max(0, Math.round(box.x)), y0 = Math.max(0, Math.round(box.y));
   const x1 = Math.min(W, Math.round(box.x + box.width)), y1 = Math.min(H, Math.round(box.y + box.height));

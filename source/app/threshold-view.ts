@@ -226,14 +226,14 @@ function colourPhaseRows(colour: Extract<Threshold, { mode: "colour" }>, options
 
 const BINS = 256;
 
-/** The grey histogram of the result as 256 bars (x = a bar's start, `xEnd` its end), in the data colour. */
+/** The grey histogram of the result as 256 bars (x = a bar's start, `xEnd` its end), in the data colour. Counts and grey values carry no unit, so the side labels stay short and the plot wide. */
 function histogramGraph(working: Raster, colour: string): GraphData {
   const M = maxValue(working.bitDepth), counts = histogram(working), width = (M + 1) / BINS;
   const bins = new Array<number>(BINS).fill(0);
   for (let v = 0; v <= M; v++) bins[Math.floor((v * BINS) / (M + 1))] += counts[v];
   return {
-    title: "Histogram", x: { lo: 0, hi: M + 1, unit: "grey", name: "grey value" },
-    traces: [{ name: "Count", unit: "count", colour, x: bins.map((_, k) => k * width), xEnd: bins.map((_, k) => (k + 1) * width), y: bins }],
+    title: "Histogram", x: { lo: 0, hi: M + 1, unit: "", name: "grey value" },
+    traces: [{ name: "Count", unit: "", colour, x: bins.map((_, k) => k * width), xEnd: bins.map((_, k) => (k + 1) * width), y: bins }],
   };
 }
 

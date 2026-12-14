@@ -11,14 +11,15 @@
 // (2026-11-14); an image stored with `phases`, or the older single `threshold`, opens with them turned into a
 // Threshold step and the mask steps after it, which make the same masks. A document may link data files (`data`,
 // 2026-11-15: CSV and other delimited text, Excel workbooks; data.ts), written only when it has some, so a document
-// without data keeps its bytes. Plots of that data (`plots`, 2026-11-15; plot.ts) are written the same way.
+// without data keeps its bytes. A curved region has `handles` beside its `points` (2026-12-14), written the same way. Plots of that data (`plots`, 2026-11-15; plot.ts) are written the same way.
 import type { ColourModel, ImageFormat, ImageInfo } from "./image-format";
 import { readImageInfo } from "./image-format";
 import { jpegOrientation, swapsSides } from "./orientation";
 import { crc32 } from "./checksum";
 import { basename, dirname, relativePath, resolvePath, stem } from "./paths";
 import { calibrationRecord, CalibrationError, linePixelLength, parseCalibration, parseImageCalibration, type Calibration, type ImageCalibration } from "./calibration";
-import { parseRoi, roiRecord, RoiError, type Roi } from "./roi";
+import { outlinePoints, parseRoi, roiRecord, RoiError, type Roi } from "./roi";
+import { normalAngle } from "./layout";
 import { parseThreshold, thresholdRecord, ThresholdError, type Threshold } from "./threshold";
 import { MEASURE_KEYS, VALUE_KEYS, type MeasureKey, type MeasureValues, type ResultRow } from "./measure";
 import { cleanImageSettings, type ImageSettings } from "./settings-layers";
@@ -155,7 +156,7 @@ export function followCalibrationLine(image: ProjectImage): boolean {
   if (!own || own === "pixels" || own.line === undefined) return false;
   const roi = image.rois.find((item) => item.id === own.line);
   if (!roi || roi.type !== "line") { delete own.line; return true; }
-  const length = linePixelLength(roi.points, image.steps, own.aspect);
+  const length = linePixelLength(outlinePoints(roi), image.steps, own.aspect);
   if (!(length > 0) || length === own.pixelLength) return false;
   own.pixelLength = length;
   return true;
@@ -479,10 +480,4 @@ function parseResults(raw: unknown): ResultRow[] {
       ...(item.mask !== undefined ? { mask: (() => { if (typeof item.mask?.crc32 !== "string" || !Number.isInteger(item.mask?.count)) throw new ProjectError("A results row has an invalid mask check."); return { crc32: item.mask.crc32, count: item.mask.count }; })() } : {}),
     };
   });
-}
-
-/** An angle in degrees brought to −180 (exclusive) to 180, so that a turn is kept one way only. */
-export function normalAngle(degrees: number): number {
-  const a = ((degrees % 360) + 360) % 360;
-  return a > 180 ? a - 360 : a;
 }

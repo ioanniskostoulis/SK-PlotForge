@@ -5,13 +5,14 @@ import { numberText } from "forge-shell/app/formats";
 import { CANVAS_TOOLS, type CanvasTool } from "forge-shell/app/canvas-tools";
 import type { RowPart } from "forge-shell/app/parts";
 import { showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
+import { nodeOperationProblem } from "forge-shell/app/node-menu";
 import type { PaneListItem } from "forge-shell/app/menu-pane";
 import { partMenu } from "forge-shell/app/properties";
 import { validateName } from "forge-shell/app/rename";
 import { CANVAS_TOOL_ICONS } from "forge-shell/app/tool-icons";
 import { readRow, renameRow, unitRow } from "./fields";
 import {
-  formatArea, formatLength, formatMeasure, isBox, maskCount, roiArea, roiMask, roiPerimeter, type ProjectImage, type Roi, type RoiType, type Scale, type Shape,
+  formatArea, formatLength, formatMeasure, isBox, normalAngle, maskCount, roiArea, roiMask, roiPath, roiPerimeter, type ProjectImage, type Roi, type RoiType, type Scale, type Shape,
 } from "../engine";
 
 // MARK: wording and tools
@@ -55,6 +56,13 @@ export interface RoiViewOptions {
   rename(roiId: string, name: string): void;
   change(roiId: string, patch: Partial<Roi>): void;
   cropTo(roiId: string): void;
+  /** Fit the region's path again with fewer nodes. */
+  simplify(roiId: string): void;
+  /** Whether the region's handles or nodes show, and show them or put them away. */
+  editing(roiId: string): boolean;
+  edit(roiId: string, on: boolean): void;
+  /** Make a rectangle or an ellipse a polygon with nodes. */
+  convert(roiId: string): void;
   report(message: string): void;
 }
 
@@ -64,17 +72,21 @@ export function regionItems(image: ProjectImage): PaneListItem[] {
 }
 
 /**
- * A region's context menu (`partMenu`): Rename…, Crop to region and Remove. `at` says where the region's line is, for the
+ * A region's context menu (`partMenu`): Edit shape or Edit nodes (its handles), Rename…, Crop to region, Convert to nodes (a rectangle or an ellipse), Simplify path (a region with nodes) and Remove. `at` says where the region's line is, for the
  * field Rename… opens under it. The selected region's rows are the inspector's Region section (`regionRows`).
  */
 export function regionMenu(id: string, options: RoiViewOptions, at: () => { x: number; y: number }): MenuEntry[] {
   const roi = options.image.rois.find((item) => item.id === id);
   if (!roi) return [];
   const taken = options.image.rois.filter((other) => other !== roi).map((other) => other.name);
+  const path = roiPath(roi), simplest = path && nodeOperationProblem(path, [], "simplify", true);
   return partMenu({
     actions: [
+      options.editing(roi.id) ? { label: "Finish editing", key: "Escape", action: () => options.edit(roi.id, false) } : { label: path ? "Edit nodes" : "Edit shape", action: () => options.edit(roi.id, true) },
       { label: "Rename…", action: () => { const { x, y } = at(); renameRegion(roi, taken, x, y, options); } },
       options.result ? { label: "Crop to region", action: () => options.cropTo(roi.id) } : { label: "Crop to region", title: "The image must be shown before it can be cropped." },
+      ...(isBox(roi) ? [{ label: "Convert to nodes", action: () => options.convert(roi.id) }] : []),
+      ...(path ? [simplest ? { label: "Simplify path", title: simplest } : { label: "Simplify path", action: () => options.simplify(roi.id) }] : []),
     ],
     edit: [{ label: "Remove", action: () => options.remove(roi.id) }],
   });
@@ -99,13 +111,17 @@ export function regionRows(options: Pick<RoiViewOptions, "image" | "result" | "s
     apply: (name) => options.rename(roi.id, name.trim()), onError: options.report,
   }), readRow("Type", ROI_LABELS[roi.type])];
   if (isBox(roi)) {
-    for (const [key, label, tip] of [["x", "X", "The left edge, in pixels of the result of the steps."], ["y", "Y", "The top edge, in pixels of the result of the steps."],
+    for (const [key, label, tip] of [["x", "X", "The left edge before it is turned, in pixels of the result of the steps."], ["y", "Y", "The top edge before it is turned, in pixels of the result of the steps."],
       ["width", "Width", "The width, in pixels."], ["height", "Height", "The height, in pixels."]] as const) {
       const positive = key === "width" || key === "height";
       rows.push(unitRow(label, roi[key], "px", (value, unit) => `${formatMeasure(value)} ${unit}`, { units: ["px"], ...(positive ? { above: 0 } : {}) },
         (value) => options.change(roi.id, { [key]: value } as Partial<Roi>), tip));
     }
+    rows.push(unitRow("Angle", roi.angle ?? 0, "°", (value, unit) => `${Math.round(value * 100) / 100}${unit === "°" ? "" : " "}${unit}`, {},
+      (value) => options.change(roi.id, { angle: Math.round(normalAngle(value) * 100) / 100 || undefined } as Partial<Roi>),
+      "How far the region is turned about its centre, in degrees clockwise; or click the selected region and drag the lever above it, with Shift for 15° steps."));
   }
+  if (!isBox(roi)) rows.push(readRow("Nodes", numberText(roi.points.length), "Click the selected region to show its nodes. Drag a node to move it; double-click the line to add one, or a node to curve it. Right-click a node for more."));
   if (roi.type === "line") return [...rows, readRow("Length", numberText(formatLength(roiPerimeter(roi, scale), scale.unit)))];
   const mask = options.result ? roiMask(roi, options.result) : null;
   rows.push(readRow("Area", numberText(formatArea(roiArea(roi, scale), scale.unit)), "The exact area of the outline."),

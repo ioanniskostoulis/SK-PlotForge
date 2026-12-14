@@ -2,7 +2,7 @@
 // The crop box of a drag on an image: the two corners of the drag, in pixels of the image the crop receives, rounded to
 // whole pixels and kept inside it. A box smaller than one pixel in either direction is no crop. Crop to region takes
 // a region's bounding box, and regions move with the crop so they stay over the same pixels.
-import { isBox, roiBounds, type Roi } from "./roi";
+import { isBox, roiBounds, type Point, type Roi } from "./roi";
 
 export interface CropBox { x: number; y: number; width: number; height: number }
 
@@ -30,7 +30,8 @@ export function cropFromRoi(roi: Roi, widthPx: number, heightPx: number): CropBo
 /** A region moved by (dx, dy) pixels, as regions are after a crop that starts at (−dx, −dy). */
 export function moveRoi(roi: Roi, dx: number, dy: number): Roi {
   if (isBox(roi)) return { ...roi, x: roi.x + dx, y: roi.y + dy };
-  return { ...roi, points: roi.points.map(([x, y]) => [x + dx, y + dy] as [number, number]) };
+  const by = ([x, y]: Point): Point => [x + dx, y + dy];
+  return { ...roi, points: roi.points.map(by), ...(roi.handles ? { handles: roi.handles.map((node) => ({ ...node, in: node.in && by(node.in), out: node.out && by(node.out) })) } : {}) };
 }
 
 // MARK: handles (roadmap I9)

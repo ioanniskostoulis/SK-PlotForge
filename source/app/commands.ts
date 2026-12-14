@@ -10,6 +10,7 @@ import { createHelpCatalog, sharedCommands, type StandardAction } from "forge-sh
 import { workspaceCommands } from "forge-shell/app/workspace-commands";
 import { ITEM_SUBCOMMANDS, itemCommand, type ItemCommand, type ItemSubcommand, type MaybePromise } from "forge-shell/app/item-command";
 import { OPEN_QUOTE_REPLY, parseArgs, syntaxPattern } from "forge-shell/app/arguments";
+import { NODE_OPERATIONS } from "forge-shell/app/node-menu";
 import { orList, takesReply } from "forge-shell/app/replies";
 import type { ConsoleResult, ConsoleRow } from "forge-shell/app/terminal";
 import { profileBlocks, type ForgeBlock } from "forge-shell/app/blocks";
@@ -138,7 +139,10 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
   roi: listVerb("roi", "List, add, measure or remove the selected image's regions", ["info", "remove"], [
     ["roi add rectangle|ellipse <x> <y> <width> <height>", "Add a rectangle, or the ellipse inscribed in that box, in pixels of the result"],
     ["roi add polygon <x> <y> <x> <y> <x> <y> [<x> <y>...]", "Add a polygon of three or more points"],
-    ["roi add line <x> <y> <x> <y>", "Add a line between two points"],
+    ["roi add line <x> <y> <x> <y> [<x> <y>...]", "Add a line through two or more points"],
+    ["roi turn <item> <degrees>", "Turn a rectangle or an ellipse clockwise about its centre; 0 is upright"],
+    ["roi convert <item>", "Make a rectangle or an ellipse a polygon with nodes"],
+    ["roi node <item> <operation> [<nodes>]", "Edit a region's nodes as its node menu does, such as smooth or split"],
     ["roi fill <item> [value]", "Fill a region with a value, 0 (black) by default, as a step"],
     ["roi clear <item> [value]", "Set everything outside a region to a value, white by default"],
     ["roi crop <item>", "Crop to a region's bounding box; the regions move with the crop"],
@@ -441,6 +445,7 @@ const HELP: Record<string, HelpDetails> = {
       "Regions are in pixels of the result of the image's steps, from 0 at the top left, and may be fractional.",
       "Area is the exact area of the outline; pixels are those whose centres lie inside, which measurements count.",
       "Freehand regions are drawn on the work surface with the Freehand tool (F).",
+      `roi node takes ${NODE_OPERATIONS.join(", ")}, and the nodes by number, such as 2, 2,3 or 2-4.`,
     ] },
     data: { notes: ["data name: =B1 takes a cell's text as the name; none removes it."] },
     plot: { notes: [

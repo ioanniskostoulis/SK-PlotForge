@@ -35,4 +35,7 @@ A single letter, pressed while the work surface has the focus.
 | Delete or Backspace | Remove the selected region, else the selected objects |
 | Return (while drawing a polygon) | Close the polygon |
 | Delete or Backspace (while drawing a polygon) | Remove the last point |
+| Esc (while editing a region) | Put its handles or nodes away |
+| Delete or Backspace (with a node selected) | Remove the node |
+| Arrow keys (with nodes selected) | Move the nodes by 1 px; with Shift, by 10 px |
 | Esc | Drop the region being drawn, go up from a part of a plot, then clear the selection |

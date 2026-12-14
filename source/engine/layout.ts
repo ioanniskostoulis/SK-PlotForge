@@ -9,6 +9,12 @@ export type TurnedBox = Box & { angle?: number };
 /** Degrees as radians. */
 export const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 
+/** An angle in degrees brought to −180 (exclusive) to 180, so that a turn is kept one way only. */
+export function normalAngle(degrees: number): number {
+  const a = ((degrees % 360) + 360) % 360;
+  return a > 180 ? a - 360 : a;
+}
+
 /** A point turned by `degrees` clockwise (on screen, y down) about a centre. */
 export function turnPoint(x: number, y: number, cx: number, cy: number, degrees: number): [number, number] {
   if (!degrees) return [x, y];

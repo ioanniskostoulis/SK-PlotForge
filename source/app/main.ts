@@ -49,7 +49,7 @@ import type { PlotForgeBridge } from "../desktop/plotforge-bridge";
 import {
   basename, crc32, dirname, IMAGE_EXTENSIONS, isImagePath, maxValue, newProjectImage, newStep, parseProject, pixelAt, placeNew, PROJECT_EXTENSION, resultSize,
   serializeProject, stem, traceShapes, workingShape, type PixelValue, type ProjectImage, type Step,
-  formatArea, formatLength, hullOf, isBox, maskCount, newRoiId, newRoiName, roiArea, roiMask, roiPerimeter, roiProblem, type Roi, type RoiType,
+  addPieces, convertedRoi, turnRoi, type BoxRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, formatArea, formatLength, hullOf, isBox, maskCount, newRoiId, newRoiName, roiArea, roiMask, roiPerimeter, roiProblem, type Roi, type RoiType,
   thresholdProblem, type Threshold, type ThresholdMethod, measureRecord, newResultId, resultsCsv, xyCoordinatesCsv, xyProblem, strictNumber, cellValue, columnHeading, imagePixels, type MeasureKey, type ResultRow,
   BUILT_IN_EXPORT, BUILT_IN_IMAGE, cleanExportSettings, cleanImageSettings, effective, MASK_COLOURS, parseCalibration, resetOverride, setOverride, type ImageSettings,
   EXPORT_FORMATS, EXPORT_FORMAT_LIST, DEFAULT_EXPORT, type ExportOptions, type OverwriteChoice,
@@ -77,6 +77,8 @@ import { setObjectShadows } from "./crisp";
 import { decode, exportPicture, exportPng, loadImage, processed, shownPng, type ScaleBarDrawing } from "./images";
 import { ADD_STEP_ITEMS, conversionText, FILTER_LABELS, GREY_METHOD_LABELS, phaseNameIn, STEP_NAMES, stepName, stepSummary } from "./step-wording";
 import { addStepMenu, COLOUR_LABELS, fileSize, FORMAT_LABELS, Inspector } from "./inspector";
+import { nodeSubcommand } from "forge-shell/app/node-command";
+import { applyNodeOperation, type NodeOperationResult } from "forge-shell/app/node-menu";
 import { partMenu, workspaceMenu } from "forge-shell/app/properties";
 import { EXPORT_KEY, IMPORT_KEY, MENU_BAR, menuHookState, menuWord, type MenuState } from "./menu-bar";
 import { PlotDocument, followedLinks, type ImageState, type SurfaceObject } from "./plot-document";
@@ -1680,6 +1682,47 @@ function removeRoi(imageId: string, roiId: string): string {
   return `Removed ${roi.name} from ${image.name}.`;
 }
 
+/** Store an edit of a region's nodes, and the lines a split cut off, as one undoable edit; answers why it cannot be kept. */
+function changeNodes(roi: Roi, result: NodeOperationResult): string | null {
+  const image = stepImage()!;
+  if (isBox(roi)) return `${roi.name} has no nodes to edit.`;
+  const problem = roiProblem({ id: roi.id, name: roi.name, ...pathShape(result.path, roi.type) });
+  if (problem) return problem;
+  editActive((doc) => { setRoiPath(doc.roi(image.id, roi.id) as PointsRoi, result.path); addPieces(doc.image(image.id)!.rois, result.pieces ?? []); });
+  return null;
+}
+
+/** Fit a region's path again with fewer nodes, and say how many are left. */
+function simplifyRegion(roiId: string): string {
+  const roi = stepImage()!.rois.find((item) => item.id === roiId)!, path = roiPath(roi)!;
+  const result = applyNodeOperation(path, [], "simplify", true);
+  return changeNodes(roi, result) ?? `${roi.name} went from ${path.anchors.length} to ${result.path.anchors.length} nodes.`;
+}
+
+/** Make a rectangle or an ellipse a polygon with nodes, as one undoable edit. */
+function convertRegion(roiId: string): string {
+  const image = stepImage()!, roi = image.rois.find((item) => item.id === roiId)!;
+  if (!isBox(roi)) return `${roi.name} already has nodes.`;
+  editActive((doc) => { const target = doc.image(image.id)!; target.rois = target.rois.map((item) => (item.id === roiId ? convertedRoi(roi) : item)); });
+  return `${roi.name} is a polygon with 4 nodes.`;
+}
+
+/** Turn a rectangle or an ellipse about its centre to an angle in degrees clockwise. */
+function turnRegion(roiId: string, degrees: number): string {
+  const image = stepImage()!, roi = image.rois.find((item) => item.id === roiId)!;
+  if (!isBox(roi)) return `${roi.name} is not a rectangle or an ellipse. Move its nodes instead.`;
+  if (!Number.isFinite(degrees)) return "Enter the angle in degrees.";
+  editActive((doc) => turnRoi(doc.roi(image.id, roiId) as BoxRoi, degrees));
+  return `${roi.name} is turned ${(stepImage()!.rois.find((item) => item.id === roiId) as BoxRoi).angle ?? 0}°.`;
+}
+
+/** `roi node`: the node menu's operations on a region's nodes, by number. */
+const roiNodes = nodeSubcommand<Roi>({
+  noun: "roi", split: true, path: roiPath, curves: () => true,
+  apply: (roi, result, operation) => changeNodes(roi, result)
+    ?? `${roi.name}: ${operation.replace("-", " ")}. It has ${result.path.anchors.length} nodes${result.pieces?.length ? `, and ${stepImage()!.rois.at(-1)!.name} was cut off it` : ""}.`,
+});
+
 /** Add the convex hull of a polygon or freehand region as a new polygon on the same image. */
 function regionHull(roiId: string): string {
   const image = stepImage()!, roi = image.rois.find((item) => item.id === roiId)!;
@@ -1725,7 +1768,7 @@ function calibrateFromLine(roiId: string, length?: number, unit?: LengthUnit, wr
   const roi = image?.rois.find((item) => item.id === roiId);
   if (!doc || !image || !roi || roi.type !== "line") return null;
   const current = resolveCalibration(image.calibration, doc.project.calibration, settings.appCalibration).calibration;
-  const next = lineCalibration(roi.id, roi.points, image.steps, length ?? current?.realLength ?? 1, unit ?? current?.unit ?? "µm", current?.aspect ?? 1);
+  const next = lineCalibration(roi.id, outlinePoints(roi), image.steps, length ?? current?.realLength ?? 1, unit ?? current?.unit ?? "µm", current?.aspect ?? 1);
   const problem = calibrationProblem(next);
   if (problem) return problem;
   setCalibration("image", next);
@@ -3142,7 +3185,7 @@ function profileOf(doc: PlotDocument): Profile | string {
   if (!working) return `${image.name} is not shown.`;
   if (working.channels !== 1) return "Profiles are of grey values; add a Convert to grey step first.";
   const scale = imageScale(doc, image);
-  return roi.type === "line" ? lineProfile(working, roi.points, scale) : laneProfile(working, roi as Extract<Roi, { type: "rectangle" }>, scale);
+  return roi.type === "line" ? lineProfile(working, outlinePoints(roi), scale) : laneProfile(working, roi as Extract<Roi, { type: "rectangle" }>, scale);
 }
 
 // MARK: Terminal: regions
@@ -3173,12 +3216,15 @@ function roiCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   let roi: Roi;
   try { roi = numberedItem(image.rois, values[0], "region"); } catch (error) { return { lines: [reason(error)] }; }
   if (sub === "crop") return { lines: [cropToRegion(roi.id)] };
+  if (sub === "turn") return { lines: [turnRegion(roi.id, Number(values[1]))] };
+  if (sub === "convert") return { lines: [convertRegion(roi.id)] };
+  if (sub === "node") return roiNodes.run(rest, () => ({ item: roi, number: image.rois.indexOf(roi) + 1 })) as ConsoleResult;
   if (sub === "hull") return { lines: [regionHull(roi.id)] };
   if (sub === "fill" || sub === "clear") return { lines: [fillRegion(roi.id, sub === "clear", values[1] === undefined ? undefined : Number(values[1]))] };
   // info
   const scale = imageScale(doc, image);
   const rows: [string, string][] = [["Name", roi.name], ["Type", ROI_LABELS[roi.type]]];
-  if (isBox(roi)) rows.push(["Box", `${formatMeasure(roi.width)} × ${formatMeasure(roi.height)} px at ${formatMeasure(roi.x)}, ${formatMeasure(roi.y)}`]);
+  if (isBox(roi)) rows.push(["Box", `${formatMeasure(roi.width)} × ${formatMeasure(roi.height)} px at ${formatMeasure(roi.x)}, ${formatMeasure(roi.y)}${roi.angle ? `, turned ${roi.angle}°` : ""}`]);
   if (roi.type === "line") rows.push(["Length", formatLength(roiPerimeter(roi, scale), scale.unit)]);
   else {
     const ready = doc.ready(image.id);
@@ -3869,7 +3915,7 @@ function partUp(): boolean {
 // next Esc leaves the tool (the shell's tool-mode rule). Taken in the capture phase, before the shell's own Esc.
 window.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
-  if (workspace.cancelDraft() || cancelPick() || partUp()) { event.preventDefault(); event.stopImmediatePropagation(); }
+  if (workspace.cancelDraft() || workspace.stopEditing() || cancelPick() || partUp()) { event.preventDefault(); event.stopImmediatePropagation(); }
 }, true);
 installWorkspaceKeys({
   desktop: !!desktop && !drawn, hasDocuments: () => documents.length > 0,
@@ -4070,6 +4116,11 @@ const measurePane = new MeasurePane({
   renameRoi: (roiId, name) => changeRoi(roiId, { name }),
   changeRoi,
   cropToRegion: (roiId) => report(cropToRegion(roiId, numberText), "info"),
+  // A shape made into nodes shows them at once.
+  convertRegion: (roiId) => { report(convertRegion(roiId), "info"); const image = stepImage(); if (image) workspace.editRegion(image.id, roiId); },
+  isEditing: (roiId) => workspace.isEditing(roiId),
+  editRegion: (roiId, on) => { const image = stepImage(); if (!on) workspace.stopEditing(); else if (image) workspace.editRegion(image.id, roiId); },
+  simplifyRegion: (roiId) => report(simplifyRegion(roiId), "info"),
   report: (text, kind) => report(text, kind),
 });
 
@@ -4160,6 +4211,7 @@ const workspace = new Workspace($("work-surface"), {
   reloadData: (id) => void reloadData(id),
   contextMenu: (target, x, y) => {
     const entries = target.kind === "cells" ? cellsMenu(target.dataId, target.column, x, y)
+      : target.kind === "region" ? (active && stepImage() ? measurePane.menuOf(active, stepImage()!, target.roiId, { x, y }) : [])
       : target.kind === "workspace" ? surfaceMenu() : target.kind === "object" ? objectMenu(target.id)
       : plotPartMenu(target.plotId, active?.selectedPart() ?? { kind: "plot" });
     if (entries.length) showContextMenu(x, y, entries);
@@ -4173,6 +4225,7 @@ const workspace = new Workspace($("work-surface"), {
   cropEdited,
   scaleBar: surfaceScaleBar,
   roiSelected: (imageId, roiId) => selectRoi(imageId, roiId),
+  nodeMenu: (entries, x, y) => showContextMenu(x, y, partMenu({ actions: entries })),
   leaveTool: () => setTool("select"),
   placePlot: (kind, x, y) => { const result = insertPlot(kind, { x, y }); report(result.text, result.ok ? "info" : "error"); setTool("select"); },
   hint: (text) => { hint = text; refreshStatus(); },

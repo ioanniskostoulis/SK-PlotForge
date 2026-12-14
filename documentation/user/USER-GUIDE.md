@@ -78,7 +78,13 @@ Under **Calibration**, give a known length in pixels and units, or a scale per p
 
 ### Regions
 
-Draw a rectangle, ellipse, polygon, freehand outline or line with the toolbar or its key. A click places each point of a polygon; Return closes it. With **Select**, drag a region's outline to move it. A region can be cropped to, filled, cleared around, or turned into its convex hull from the **Document** menu.
+Draw a rectangle, ellipse, polygon, freehand outline or line with the toolbar or its key. A click places each point of a polygon; Return closes it. With **Select**, click a region's outline to select it, and drag it to move it. To edit its shape, click the selected region again, or right-click it and choose **Edit shape** or **Edit nodes**; Esc puts the handles away.
+
+A rectangle or ellipse then shows eight handles and a lever. Drag a handle to resize it (Shift keeps its proportions, Option resizes from the centre), and the lever to turn it (Shift for 15° steps). Its lane profile follows the turned box. To edit it point by point, right-click it, or its line in the **Measure** pane, and choose **Convert to nodes**.
+
+A polygon, freehand outline or line shows its nodes. Drag a node to move it, or select several (Shift-click, or a Shift-drag around them) and move them with the arrow keys. Double-click the outline to add a node, and double-click a node to curve it; its round handles then shape the curve. Right-click a node to make it a corner, smooth or symmetric, to delete it, to split, close or open the path, or to simplify it. A closed line becomes a polygon, and an opened polygon a line. The area, pixels, length, profile and calibration follow the curve. `roi node` does the same in the Terminal.
+
+ A region can be cropped to, filled, cleared around, or turned into its convex hull from the **Document** menu.
 
 ### Thresholds
 

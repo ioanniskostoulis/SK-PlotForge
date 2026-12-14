@@ -4,7 +4,8 @@
 // display. The bytes of the original are only read.
 import { canvasBytes } from "forge-shell/app/raster-export";
 import { overlayColor, pictureSurface } from "forge-shell/app/canvas-overlay";
-import { applySteps, decodeImage, describeImage, displayRgba, encodePng, formatLength, isBox, scaleBarNumber, scaleBarTicks, toRgb8, SCALE_BAR_SIZE_FACTORS, type DisplaySettings, type ScaleBarPlace, type ScaleBarSize, type ScaleBarStyle, type Roi, type DecodedImage, type ImportedImage, type Raster, type Step, type StepProblem, type OtherImages, type TextLabel, PLOT_STYLE } from "../engine";
+import { tracePath } from "forge-shell/app/bezier-path";
+import { applySteps, decodeImage, describeImage, displayRgba, encodePng, formatLength, boxPath, isBox, roiPath, scaleBarNumber, scaleBarTicks, toRgb8, SCALE_BAR_SIZE_FACTORS, type DisplaySettings, type ScaleBarPlace, type ScaleBarSize, type ScaleBarStyle, type Roi, type DecodedImage, type ImportedImage, type Raster, type Step, type StepProblem, type OtherImages, type TextLabel, PLOT_STYLE } from "../engine";
 
 /** Inflate a zlib stream (PNG, Deflate-compressed TIFF) with the browser's decompressor. */
 async function inflate(data: Uint8Array): Promise<Uint8Array> {
@@ -87,12 +88,12 @@ export async function exportPicture(
     for (const [index, roi] of overlays.rois.entries()) {
       context.strokeStyle = overlayColor(index, surface);
       context.beginPath();
-      if (isBox(roi)) {
+      if (isBox(roi) && roi.angle) tracePath(context, boxPath(roi));
+      else if (isBox(roi)) {
         if (roi.type === "rectangle") context.rect(roi.x, roi.y, roi.width, roi.height);
         else context.ellipse(roi.x + roi.width / 2, roi.y + roi.height / 2, roi.width / 2, roi.height / 2, 0, 0, 2 * Math.PI);
       } else {
-        roi.points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
-        if (roi.type !== "line") context.closePath();
+        tracePath(context, roiPath(roi)!);
       }
       context.stroke();
     }

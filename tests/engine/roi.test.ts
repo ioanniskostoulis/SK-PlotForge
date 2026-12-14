@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { convertAnchor, deleteAnchor, insertAnchor, openPathAt, closePath, splitPathAt } from "forge-shell/app/bezier-path";
 import {
-  boxFrom, describeImage, directScale, emptyProject, knownLength, maskCount, newProjectImage, newRoiId, newRoiName, parseProject, PIXELS, polygonArea,
+  addPieces, boxFrom, convertedRoi, laneProfile, turnRoi, type BoxRoi, type Raster, describeImage, directScale, emptyProject, knownLength, maskCount, newProjectImage, newRoiId, newRoiName, moveRoi, outlinePoints, parseRoi, pathShape, roiBounds, roiPath, roiRecord, setRoiPath, type PointsRoi, parseProject, PIXELS, polygonArea,
   roiArea, roiAreaPx, roiContains, roiHit, roiMask, roiPerimeter, roiProblem, scaleOf, serializeProject, type Point, type Roi,
 } from "../../source/engine";
 
@@ -166,4 +167,142 @@ test("a damaged region is refused with a sentence", () => {
   assert.throws(() => parseProject(withRois({}), null), /invalid region list/);
   const twice = { id: "a", name: "A", type: "rectangle", x: 0, y: 0, width: 1, height: 1 };
   assert.throws(() => parseProject(withRois([twice, twice]), null), /two regions with the same id/);
+});
+
+// MARK: nodes and curves (OPEN-204)
+
+/** A circle of radius 50 about (60, 60) as four smooth nodes, each handle 0.5523 of the radius long. */
+const k = 50 * 0.5523;
+const circle = (): PointsRoi => ({
+  id: "c", name: "Polygon 1", type: "polygon", points: [[60, 10], [110, 60], [60, 110], [10, 60]],
+  handles: [
+    { in: [60 - k, 10], out: [60 + k, 10], smooth: true }, { in: [110, 60 - k], out: [110, 60 + k], smooth: true },
+    { in: [60 + k, 110], out: [60 - k, 110], smooth: true }, { in: [10, 60 + k], out: [10, 60 - k], smooth: true },
+  ],
+});
+
+test("a curved outline's area, length, box and mask follow the curve", () => {
+  const roi = circle();
+  // Four cubics are within 0.03 % of the circle.
+  close(roiAreaPx(roi), Math.PI * 2500, 5e-4);
+  close(roiPerimeter(roi, PIXELS), Math.PI * 100, 5e-4);
+  // The exact area against the shoelace area of the same curve as points.
+  close(roiAreaPx(roi), polygonArea(outlinePoints(roi)), 5e-4);
+  const box = roiBounds(roi);
+  close(box.width, 100, 1e-3); close(box.height, 100, 1e-3);
+  close(maskCount(roiMask(roi, shape)!), Math.PI * 2500, 5e-3);
+  assert.ok(roiContains(roi, 94, 94) && !roiContains(roi, 97, 97));
+  assert.ok(roiHit(roi, 60 + 50 * Math.SQRT1_2, 60 + 50 * Math.SQRT1_2, 0.1), "the curve takes the click, not the chord");
+  assert.ok(!roiHit(roi, 85, 35, 1));
+});
+
+test("handles on the sides leave the shoelace area, and a mask by rows is the mask by points", () => {
+  const straight: PointsRoi = { id: "s", name: "S", type: "polygon", points: [[0, 0], [30, 0], [0, 40]], handles: [{ in: null, out: [10, 0], smooth: false }, { in: [20, 0], out: null, smooth: false }, { in: null, out: null, smooth: false }] };
+  close(roiAreaPx(straight), 600);
+  for (const roi of [circle(), polygon([[5, 5], [60, 80], [70, 3], [4, 60], [90, 41]]), polygon([[-20, 10], [250, 30], [40, 170]])]) {
+    const mask = roiMask(roi, shape)!;
+    for (let y = 0; y < shape.heightPx; y++) for (let x = 0; x < shape.widthPx; x++) assert.equal(mask[y * shape.widthPx + x], Number(roiContains(roi, x + 0.5, y + 0.5)));
+  }
+});
+
+test("an edited path is stored: a node added keeps the curve, opening makes a line, closing a polygon", () => {
+  const roi = circle(), area = roiAreaPx(roi);
+  setRoiPath(roi, insertAnchor(roiPath(roi)!, 0, 0.5));
+  assert.equal(roi.points.length, 5);
+  close(roiAreaPx(roi), area, 1e-3);
+  setRoiPath(roi, openPathAt(roiPath(roi)!, 0));
+  assert.equal(roi.type, "line");
+  assert.equal(roiProblem(roi), null);
+  setRoiPath(roi, closePath(roiPath(roi)!));
+  assert.equal(roi.type, "polygon");
+  close(roiAreaPx(roi), area, 1e-3);
+  // Corners all round again: no handles are kept.
+  const square = polygon([[0, 0], [10, 0], [10, 10], [0, 10]], "freehand") as PointsRoi;
+  setRoiPath(square, convertAnchor(roiPath(square)!, 1));
+  assert.ok(square.handles);
+  setRoiPath(square, convertAnchor(roiPath(square)!, 1));
+  assert.ok(!("handles" in square));
+  assert.equal(square.type, "freehand");
+  setRoiPath(square, deleteAnchor(roiPath(square)!, 0));
+  assert.equal(roiAreaPx(square), 50);
+});
+
+test("a line of several points splits into lines, and a region moves with its handles", () => {
+  const roi: PointsRoi = { id: "roi-1", name: "Line 1", type: "line", points: [[0, 0], [30, 40], [30, 50]] };
+  assert.equal(roiProblem(roi), null);
+  assert.equal(roiPerimeter(roi, PIXELS), 60);
+  const rois: Roi[] = [roi], [first, ...rest] = splitPathAt(roiPath(roi)!, 1);
+  setRoiPath(roi, first); addPieces(rois, rest);
+  assert.deepEqual(rois.map((item) => [item.id, item.name, roiPerimeter(item, PIXELS)]), [["roi-1", "Line 1", 50], ["roi-2", "Line 2", 10]]);
+  const moved = moveRoi(circle(), 5, -3) as PointsRoi;
+  assert.deepEqual(moved.handles![0].out, [60 + k + 5, 7]);
+  close(roiAreaPx(moved), roiAreaPx(circle()));
+});
+
+test("a curved region is written and read back the same, and a broken one is refused", () => {
+  const roi = circle(), text = JSON.stringify(roiRecord(roi));
+  assert.deepEqual(parseRoi(JSON.parse(text)), roi);
+  assert.equal(JSON.stringify(roiRecord(parseRoi(JSON.parse(text)))), text);
+  assert.ok(!("handles" in roiRecord(polygon([[0, 0], [1, 0], [0, 1]]))));
+  assert.throws(() => parseRoi({ ...JSON.parse(text), handles: [{}] }), /invalid curve/);
+  assert.throws(() => parseRoi({ ...JSON.parse(text), handles: [{ in: ["a", 1] }, {}, {}, {}] }), /invalid curve/);
+  assert.deepEqual(pathShape(roiPath(line([0, 0], [3, 4]))!, "line"), { type: "line", points: [[0, 0], [3, 4]] });
+});
+
+// MARK: turned rectangles and ellipses (OPEN-204)
+
+const turned = (roi: Roi, angle: number): BoxRoi => ({ ...(roi as BoxRoi), angle });
+
+test("a turned box keeps its area and length, and its mask and bounds turn with it", () => {
+  const tall = turned(rect(50, 60, 60, 20), 90), upright = rect(70, 40, 20, 60);
+  assert.equal(roiAreaPx(tall), 1200);
+  close(roiPerimeter(tall, PIXELS), 160);
+  assert.equal(maskCount(roiMask(tall, shape)!), maskCount(roiMask(upright, shape)!));
+  const box = roiBounds(tall);
+  close(box.x, 70); close(box.y, 40); close(box.width, 20); close(box.height, 60);
+  const slant = turned(rect(50, 60, 60, 20), 30);
+  close(maskCount(roiMask(slant, shape)!), 1200, 0.02);
+  assert.ok(roiHit(slant, 80 + 30 * Math.cos(Math.PI / 6), 70 + 15, 0.01), "the middle of its right side");
+  assert.ok(!roiHit(slant, 110, 70, 2));
+  const oval = turned(ellipse(50, 60, 60, 20), 30), around = roiBounds(oval), path = roiBounds(convertedRoi(oval));
+  close(around.width, path.width, 1e-3); close(around.height, path.height, 1e-3);
+  close(maskCount(roiMask(oval, shape)!), Math.PI * 300, 0.02);
+});
+
+test("a turned box's length with pixels that are not square, against its outline as points", () => {
+  const scale = { x: 1, y: 2.5, unit: "µm" } as typeof PIXELS;
+  for (const roi of [turned(rect(50, 60, 60, 20), 30), turned(ellipse(50, 60, 60, 20), 30)]) close(roiPerimeter(roi, scale), roiPerimeter(convertedRoi(roi), scale), 1e-3);
+  const quarter = turned(ellipse(50, 60, 60, 20), 90);
+  close(roiPerimeter(quarter, scale), roiPerimeter(ellipse(70, 40, 20, 60), scale));
+});
+
+test("a box converted to nodes keeps its id, name and outline", () => {
+  const square = convertedRoi(rect(10, 20, 30, 40) as BoxRoi);
+  assert.deepEqual(square, { id: "r", name: "Rectangle 1", type: "polygon", points: [[10, 20], [40, 20], [40, 60], [10, 60]] });
+  close(roiAreaPx(convertedRoi(turned(ellipse(10, 20, 30, 40), 25))), Math.PI * 300, 1e-3);
+});
+
+test("an angle is written only when the box is turned, and read back", () => {
+  const roi = rect(1, 2, 3, 4) as BoxRoi;
+  assert.ok(!("angle" in roiRecord(roi)));
+  turnRoi(roi, 30);
+  assert.deepEqual(parseRoi(JSON.parse(JSON.stringify(roiRecord(roi)))), roi);
+  turnRoi(roi, 381.3);
+  assert.equal(roi.angle, 21.3);
+  turnRoi(roi, 360);
+  assert.ok(!("angle" in roi));
+  assert.throws(() => parseRoi({ ...roiRecord(roi), angle: "x" }), /invalid position/);
+});
+
+test("the lane profile of a turned rectangle follows the rectangle", () => {
+  // Grey rises by 2 per pixel to the right and 1 per pixel down.
+  const raster = { widthPx: 100, heightPx: 80, channels: 1, bitDepth: 16, data: Uint16Array.from({ length: 8000 }, (_, i) => 2 * (i % 100) + Math.floor(i / 100)) } as Raster;
+  const quarter = laneProfile(raster, { x: 30, y: 35, width: 40, height: 10, angle: 90 }, PIXELS), upright = laneProfile(raster, { x: 45, y: 20, width: 10, height: 40 }, PIXELS);
+  assert.equal(quarter.values.length, 40);
+  quarter.values.forEach((value, i) => close(value, upright.values[i]));
+  quarter.distances.forEach((value, i) => close(value, upright.distances[i]));
+  const slant = laneProfile(raster, { x: 30, y: 35, width: 40, height: 10, angle: 30 }, PIXELS);
+  close(slant.values[20] - slant.values[19], 2 * Math.cos(Math.PI / 6) + 0.5);
+  // The part outside the image is left out.
+  assert.equal(laneProfile(raster, { x: -20, y: 35, width: 40, height: 10, angle: 180 }, PIXELS).values.length, 20);
 });
