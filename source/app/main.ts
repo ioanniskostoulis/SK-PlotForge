@@ -10,7 +10,7 @@ import type { PaneAction } from "forge-shell/app/bottom-tabs";
 import { ABOUT_SECTIONS } from "./about";
 import { consoleTabCommand } from "forge-shell/app/console-tabs";
 import { createTextInputState } from "forge-shell/app/text-input";
-import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
+import { exportFiles, type ExportHost, type ExportWindow } from "forge-shell/app/export-files";
 import { existsRow, formatRow, qualityRow, resolutionRow } from "forge-shell/app/export-settings";
 import type { SettingRow } from "forge-shell/app/settings-dialog";
 import { numberText } from "forge-shell/app/formats";
@@ -93,6 +93,7 @@ import { MeasurePane } from "./measure-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
 import { plotExportBytes, plotMeasure } from "./plot-view";
+import { plotPreview, previewUrls } from "./export-preview";
 import { createHoverDetails } from "forge-shell/app/hover-details";
 import { PLOT_KIND_ICONS, PLOT_TOOL_KEYS, plotKindForKey } from "./plot-icons";
 import { calibrationSettings, FORMAT_LABELS as EXPORT_FORMAT_LABELS, newPlotStyleItem, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, scaleBarLengthChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
@@ -2243,10 +2244,10 @@ function exportHost(doc: PlotDocument, overwrite: OverwriteChoice): ExportHost {
  * several into a chosen folder, where the overwrite choice decides (IMAGE-ANALYSIS.md, Export). Originals are never
  * written. Returns the result sentence, or null when cancelled.
  */
-async function exportSelection(options: ExportOptions = exportOptionsOf(active), plotFormat?: PlotExportFormat): Promise<string | null> {
+async function exportSelection(options: ExportOptions = exportOptionsOf(active), plotFormat?: PlotExportFormat, withWindow = false): Promise<string | null> {
   const doc = active;
   const images = exportable(doc);
-  if (doc && !images.length && doc.project.plots.some((plot) => doc.selection.has(plot.id))) return exportPlots(doc, plotFormat);
+  if (doc && !images.length && doc.project.plots.some((plot) => doc.selection.has(plot.id))) return exportPlots(doc, plotFormat, withWindow);
   if (!doc || !images.length) return "Select images or plots to export.";
   const bytesOf = (image: ProjectImage) => {
     const ready = doc.ready(image.id)!;
@@ -2279,13 +2280,25 @@ async function copy(): Promise<void> {
 /**
  * Export the selected plots, each in its own format (the inspector's Export section) or in `format` for this export
  * only: an SVG drawing, or a PNG or JPEG drawn at the plot's resolution, so a plot is never a scaled bitmap.
+ * `withWindow` (File › Export, the inspector's Export) opens the shell's export window first, with a preview made by
+ * the same maker the file is written with; the Terminal's `export` passes none and writes what it is told.
  */
-async function exportPlots(doc: PlotDocument, format?: PlotExportFormat): Promise<string | null> {
+async function exportPlots(doc: PlotDocument, format?: PlotExportFormat, withWindow = false): Promise<string | null> {
   const how = plotExportDefaults();
   const plots = doc.project.plots.filter((plot) => doc.selection.has(plot.id)).map((plot) => ({ ...plot, exportFormat: format ?? how.format, exportDpi: how.dpi }));
-  const result = await exportFiles(exportHost(doc, exportOptionsOf(doc).overwrite), plots.map((plot) => ({
-    name: plot.name, format: EXPORT_FORMATS[plot.exportFormat], bytes: () => busy(() => plotExportBytes(plot, doc.plotSources(), exportOptionsOf(doc).jpegQuality)),
-  })));
+  const make = (plot: ProjectPlot) => () => plotExportBytes(plot, doc.plotSources(), exportOptionsOf(doc).jpegQuality);
+  // A plot's content pixels are 96 to the inch (plotExportBytes), so its figure size in mm is px ÷ 96 × 25.4.
+  const mm = (px: number) => (px / 96) * 25.4;
+  const exportWindow: ExportWindow = {
+    title: "Export plots",
+    sections: () => [],
+    preview: (index) => { const plot = plots[index]; return plotPreview(make(plot), plot.exportFormat, mm(plot.width), mm(plot.height), plot.exportDpi); },
+  };
+  const host: ExportHost = { ...exportHost(doc, exportOptionsOf(doc).overwrite), ...(withWindow ? { window: exportWindow } : {}) };
+  let result: Awaited<ReturnType<typeof exportFiles>>;
+  try {
+    result = await exportFiles(host, plots.map((plot) => ({ name: plot.name, format: EXPORT_FORMATS[plot.exportFormat], bytes: () => busy(make(plot)) })));
+  } finally { previewUrls.close(); }
   if (!result) return null;
   const what = plots.length === 1 ? `${plots[0].name} as ${PLOT_EXPORT_NAMES[plots[0].exportFormat]}${plots[0].exportFormat === "svg" ? "" : ` at ${plots[0].exportDpi} dpi`}` : `${plots.length} plots`;
   if (!desktop) return plots.length === 1 ? `Downloaded ${what}: ${result.written[0]}.` : `Downloaded ${what}.`;
@@ -2293,7 +2306,7 @@ async function exportPlots(doc: PlotDocument, format?: PlotExportFormat): Promis
 }
 
 function runExport(): void {
-  void exportSelection().then((result) => { if (result) report(result, result.startsWith("Select") ? "error" : "info"); })
+  void exportSelection(undefined, undefined, true).then((result) => { if (result) report(result, result.startsWith("Select") ? "error" : "info"); })
     .catch((error) => report(`Couldn't export: ${reason(error)}`, "error"));
 }
 
