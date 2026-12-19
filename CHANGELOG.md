@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.5
+## 2.2.9
 
 - Regions can be reshaped after they are drawn. Click a region to select it, then click it again, or right-click it and choose **Edit shape** or **Edit nodes**; Esc puts the handles away.
 - Rectangles and ellipses have resize handles and a rotation lever, and an Angle in the inspector. Measurements, masks, crops, exports and the lane profile follow the turned shape, so a tilted gel lane can be profiled without turning the image. **Convert to nodes** makes one a polygon.
@@ -10,13 +10,24 @@
 - In the Terminal: `roi node`, `roi turn` and `roi convert`.
 - The Charts pane lists the histogram's statistics and the profile's peaks in its menu, so the plots fill their space, and the small histograms have shorter axis labels.
 - The Measure pane's buttons fill its menu's width.
+
+## 2.2.8
+
 - A field for a number with a unit takes any unit that converts: type `5 mm` in a field in µm, or an angle in rad. One that cannot be converted is refused, and Messages says why.
 - A calibration has no Unit list any more, in the inspector or in Settings: type the unit with the length (`5 mm`); a bare number keeps the unit it has. In the Terminal, `settings calibration-length 5mm` replaces `settings calibration-unit`.
 - A label's position is two fields, X and Y.
 - Every number and date in the inspector and Messages follows Settings › General › Formats, and is typed that way: axis ends and steps, dates on a date axis, ticks, pixel and row counts. Figures, saved documents, the CSV and the Terminal keep the decimal point.
 - A plot template may have any name; one that starts with a lower-case letter no longer stops `settings` commands.
 - Restore defaults in Settings › Images sets the calibration back to Pixels.
+
+## 2.2.7
+
 - The splash screen shows two new pictures in black and white: a micrograph of grains with a calibration bar, and a plot of X-ray diffraction patterns of iron on heating.
+
+## 2.2.6
+
+## 2.2.5
+
 - On forge-shell 2.7.34. Settings opens in a window of its own on the desktop, and Settings › General › Formats chooses how numbers and dates are written: the inspector and the Measure pane follow it, and take a decimal comma. The Results table keeps the decimal point.
 
 ## 2.2.4
