@@ -34,7 +34,7 @@ export const SELECT_KEY = CANVAS_TOOLS.select.key;
 /** The Crop tool: drag a rectangle on an image, which adds a Crop step with its box. */
 export const CROP_KEY = CANVAS_TOOLS.crop.key;
 /** The shell's canvas tools PlotForge has, all seven: their letters go to nothing else (`toolKeyProblems`). */
-export const PLOT_CANVAS_TOOLS = Object.keys(CANVAS_TOOLS) as readonly CanvasTool[];
+export const PLOT_CANVAS_TOOLS = ["select", "crop", "rectangle", "ellipse", "polygon", "freehand", "line"] as const satisfies readonly CanvasTool[];
 export const CROP_ICON = CANVAS_TOOL_ICONS.crop;
 export const SELECT_ICON = CANVAS_TOOL_ICONS.select;
 export const CROP_LABEL = "Crop";
