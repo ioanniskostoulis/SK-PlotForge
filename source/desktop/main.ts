@@ -3,7 +3,7 @@
 // recent documents. Original images are read and never written. This process writes a .pfg document the user chose in
 // a Save dialog, and exports through the shell's export IPC (`registerExportIpc`), never onto an original or a project
 // file. The interface is the same web app as the browser version, served from the app:// protocol.
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, session, shell } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, shell } from "electron";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -21,7 +21,6 @@ import { rememberFolders } from "forge-shell/desktop/dialog-folders";
 import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
 import { registerUpdater } from "forge-shell/desktop/updater";
 import { openAppFolders } from "forge-shell/desktop/app-folders";
-import { registerAppDataIpc } from "forge-shell/desktop/app-data";
 import { storageArguments } from "forge-shell/desktop/storage-files";
 import { sharedSettingsFileArgument, storedAppearanceIn } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
@@ -212,8 +211,6 @@ ipcMain.handle("saveDialog", async (event, defaultName: string) => {
   return path;
 });
 
-// Settings › General › App data: show the folder, clear the cache, delete everything.
-registerAppDataIpc(ipcMain, { folders, session: () => session.defaultSession, openPath: file => shell.openPath(file), hasUnsavedWork: () => windows.hasEdited(), quit: () => app.quit() });
 // Exports: PNG, JPEG and CSV through the shell's export dialog, folder dialog and guarded binary writes (shell 5.0.0);
 // an export never writes a project file, an image this process has read, or an original the page names.
 const exportIpc = registerExportIpc(ipcMain, {
