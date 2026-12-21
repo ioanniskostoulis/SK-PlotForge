@@ -86,5 +86,5 @@ export function breakSettings(host: BreakRowsHost): GroupPart {
   const adding = buttonRow([{ label: "Add break", disabled: !add || full,
     tip: full ? `The axis has ${BREAKS_SHOWN} breaks, the most offered here.` : add ? "Leave a stretch of the axis out, or squeeze it, with a mark on the frame." : "The axis has no room for another break.",
     onClick: () => { if (add) host.edit((list) => [...list, add]); } }]);
-  return { key: "axis-breaks", title: "Breaks", rows: [adding, ...each.flat()] };
+  return { key: "axis-breaks", title: "Breaks", folded: true, rows: [adding, ...each.flat()] };
 }

@@ -48,7 +48,7 @@ export const PT = 96 / 72;
 export const PLOT_STYLE = {
   /** The figure font (Settings › Plots › Text, plot-text.ts), shared with the calibration bar; serif faces after it. */
   get font(): string { return fontFamily(plotText().font, "text"); },
-  /** The title's and all other text's sizes (Settings › Plots › Text): 11 pt and 10 pt by default, at every plot size. */
+  /** The title's and all other text's sizes (the export window's Title size and Text size): 11 pt and 10 pt by default, at every plot size. */
   get titlePt(): number { return plotText().titlePt; },
   get textPt(): number { return plotText().textPt; },
   /** The plot area's frame and the axes: the shell's figure line. */

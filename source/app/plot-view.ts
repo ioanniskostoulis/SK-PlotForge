@@ -201,7 +201,7 @@ export function drawPlot(ctx: CanvasRenderingContext2D, plot: ProjectPlot, sourc
 export async function plotExportBytes(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): Promise<Uint8Array> {
   const probe = new OffscreenCanvas(1, 1).getContext("2d")!;
   const transparent = effectiveBackground(options.background, options.format) === "transparent";
-  const scene = plotScene(options.showTitle ? plot : { ...plot, title: "" }, sources, plotMeasure(probe), {}, 0, { margin: options.margin, transparent });
+  const scene = plotScene({ ...plot, title: options.showTitle ? options.title.trim() || plot.title : "" }, sources, plotMeasure(probe), {}, 0, { margin: options.margin, transparent, border: options.border });
   if (options.format === "svg") return new TextEncoder().encode(plotSvg(scene));
   // The pixel size at the print resolution, refused with a sentence when it is too large to draw (forge-shell raster-export).
   const size = rasterSize(scene.width, scene.height, options.dpi, "the export window");
@@ -339,7 +339,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
   const overview: SectionPart = { key: "plot", title: "Plot", place: "content", rows: overviewRows };
   const sectionsOf = (): SectionPart[] => {
     if (chosen.kind === "plot") {
-      return [properties([emptyNote("Choose a part above, or on the plot, to change it.")], [batchGroup(host, plot), { key: "placement", title: "Placement", rows: placementRows({
+      return [properties([], [batchGroup(host, plot), { key: "placement", title: "Placement", folded: true, rows: placementRows({
         noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
         tips: { width: "The plot's width in pixels, 96 to the inch; drag its bottom-right corner to resize it.", height: "The plot's height in pixels, 96 to the inch; drag its bottom-right corner to resize it." },
         apply: (key, value) => host.edit(plot.id, (target) => { target[key] = value; }),
@@ -347,7 +347,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
     }
     if (chosen.kind === "title") {
       return [properties([textValueRow("Title", plot.title || "None", () => null, (next) => host.edit(plot.id, (target) => { target.title = next; }), report,
-        { tip: "The title above the plot, in 11 pt; empty shows none.", editText: plot.title })])];
+        { tip: "The title above the plot, in the export window's Title size; empty shows none.", editText: plot.title })])];
     }
     if (chosen.kind === "legend") {
       return [properties([
@@ -504,7 +504,7 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
     markRow("minorTicks", "Minor ticks", "Where the minor ticks are drawn: inside the plot area, outside it, across the axis, or not at all.")];
   // A category axis (text X) is placed by its categories: it has a title, and nothing to set of its range.
   const groups = (labels: readonly RowPart[], ticks: readonly RowPart[]): GroupPart[] => [
-    { key: "axis-labels", title: "Labels", rows: labels }, { key: "axis-ticks", title: "Ticks", rows: ticks }];
+    { key: "axis-labels", title: "Labels", folded: true, rows: labels }, { key: "axis-ticks", title: "Ticks", folded: true, rows: ticks }];
   if (scale.categories) {
     return { rows: [...secondaryActions(host, plot, key, scale, seriesLabel), title,
       readRow("Categories", numberText(scale.categories.length), `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`)], groups: groups([angle], [tickRows[0]]) };
@@ -641,8 +641,6 @@ function seriesRows(host: PlotSectionsHost, plot: ProjectPlot, series: PlotSerie
   const pickOf = (which: "x" | "y" | "error" | "labels") => ({ waiting: host.picking?.seriesId === series.id && host.picking.which === which, pick: (on: boolean) => host.pick(plot.id, series.id, on ? which : null) });
   // A series' axes are chosen only while the plot has a top or right one; Add top X axis or Add right Y axis makes it.
   const top = plot.series.some((item) => item.xAxis === "x2"), right = plot.series.some((item) => item.axis === "y2");
-  // A curve the points only steer is said so, so that it is not read as the data in a report.
-  const steered = series.kind !== "scatter" && (series.connect === "bspline" || series.connect === "bezier");
   // Its name and legend row first; its cells (Data) and its look (Look) are groups of their own, so the series' settings
   // read in two short lists rather than one long one.
   const rows: RowPart[] = [
@@ -665,7 +663,8 @@ function seriesRows(host: PlotSectionsHost, plot: ProjectPlot, series: PlotSerie
       (next) => edit((target) => setSeriesRows(target, parseRowsInput(next))), report,
       { tip: same ? "The worksheet rows of the series' X, Y, error and labels, counted from 1, such as 2–40; empty or all takes every row. Type a range's own rows in its field (B2:B20) to set them apart." : "The series' ranges have rows of their own (see each field). Type rows here, such as 2–40, to give them all the same.",
         editText: same && series.y.rows ? rowsText(series.y.rows) : "" }),
-    ...(counts ? [pointsRow(counts)] : []),
+    // Equal counts are the number on the series' line in the Plot section.
+    ...(counts && new Set(Object.values(counts).filter((value) => value !== null)).size > 1 ? [pointsRow(counts)] : []),
     ...(top ? [selectRow<SeriesXAxis>("X axis", SERIES_X_AXES.map((axis) => [axis, SERIES_X_AXIS_NAMES[axis]] as const), series.xAxis, (next) => edit((target) => { target.xAxis = next; }),
       { tip: "The X axis the series is drawn against: the bottom one, or a top one with its own range, as Excel's secondary horizontal axis." })] : []),
     ...(right ? [selectRow<SeriesAxis>("Y axis", SERIES_AXES.map((axis) => [axis, SERIES_AXIS_NAMES[axis]] as const), series.axis, (next) => edit((target) => { target.axis = next; }),
@@ -684,9 +683,8 @@ function seriesRows(host: PlotSectionsHost, plot: ProjectPlot, series: PlotSerie
       selectRow<LineDash>("Line", LINE_DASHES.map((dash) => [dash, DASH_NAMES[dash]] as const), series.dash, (next) => edit((target) => { target.dash = next; })),
       selectRow<LineConnect>("Connect", LINE_CONNECTS.map((item) => [item, CONNECT_NAMES[item]] as const), series.connect, (next) => edit((target) => { target.connect = next; }),
         { tip: "How the line joins the points: straight; Spline, a smooth curve through every point; B-spline and Bezier, smooth curves the points steer; Step, across then up or down." })]),
-    ...(steered ? [readRow("Curve", "Near the points", "This curve is pulled toward the points but does not pass through them; use Spline for a smooth line through every point.")] : []),
   ];
-  return { rows, groups: [{ key: "series-data", title: "Data", rows: data }, { key: "series-look", title: "Look", rows: look }] };
+  return { rows, groups: [{ key: "series-data", title: "Data", folded: true, rows: data }, { key: "series-look", title: "Look", rows: look }] };
 }
 
 /**
@@ -703,13 +701,11 @@ function goneSheetRows(host: PlotSectionsHost, plot: ProjectPlot): RowPart[] {
     { tip: "The worksheet these series read is gone. Choose one to read them from, at the same columns and rows." }));
 }
 
-/** Points paired, and when the ranges differ in length, how many each gave: the longer are cut to the shortest. */
+/** How many points each range gave, when they differ in length: the longer are cut to the shortest. */
 function pointsRow(counts: SeriesData["counts"]): RowPart {
-  const given = [counts.x, counts.y, counts.error, counts.labels].filter((value): value is number => value !== null);
-  const same = given.every((value) => value === given[0]);
   const parts = [counts.x !== null ? `X ${counts.x}` : null, `Y ${counts.y}`, counts.error !== null ? `error ${counts.error}` : null, counts.labels !== null ? `labels ${counts.labels}` : null].filter(Boolean);
-  return readRow("Points", same ? String(given[0]) : `${Math.min(counts.x ?? Infinity, counts.y, counts.error ?? Infinity)} (${parts.join(", ")})`,
-    same ? "The points the series draws." : "The ranges differ in length; the series pairs them in order and stops at the shortest of X, Y and error. Labels beyond the points are not shown.");
+  return readRow("Points", `${Math.min(counts.x ?? Infinity, counts.y, counts.error ?? Infinity)} (${parts.join(", ")})`,
+    "The ranges differ in length; the series pairs them in order and stops at the shortest of X, Y and error. Labels beyond the points are not shown.");
 }
 
 /** Cells as the interface calls them: their name, or "Sheet!B2:B40". */

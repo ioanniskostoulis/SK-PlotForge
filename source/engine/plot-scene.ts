@@ -59,7 +59,7 @@ export interface PlotScene {
 }
 
 /** What an export may have otherwise than the work surface: its margin in millimetres (the shell's standard one when not given), and no paper behind it. */
-export interface SceneLook { margin?: number; transparent?: boolean }
+export interface SceneLook { margin?: number; transparent?: boolean; /** The export's border round the image. */ border?: boolean }
 
 /** Where a plot's numbers and labels come from: the worksheets' tables, the document's named ranges and the sheets' names. */
 export interface PlotSources { table(id: string): DataTable | null; names: readonly NamedRange[]; sheet(id: string): string }
@@ -378,6 +378,8 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
     return { ...item, runs: laid.runs.map((run) => ({ ...run, dx: run.dx + start })) };
   };
   const items: SceneItem[] = look.transparent ? [] : [{ kind: "rect", x: 0, y: 0, width: box.width, height: box.height, fill: s.paper }];
+  const stroke = s.linePt * PT;
+  if (look.border) items.push({ kind: "rect", x: stroke / 2, y: stroke / 2, width: box.width - stroke, height: box.height - stroke, stroke: { colour: s.ink, width: stroke, dash: [] } });
   /** The box a text item's ink covers, for pointing at its part. */
   const inkBox = (item: SceneItem | null): PartBox | null => (item?.kind === "text" ? textBox(item.text, item.x, item.y, item.dy, item.size, item.anchor, item.rotate, measure, PT) : null);
   const targets: PlotTarget[] = [{ part: { kind: "area" }, box: { ...area } }];

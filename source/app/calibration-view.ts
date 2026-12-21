@@ -59,6 +59,8 @@ export interface CalibrationViewOptions {
   documentDefault: Calibration | null;
   /** The scale of the image's result after its steps, and its size in pixels; image only. */
   result?: { scale: Scale; widthPx: number; heightPx: number };
+  /** The image's size as read; image only. */
+  source?: { widthPx: number; heightPx: number };
   apply(next: ImageCalibration): void;
   report(message: string): void;
   /** Image only: the selected region when it is a line, and the name of the line the calibration follows. */
@@ -81,12 +83,13 @@ export function calibrationRows(options: CalibrationViewOptions): RowPart[] {
   rows.push(selectRow("Calibration", choices.map((value): [CalibrationChoice, string] => [value, CHOICE_LABELS[value]]), choice, (next) => {
     const current = own && own !== "pixels" ? own : options.documentDefault;
     options.apply(next === "document" ? null : next === "pixels" ? (target === "image" ? "pixels" : null) : startCalibration(next, current));
-  }, { tip: target === "image" ? "Lengths and areas of this image are reported in these units; pixels never change." : "The calibration of images that follow the document's default." }));
+  }, { tip: target === "image" ? "Lengths and areas of this image are reported in these units; pixels never change. Document default follows the calibration set with nothing selected." : "The calibration of images that follow the document's default." }));
   if (own && own !== "pixels") rows.push(...fieldRows(own, options));
-  else if (choice === "document") rows.push(readRow("Default", calibrationSummary(options.documentDefault, numberText), "Set the default with nothing selected."));
   if (options.result) {
     const { scale, widthPx, heightPx } = options.result;
-    rows.push(readRow("Pixel size", pixelSizeText(scale, numberText)), readRow("Size", `${numberText(formatMeasure(widthPx * scale.x))} × ${numberText(formatLength(heightPx * scale.y, scale.unit))}`));
+    rows.push(readRow("Pixel size", pixelSizeText(scale, numberText)));
+    // Uncalibrated and uncut, the size is the Image section's Pixels.
+    if (scale.unit !== "px" || widthPx !== options.source?.widthPx || heightPx !== options.source.heightPx) rows.push(readRow("Size", `${numberText(formatMeasure(widthPx * scale.x))} × ${numberText(formatLength(heightPx * scale.y, scale.unit))}`));
   }
   return rows;
 }

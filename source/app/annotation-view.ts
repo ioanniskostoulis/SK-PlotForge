@@ -121,7 +121,7 @@ export function annotationSettings(host: AnnotationRowsHost): { rows: RowPart[];
       label: "Colour", palette: host.palette, index: 0, count: 1, colour: colours[0], used: host.used, custom: true, automatic,
       onChange: (colour) => host.edit((item) => (item.kind === "text" ? { ...item, colour } : { ...item, style: { ...item.style, colour } })),
     }));
-    return { rows, groups: lines.length ? [] : [{ key: "annotation-place", title: "Placement", rows: pointRows(host, "at") }] };
+    return { rows, groups: lines.length ? [] : [{ key: "annotation-place", title: "Placement", folded: true, rows: pointRows(host, "at") }] };
   }
   const shown = lines[0].style, differ = several && shared(lines.map((item) => item.style)) === undefined;
   const style: RowPart = {
@@ -135,7 +135,7 @@ export function annotationSettings(host: AnnotationRowsHost): { rows: RowPart[];
       },
     },
   };
-  return { rows, groups: [{ key: "annotation-line", title: "Look", rows: [style] }, { key: "annotation-from", title: "Start point", rows: pointRows(host, "from") }, { key: "annotation-to", title: "End point", rows: pointRows(host, "to") }] };
+  return { rows, groups: [{ key: "annotation-line", title: "Look", rows: [style] }, { key: "annotation-from", title: "Start point", folded: true, rows: pointRows(host, "from") }, { key: "annotation-to", title: "End point", folded: true, rows: pointRows(host, "to") }] };
 }
 
 export interface AnnotationMenuHost extends Pick<AnnotationRowsHost, "items" | "picture" | "palette" | "edit"> {

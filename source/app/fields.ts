@@ -246,6 +246,13 @@ export function commandRow(buttons: readonly { command: "file.import" | "file.ex
 
 // MARK: folds
 
+/** A plot's or an image's group of one row, popover or not, is that row of its section: a fold or a popover would hide nothing else. */
+export function mergeSingles(section: SectionPart): SectionPart {
+  const single = section.groups?.filter((group) => group.rows.length === 1) ?? [];
+  if (!single.length) return section;
+  return { ...section, rows: [...section.rows, ...single.flatMap((group) => group.rows)], groups: section.groups!.filter((group) => group.rows.length !== 1) };
+}
+
 /**
  * The inspector's one fold rule, for every part: a section's own rows are open, its first group in place is open and
  * the rest are folded. A popover group is one row and takes no part in it (GUIDELINES-CORE, Inspector). A group that

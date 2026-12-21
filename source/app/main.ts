@@ -103,7 +103,7 @@ import { plotExportBytes, plotMeasure } from "./plot-view";
 import { imagePreview, plotPreview, previewUrls } from "./export-preview";
 import { createHoverDetails } from "forge-shell/app/hover-details";
 import { PLOT_KIND_ICONS, PLOT_TOOL_KEYS, plotKindForKey } from "./plot-icons";
-import { calibrationSettings, DECIMALS, sizeChoices, FORMAT_LABELS as EXPORT_FORMAT_LABELS, newPlotStyleItem, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
+import { calibrationSettings, DECIMALS, FORMAT_LABELS as EXPORT_FORMAT_LABELS, newPlotStyleItem, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
 
 declare const __APP_LOGO__: string;
 declare const __FORGE_VERSION__: string;
@@ -145,19 +145,24 @@ interface PlotSettings {
 type Settings = FrameSettings & PlotSettings;
 const APP_SETTINGS = {
   defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, plotTemplates: [], newPlotTemplate: null, plotText: {}, plotExport: FIGURE_OPTION_DEFAULTS, objectShadows: true, hoverCard: true } as PlotSettings,
-  parse: (stored: Record<string, unknown>): PlotSettings => ({
+  parse: (stored: Record<string, unknown>): PlotSettings => {
+    // Until 2.2.10 the two text sizes were in Settings › Plots › Text; one a person chose moves to the export window's options.
+    const { titlePt, textPt, ...plotText } = cleanPlotText(stored.plotText);
+    const moved = { ...(titlePt === undefined ? {} : { titleSize: titlePt }), ...(textPt === undefined ? {} : { textSize: textPt }) };
+    return {
     exportOptions: cleanExportSettings(stored.exportOptions),
     imageSettings: cleanImageSettings(stored.imageSettings),
     appCalibration: (() => { try { return stored.appCalibration ? parseCalibration(stored.appCalibration) : null; } catch { return null; } })(),
     plotTemplates: Array.isArray(stored.plotTemplates) ? stored.plotTemplates.filter((item: unknown) => parseTemplate(item) !== null) : [],
     newPlotTemplate: typeof stored.newPlotTemplate === "string" ? stored.newPlotTemplate : null,
-    plotText: cleanPlotText(stored.plotText),
+    plotText,
     // Until 2.2.9 plots took the images' JPEG quality.
-    plotExport: readFigureOptions({ quality: cleanExportSettings(stored.exportOptions).jpegQuality, ...(stored.plotExport as object | undefined) }, PLOT_EXPORT_FORMATS),
+    plotExport: readFigureOptions({ quality: cleanExportSettings(stored.exportOptions).jpegQuality, ...(stored.plotExport as object | undefined), ...moved }, PLOT_EXPORT_FORMATS),
     objectShadows: stored.objectShadows !== false,
     // Before 4.12.0 the card was PlotForge's own point tip (pointTips); a tip turned off stays off.
     hoverCard: typeof stored.hoverCard === "boolean" ? stored.hoverCard : stored.pointTips !== false,
-  }),
+    };
+  },
 };
 /** General's Data colours row, which has the frame keep the palette chosen (`settings.dataPalette`). */
 const DATA_PALETTE_ROW = {};
@@ -2387,7 +2392,8 @@ async function copy(): Promise<void> {
 async function exportPlots(doc: PlotDocument, change: Partial<FigureOptions> = {}, withWindow = false): Promise<string | null> {
   const plots = doc.project.plots.filter((plot) => doc.selection.has(plot.id));
   // Read again at each preview and once the window is accepted, as its rows change them.
-  const how = () => ({ ...settings.plotExport, ...change }), format = () => how().format as PlotExportFormat;
+  plotExportTitle = "";
+  const how = () => ({ ...settings.plotExport, title: plotExportTitle, ...change }), format = () => how().format as PlotExportFormat;
   const make = (plot: ProjectPlot) => () => plotExportBytes(plot, doc.plotSources(), how());
   // A plot's content pixels are 96 to the inch (plotExportBytes), so its figure size in mm is px ÷ 96 × 25.4.
   const mm = (px: number) => (px / 96) * 25.4;
@@ -3596,7 +3602,7 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const sources = doc.plotSources();
   const { x, y, y2, x2, columns } = resolvePlot(plot, sources);
   if (sub === "info") {
-    const axis = (label: string, scale: AxisScale, title: string) => [label, `${title || "No title"}; ${scaleLabel(scale, scale.min)} to ${scaleLabel(scale, scale.max)}, ${scale.linked ? "linked" : scale.log ? "log" : `step ${tickLabel(scale.step, scale.step)}`}`] as [string, string];
+    const axis = (label: string, scale: AxisScale, title: string) => [label, `${title || "None"}; ${scaleLabel(scale, scale.min)} to ${scaleLabel(scale, scale.max)}, ${scale.linked ? "linked" : scale.log ? "log" : `step ${tickLabel(scale.step, scale.step)}`}`] as [string, string];
     const rows: [string, string][] = [["Name", name], ["Title", plot.title || "None"], ["Legend", plot.legend ? "On" : "Off"], ["Size", `${plot.width} × ${plot.height} px`],
       axis("X axis", x, axisTitle(plot.xAxis, columns.x)), axis(y2 ? "Left Y axis" : "Y axis", y, axisTitle(plot.yAxis, columns.y))];
     if (y2) rows.push(axis("Right Y axis", y2, axisTitle(plot.y2Axis, columns.y2)));
@@ -4073,10 +4079,11 @@ function applyDataPalette(): void {
 
 let plotTextShown = "";
 function applyPlotText(): void {
-  const next = JSON.stringify(settings.plotText);
+  const text = { ...settings.plotText, titlePt: settings.plotExport.titleSize, textPt: settings.plotExport.textSize };
+  const next = JSON.stringify(text);
   if (next === plotTextShown) return;
   plotTextShown = next;
-  setPlotText(settings.plotText);
+  setPlotText(text);
   const { font, mathFont } = plotText();
   void Promise.all([`10px "${font}"`, `10px "${mathFont}"`].map((face) => document.fonts.load(face).catch(() => [])))
     .then(() => { workspace.draw(); refresh(); });
@@ -4167,12 +4174,6 @@ const DEFAULT_SETTINGS: DefaultSetting[] = [
     value: () => imageDefaults().thresholdMode, set: (next) => setImageDefault("thresholdMode", next as ImageSettings["thresholdMode"]), fallback: BUILT_IN_IMAGE.thresholdMode },
   { word: "phase-colour", section: "Images › New work", label: "First phase colour", tip: "The colour of an image's first phase; later phases take the next free colour.", choices: () => labelled(MASK_COLOUR_LABELS),
     value: () => imageDefaults().maskColour, set: (next) => setImageDefault("maskColour", next as ImageSettings["maskColour"]), fallback: BUILT_IN_IMAGE.maskColour },
-  { word: "plot-title", section: "Plots › Text", label: "Title size", tip: "The plot title's size in points.", choices: () => sizeChoices(plotText().titlePt),
-    value: () => String(plotText().titlePt), set: (next) => setPlotTextDefault({ titlePt: Number(next) }), fallback: String(BUILT_IN_PLOT_TEXT.titlePt),
-    accepts: (next) => Number(next) >= 5 && Number(next) <= 36, acceptsText: "a size in points from 5 to 36" },
-  { word: "plot-text", section: "Plots › Text", label: "Other text size", tip: "The size of every other text of a plot, in points: axis titles, tick labels, the legend, equations, data labels and callouts.", choices: () => sizeChoices(plotText().textPt),
-    value: () => String(plotText().textPt), set: (next) => setPlotTextDefault({ textPt: Number(next) }), fallback: String(BUILT_IN_PLOT_TEXT.textPt),
-    accepts: (next) => Number(next) >= 5 && Number(next) <= 36, acceptsText: "a size in points from 5 to 36" },
   { word: "plot-scale", section: "Plots › Size", label: "Scale with plot size", tip: "Grow and shrink a plot's text, lines, markers, error bar caps and spacing together with the plot, from its default 480 × 320. Off, they keep their sizes in points at every plot size, as a journal figure's, and only the plot area grows.",
     choices: () => [["on", "On"], ["off", "Off"]], value: () => (plotText().sizing === "scaled" ? "on" : "off"), set: (next) => setPlotTextDefault({ sizing: next === "on" ? "scaled" : "fixed" }), fallback: BUILT_IN_PLOT_TEXT.sizing === "scaled" ? "on" : "off" },
   { word: "shadows", section: "General › Work surface", label: "Object shadows", tip: "Images, worksheets and plots cast a soft shadow on the work surface, as a menu does. Never drawn into an export.", choices: () => [["on", "On"], ["off", "Off"]],
@@ -4188,9 +4189,6 @@ const defaultSetting = (word: string) => DEFAULT_SETTINGS.find((item) => item.wo
 function defaultItem(word: string): SettingItemDefinition {
   const item = defaultSetting(word);
   if (word === "shadows") return { type: "toggle", id: word, name: item.label, tip: item.tip, default: item.fallback === "on", command: null, value: () => item.value() === "on", set: (on) => item.set(on ? "on" : "off") };
-  if (word === "plot-title" || word === "plot-text") {
-    return { type: "number", id: word, name: item.label, tip: item.tip, default: Number(item.fallback), min: 5, max: 36, command: null, value: () => Number(item.value()), set: (size) => item.set(String(size)) };
-  }
   const accepts = item.accepts;
   if (accepts && item.acceptsText) {
     return { type: "text", id: word, name: item.label, tip: item.tip, default: item.fallback, placeholder: item.fallback, command: null, value: () => item.value(),
@@ -4236,7 +4234,7 @@ function plotsSections(): SettingsSectionDefinition[] {
   return [
     { name: "New plots", items: [newPlotStyleItem({ templates: () => plotTemplates().map((item) => item.name), chosen: () => settings.newPlotTemplate, choose: setNewPlotTemplate })] },
     { name: "Size", items: [defaultItem("plot-scale")] },
-    { name: "Text", items: [...["plot-title", "plot-text"].map(defaultItem),
+    { name: "Text", items: [
       shellItem(fontSettingRow({ key: "plot-font", label: "Font", tip: "The typeface of a plot's text and of an exported image's calibration bar: any installed font. Libertinus Serif ships with the app and is used when the font is missing.",
         value: () => plotText().font, set: (name) => setPlotTextDefault({ font: name }), default: BUILT_IN_PLOT_TEXT.font })),
       shellItem(fontSettingRow({ key: "plot-math-font", label: "Maths font", role: "math", tip: "The typeface of equations and powers of ten: any installed maths font. Libertinus Math ships with the app and is used when the font is missing.",
@@ -4245,10 +4243,17 @@ function plotsSections(): SettingsSectionDefinition[] {
   ];
 }
 
-/** The export window's options for plots, the shell's for every figure: a plot has its title in the document, at the size set in Settings › Plots, and its axes are its frame, so it has no border. */
+/** A title typed in the export window, for that export only; empty, each plot keeps its own. */
+let plotExportTitle = "";
+
+/** The export window's options for plots: the shell's for every figure. Its two text sizes are the sizes plots are drawn with. */
 const plotExportSections = (): SettingsSection[] => figureOptionSections({
-  key: "plot", formats: PLOT_EXPORT_FORMATS, without: ["title", "titleSize", "border"],
-  value: () => settings.plotExport, set: (change) => { store.updateSettings({ plotExport: { ...settings.plotExport, ...change } }); },
+  key: "plot", formats: PLOT_EXPORT_FORMATS, value: () => ({ ...settings.plotExport, title: plotExportTitle }),
+  set: ({ title, ...change }) => {
+    if (title !== undefined) plotExportTitle = title;
+    // Written for a title too, so that the preview is drawn again.
+    store.updateSettings({ plotExport: { ...settings.plotExport, ...change } });
+  },
 });
 
 /** Change an export option where it is in effect: a document's own value when it has one, else the app's. */

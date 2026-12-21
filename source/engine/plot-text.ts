@@ -1,7 +1,6 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// A plot's text (2026-11-17): its sizes, whether the plot's look follows its size (2026-11-21: text, lines, markers
-// and caps together), and its fonts, set for the app in
-// Settings › Plots › Text. By default the title is 11 pt and the rest 10 pt at every plot size, set in Libertinus
+// A plot's text (2026-11-17): its sizes, set in the export window; and whether the plot's look follows its size
+// (2026-11-21: text, lines, markers and caps together) and its fonts, set for the app in Settings › Plots. By default the title is 11 pt and the rest 10 pt at every plot size, set in Libertinus
 // Serif with Libertinus Math for mathematics, the shared content fonts of the family, so that a figure matches
 // the report it goes into. The fonts are the shell's choice (`font-choice`, forge-shell 4.7.0): it ships both, and a font
 // that is not there falls back to them and then to the system's serif.

@@ -11,7 +11,7 @@ import { partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { shortcutText } from "forge-shell/app/menus";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, annotationName, pictureFrame, pictureTextSize, type PlotAnnotation, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { beginParts, findPartsWith, foldGroups, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
+import { beginParts, findPartsWith, foldGroups, mergeSingles, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
@@ -233,7 +233,8 @@ export class Inspector {
       sections.push({ key: "calibration", title: "Default calibration", place: "extras", rows: this.documentCalibrationRows(doc) });
     }
     // One fold rule for every part: its rows and first group open, the other groups folded.
-    const folded = sections.map(foldGroups);
+    const merged = mode === "plot" || mode === "image" ? sections.map(mergeSingles) : sections;
+    const folded = merged.map(foldGroups);
     const shown = JSON.stringify(folded, keyText);
     const key = `${mode}:${ids}:${doc?.revision ?? 0}:${hashed(shown)}`;
     // The shell draws the parts after this returns: the scroll and the focus follow.
@@ -402,13 +403,13 @@ export class Inspector {
     const groups: GroupPart[] = [];
     // How the image is drawn; left out while the image cannot be shown.
     if (ready) {
-      groups.push({ key: "display", title: "Display", rows: displayRows({
+      groups.push({ key: "display", title: "Display", folded: true, rows: displayRows({
         display: image.display, working: ready.working, set: (next) => this.host.setDisplay(next),
         beginPreview: () => this.host.beginPreview(), preview: (next) => this.host.previewDisplay(next), endPreview: (before) => this.host.endPreview(before),
         report: (message) => this.host.report(message, "error"), slider: (id) => this.host.part<{ set(value: number): void }>(id),
       }) });
     }
-    groups.push({ key: "placement", title: "Placement", rows: placementRows({
+    groups.push({ key: "placement", title: "Placement", folded: true, rows: placementRows({
       noun: "the image", box: image, editable: ["x", "y"],
       apply: (key, value) => this.host.moveImage(image.id, key === "x" ? value : image.x, key === "y" ? value : image.y),
       tips: { width: "The image's width in pixels, after its steps; it is drawn a pixel to a pixel.", height: "The image's height in pixels, after its steps; it is drawn a pixel to a pixel." },
@@ -452,6 +453,7 @@ export class Inspector {
       rows: calibrationRows({
         target: "image", own: image.calibration, documentDefault: doc.project.calibration ?? this.host.appCalibration(),
         result: { scale: scaleAfterSteps(scaleOf(resolved), image.steps), widthPx: result.widthPx, heightPx: result.heightPx },
+        source: image.source,
         apply: (next) => this.host.setCalibration("image", next), report: (message) => this.host.report(message, "error"),
         selectedLine: selectedRoi?.type === "line" ? { id: selectedRoi.id, name: selectedRoi.name } : null,
         followedLine: own?.line !== undefined ? image.rois.find((roi) => roi.id === own.line)?.name ?? null : null,
@@ -618,8 +620,6 @@ export class Inspector {
       const held: [string, string][] = step.imageId && !choices.some((item) => item.id === step.imageId) ? [[step.imageId, doc.image(step.imageId)?.name ?? "A missing image"]] : [];
       rows.push(selectRow("Other image", [["", "Choose…"], ...choices.map((item) => [item.id, item.name] as [string, string]), ...held], step.imageId, (imageId) => change({ imageId } as Partial<Step>),
         { tip: "The image to combine with this one; the result of its own steps is read. It must have the same size, channels and depth." }));
-      const name = doc.image(step.imageId)?.name;
-      rows.push(readRow("Reads", name ? `${name}, after its steps` : "No image", "This image's result depends on the other image: changing its steps changes this result. Its file is only read."));
     } else if (step.type === "paste") {
       const name = doc.image(step.imageId)?.name;
       rows.push(readRow("Pasted image", name ?? "Missing", "Kept in the document; its result is read, never changed."),

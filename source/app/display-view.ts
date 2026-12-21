@@ -68,8 +68,6 @@ export function displayRows(options: DisplayViewOptions): RowPart[] {
         },
       });
     }
-  } else {
-    rows.push(readRow("Lookup table", "Own colours", "A colour image keeps its colours; the display range applies to each channel."));
   }
   const min = display.min ?? 0, max = display.max ?? M;
   for (const key of ["min", "max"] as const) {

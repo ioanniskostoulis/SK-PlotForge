@@ -142,14 +142,14 @@ test("a plot lists its parts, and each part chosen has no problem", async () => 
   assert.ok(cells.every((row) => row.part === "text" && row.spec.onFocus && row.spec.onBlur), "and report the focus they take and give up");
 });
 
-test("an axis' Properties keep its title, scale and range in view; how its labels read is open, its ticks and breaks folded", async () => {
+test("an axis' Properties keep its title, scale and range in view; how its labels read and its ticks are folded", async () => {
   const { doc, plotId } = await plotDocument(null);
   doc.plotPart = { plotId, part: { kind: "axis", axis: "x" } };
   const list = parts(doc), properties = list.sections.find((section) => section.properties)!;
   const labelOf = (row: (typeof properties.rows)[number]) => (row.part === "value" || row.part === "dropdown" || row.part === "text" ? row.spec.label : row.part);
   assert.deepEqual(properties.rows.map(labelOf).filter((label) => typeof label === "string" && /^[A-Z]/.test(label)), ["Title", "Scale", "Min", "Max", "Step"]);
   const groups = properties.groups ?? [];
-  assert.deepEqual(groups.map((group) => [group.title, group.folded]), [["Labels", undefined], ["Ticks", true], ["Breaks", true]]);
+  assert.deepEqual(groups.map((group) => [group.title, group.folded]), [["Labels", true], ["Ticks", true]], "with no break, Add break is a row of its own");
   assert.deepEqual(groups[1].rows.map(labelOf), ["Minor step", "Major ticks", "Minor ticks"]);
   assert.ok(groups[0].rows.some((row) => labelOf(row) === "Format") && groups[0].rows.some((row) => labelOf(row) === "Label angle"));
 });
@@ -209,24 +209,26 @@ test("a fit's parameters and statistics are one list, and each parameter's start
   assert.equal(starts.filter((label) => typeof label === "string" && label.startsWith("Hold ")).length, 2);
 });
 
-test("an axis' breaks are one folded Breaks group with Add break and each break's settings", async () => {
+test("an axis' Add break is a row until there is a break, then a folded Breaks group with each break's settings", async () => {
   const { doc, plotId } = await plotDocument(null);
   doc.plotPart = { plotId, part: { kind: "axis", axis: "y" } };
   const breaks = () => {
     const list = parts(doc);
     assert.deepEqual(partsProblems(list), []);
     const properties = list.sections.find((section) => section.properties)!;
-    assert.ok(!properties.rows.some((row) => row.part === "buttons" && row.buttons.some((button) => button.label === "Add break")), "Add break is not among the axis' rows");
-    return properties.groups!.find((group) => group.key === "axis-breaks")!;
+    return { properties, group: properties.groups!.find((group) => group.key === "axis-breaks") };
   };
   const labelsOf = (rows: readonly RowPart[]) => rows.map((row) => (row.part === "buttons" ? row.buttons.map((button) => button.label).join(" ") : row.part === "dropdown" || row.part === "text" || row.part === "value" ? row.spec.label : row.part));
   const none = breaks();
-  assert.deepEqual([none.title, none.folded, labelsOf(none.rows)], ["Breaks", true, ["Add break"]]);
+  assert.equal(none.group, undefined);
+  assert.ok(labelsOf(none.properties.rows).includes("Add break"));
   doc.edit((project) => { project.plots[0].yAxis.breaks = [newBreak(3, 4)]; });
-  const one = labelsOf(breaks().rows);
+  const first = breaks().group!;
+  assert.deepEqual([first.title, first.folded], ["Breaks", true]);
+  const one = labelsOf(first.rows);
   for (const wanted of ["Add break", "From", "To", "Mark", "Gap", "Data inside", "Step after", "Up Down Remove"]) assert.ok(one.includes(wanted), wanted);
   doc.edit((project) => { project.plots[0].yAxis.breaks = [newBreak(3, 4), newBreak(5, 6), newBreak(6.5, 7)]; });
-  const three = breaks();
+  const three = breaks().group!;
   assert.equal(labelsOf(three.rows).filter((label) => label === "Up Down Remove").length, 3, "every break has its rows");
   const add = three.rows[0];
   assert.ok(add.part === "buttons" && add.buttons[0].disabled, "three breaks are the most offered");
@@ -241,21 +243,20 @@ test("rarely changed rows are popover groups: the image's file details and the p
   const plot = parts(plotted.doc).sections.find((section) => section.properties)!;
   const batch = plot.groups!.find((group) => group.key === "batch")!;
   assert.equal(batch.popover?.summary, "1 template");
-  assert.deepEqual(plot.groups!.filter((group) => !group.popover).map((group) => [group.title, group.folded]), [["Placement", undefined]]);
+  assert.deepEqual(plot.groups!.filter((group) => !group.popover).map((group) => [group.title, group.folded]), [["Placement", true]]);
 });
 
-test("one fold rule: a part's rows and first group in place open, the rest folded, popovers apart", async () => {
+test("a plot's groups are folded but a series' Look, and a group of one row is a row of its section", async () => {
   const { doc, plotId } = await plotDocument("linear");
-  const chosen = [{ kind: "plot" }, { kind: "axis", axis: "x" }, { kind: "series", series: "s1" }, { kind: "fit", of: "s1", fit: "f1" }] as const;
-  for (const part of chosen) {
+  const open = (part: NonNullable<typeof doc.plotPart>["part"]) => {
     doc.plotPart = { plotId, part };
-    for (const section of parts(doc).sections) {
-      const inPlace = (section.groups ?? []).filter((group) => !group.popover && group.key !== "fit-look" && group.key !== "fit-starts");
-      assert.deepEqual(inPlace.map((group) => !!group.folded), inPlace.map((_, index) => index > 0), `${part.kind} ${section.title}`);
-    }
-  }
-  doc.plotPart = { plotId, part: { kind: "series", series: "s1" } };
-  assert.deepEqual(parts(doc).sections.find((section) => section.properties)!.groups!.map((group) => group.title), ["Data", "Look", "Fitting"]);
+    const groups = parts(doc).sections.flatMap((section) => section.groups ?? []).filter((group) => !group.popover);
+    assert.ok(groups.every((group) => group.rows.length > 1), part.kind);
+    return groups.filter((group) => !group.folded).map((group) => group.title);
+  };
+  assert.deepEqual(open({ kind: "plot" }), []);
+  assert.deepEqual(open({ kind: "axis", axis: "x" }), []);
+  assert.deepEqual(open({ kind: "series", series: "s1" }), ["Look"]);
 });
 
 test("the key follows the document's edits and stays the same while nothing changes", () => {
@@ -314,7 +315,7 @@ test("a shown grey image has its Display group and its Threshold step with the h
     const image = list.sections.find((section) => section.key === "subject")!;
     assert.deepEqual(image.rows.map((row) => (row.part === "info" || row.part === "value" || row.part === "text" ? row.spec.label : row.part)).slice(-1), ["Pixels"], "the image's own rows end with its pixels");
     assert.ok(image.groups?.[0].popover, "what was read from its file is a popover group");
-    assert.deepEqual(image.groups?.slice(1).map((group) => group.folded), [undefined, true], "Display open, Placement folded");
+    assert.deepEqual(image.groups?.slice(1).map((group) => group.folded), [true, true], "Display and Placement folded");
     assert.deepEqual(ownParts(list), []);
     const threshold = list.sections.flatMap((section) => section.rows).filter((row) => row.part === "graph" || row.part === "list").map((row) => row.part);
     assert.deepEqual(threshold.filter((part) => part === "graph"), ["graph"], "the histogram is a graph part");
@@ -351,7 +352,7 @@ test("annotations chosen show their settings, alone and together, and what is ch
   };
   const labels = (list: ReturnType<typeof shown>["rows"]) => list.map((row) => (row.part === "value" || row.part === "dropdown" ? row.spec.label : row.part));
   assert.deepEqual(labels(shown("a1").rows), ["Kind", "Line 1", "Line 2", "Size", "Angle", "dataColour", "X held to", "X", "Y held to", "Y"]);
-  assert.deepEqual(shown("a3").section.groups?.map((group) => group.title), ["Look", "Start point", "End point"]);
+  assert.deepEqual(shown("a3").section.groups?.map((group) => group.title), ["Start point", "End point"]);
   assert.deepEqual(labels(shown("a1", "a3").rows), ["Kind", "dataColour"], "a text and an arrow share their colour");
   const note = (id: string) => doc.project.plots[0].annotations!.find((item) => item.id === id)!;
 
