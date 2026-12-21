@@ -2,8 +2,9 @@
 // A plot's vector scene, its lines joined straight, as curves or in steps, its SVG, the resolution recorded in a PNG or JPEG export, and a plot's export settings.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { FIGURE_MM, FIGURE_STYLE } from "forge-shell/app/figure-style";
 import {
-  buildTable, connectOps, crc32, resolvePlot, emptyProject, jpegWithDpi, newNamedRange, newPlot, parseProject, plotScene, plotSvg, pngWithDpi, serializeProject, tablesOnly,
+  PLOT_STYLE, type SceneLook, buildTable, connectOps, crc32, resolvePlot, emptyProject, jpegWithDpi, newNamedRange, newPlot, parseProject, plotScene, plotSvg, pngWithDpi, serializeProject, tablesOnly,
   type CellRange, type NamedRange, type PathOp, type SceneItem,
   seriesColour, pointInfo, newFit,
 } from "../../source/engine";
@@ -249,4 +250,42 @@ test("residuals asked for: a small plot under the plot area, on the same x, abou
   assert.equal(clips.length, 2, "the data's and the residuals'");
   plot.series[0].fits[0].enabled = false;
   assert.equal(plotScene(plot, sources, measure).items.filter((item) => item.kind === "clip").length, 1, "a fit not drawn has no residuals");
+});
+
+test("a plot has no border, and an export may have another margin or no paper (OPEN-189)", () => {
+  const plot = newPlot([], "line", [], { x: 0, y: 0 });
+  const boxes = (look?: SceneLook) => plotScene(plot, tablesOnly(() => null), measure, {}, 0, look).items.filter((item) => item.kind === "rect" && item.width >= plot.width - 2);
+  const paper = boxes();
+  assert.equal(paper.length, 1, "the paper alone, no border round it");
+  assert.ok(paper[0].kind === "rect" && paper[0].fill === PLOT_STYLE.paper && !paper[0].stroke);
+  assert.equal(boxes({ transparent: true }).length, 0);
+  const area = (margin?: number) => plotScene(plot, tablesOnly(() => null), measure, {}, 0, { margin }).layout.area;
+  assert.ok(Math.abs(area(8).x - area(3).x - 5 * FIGURE_MM) < 1e-9, "a wider margin takes its room from the axes");
+  assert.deepEqual(area(), area(FIGURE_STYLE.marginMm), "the work surface has the standard margin");
+});
+
+test("ticks are drawn across, inside, outside or not at all, major and minor apart, and the labels make room for those outside", async () => {
+  const { newPlot, plotScene: scene, buildTable: table, tablesOnly: only, parsePlots: parse, plotRecord: record, tickMarks } = await import("../../source/engine");
+  const rows = Array.from({ length: 11 }, (_, i) => [i, i]);
+  const sources = only(() => table({ rows })), cells = (column: string) => ({ data: "data-1", column, rows: { first: 0, last: 10 } });
+  const measure = (text: string, pt: number) => ({ width: text.length * pt * 0.8, ascent: pt * 0.93, descent: pt * 0.27 });
+  const make = (x: object = {}) => { const plot = newPlot([], "line", [{ x: cells("Column A"), y: cells("Column B") }], { x: 0, y: 0 }); Object.assign(plot.xAxis, { min: 0, max: 10, step: 2, minorStep: 1 }, x); plot.legend = false; return plot; };
+  const xTicks = (found: ReturnType<typeof scene>) => (found.items.find((item) => item.kind === "path" && item.part?.kind === "axis" && item.part.axis === "x") as { ops: { op: string; y: number }[] } | undefined)?.ops ?? [];
+  const spans = (found: ReturnType<typeof scene>) => { const ops = xTicks(found), bottom = found.layout.area.y + found.layout.area.height, out: [number, number][] = []; for (let i = 0; i < ops.length; i += 2) out.push([Math.min(ops[i].y, ops[i + 1].y) - bottom, Math.max(ops[i].y, ops[i + 1].y) - bottom]); return out; };
+  assert.deepEqual(tickMarks(null), { major: "cross", minor: "in" }, "major across and minor inside by default");
+  const plain = scene(make(), sources, measure), major = spans(plain).slice(0, 6), minor = spans(plain).slice(6);
+  assert.ok(major.every(([a, b]) => a < 0 && b > 0), "major across"); assert.ok(minor.every(([a, b]) => a < 0 && Math.abs(b) < 1e-9), "minor inside");
+  const outside = scene(make({ majorTicks: "out", minorTicks: "out" }), sources, measure);
+  assert.ok(spans(outside).every(([a]) => Math.abs(a) < 1e-9), "all outside");
+  const inside = scene(make({ majorTicks: "in" }), sources, measure);
+  assert.ok(spans(inside).every(([, b]) => Math.abs(b) < 1e-9), "all inside");
+  const below = (found: ReturnType<typeof scene>) => found.layout.labelAnchors.x - (found.layout.area.y + found.layout.area.height);
+  assert.ok(below(inside) < below(plain), "with nothing outside, the labels move up to the axis");
+  const none = scene(make({ majorTicks: "none", minorTicks: "none" }), sources, measure);
+  assert.equal(xTicks(none).length, 0, "no ticks");
+  assert.equal(spans(scene(make({ minorTicks: "none" }), sources, measure)).length, 6, "major ticks only");
+  const kept = parse([record(make({ majorTicks: "in", minorTicks: "cross" }))])[0];
+  assert.equal(kept.xAxis.majorTicks, "in"); assert.equal(kept.xAxis.minorTicks, "cross");
+  assert.equal(record(make()).xAxis.majorTicks, undefined, "the default is not written");
+  assert.throws(() => parse([{ ...record(make()), xAxis: { majorTicks: "sideways" } }]), /ticks/);
 });

@@ -127,8 +127,8 @@ test("a plot template may have any name: Settings and its commands keep working"
   assert.equal(dpi, 150);
   const row = pages.flatMap((page) => page.sections.flatMap((section) => section.rows)).find((item) => item.kind === "select" && item.label === "Style");
   assert.ok(row?.kind === "select");
-  assert.deepEqual(row.choices.map(([value]) => value), ["", ...names]);
-  assert.deepEqual(row.choices.map(([, label]) => label), ["Default", "“splash”", "My Figure", "Template 3", "Template 4", "File"]);
+  assert.deepEqual(row.choices.map(([value]) => value), [...names, ""]);
+  assert.deepEqual(row.choices.map(([, label]) => label), [...names, "Default"]);
   row.set("splash");
   assert.equal(row.value(), "splash");
   assert.deepEqual([row.command?.("splash"), row.command?.("My Figure"), row.command?.("")], ["plot template default splash", "plot template default \"My Figure\"", "plot template default none"]);

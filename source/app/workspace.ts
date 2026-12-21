@@ -12,26 +12,34 @@
 // keeps a drawn rectangle, ellipse or crop square and a line to 45° steps; Option draws a box from its centre. The eyedropper (Pick colour) reads the colour under a
 // click for a colour threshold. Labels, and the calibration bar when View › Show calibration bar is on, are drawn over
 // each image and never change its pixels (I14).
-import { attachBoxEdit, boxFromDrag, constrainAngle, dragModifiers, editHit, handleAt, handleHit, leverTurn, BOX_CURSORS, type DragModifiers } from "forge-shell/app/box-handles";
-import { boxFramed, drawBoxHandles, drawCloseMark, drawPathHandles, drawRegion, drawRegionLabel, labelSize, OVERLAY_PICK, overlayColor, pictureSurface, type OverlaySurface, type RegionShape, type RegionState } from "forge-shell/app/canvas-overlay";
+import { attachBoxEdit, boxFromDrag, constrainAngle, dragModifiers, editHit, handleAt, pointHandleSide, handleHit, leverTurn, BOX_CURSORS, type DragModifiers } from "forge-shell/app/box-handles";
+import { canvasTextTop, editCanvasText, measureCanvasText, type CanvasTextEdit, type CanvasTextStyle } from "forge-shell/app/canvas-text";
+import { DEFAULT_SHAPE_STYLE, drawShape, shapeColour, type ShapePlace, type ShapeStyle } from "forge-shell/app/shape-style";
+import { validateName } from "forge-shell/app/rename";
+import { newRegionStyles, type AnnotationTool } from "./roi-view";
+import { boxFramed, drawBoxHandles, drawCloseMark, drawPathHandles, drawPointHandles, drawRegion, drawRegionLabel, labelSize, shapeLabelAnchor, OVERLAY_PICK, pictureSurface, type OverlaySurface, type RegionShape, type RegionState } from "forge-shell/app/canvas-overlay";
 import { boxMark, createHoverTracker, HIT_PX, MARK_LINE, markState, pickFor } from "forge-shell/app/canvas-marks";
 import { boxHits, boxRect, dragStarted, drawSelectionBox, fitBounds, nextSelection, pickColor, selectionMode } from "forge-shell/app/content-selection";
 import { fitStroke, mapPath, moveAnchor, type BezierPath } from "forge-shell/app/bezier-path";
 import { roleFont } from "forge-shell/app/fonts";
 import { attachPointEdit } from "forge-shell/app/point-edit";
+import { createEditState } from "forge-shell/app/edit-state";
 import type { MenuEntry } from "forge-shell/app/context-menu";
 import { Viewport } from "forge-shell/app/viewport";
 import { wheelIntent } from "forge-shell/app/wheel";
+import { LINE } from "forge-shell/app/line-widths";
 import {
-  addPieces, boxFrom, boxPath, roiContains, turnRoi, type BoxRoi, FREEHAND_FIT_PX, FREEHAND_STEP_PX, moveRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, normalAngle, radians, turnedBounds, turnPoint, unturn, isBox, objectAt, pixelUnder, roiHit, roiProblem, snapValue, type Box, type PixelValue, type Point, type ProjectImage,
+  addPieces, boxFrom, boxPath, roiContains, turnRoi, type BoxRoi, FREEHAND_FIT_PX, FREEHAND_STEP_PX, moveRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, normalAngle, radians, turnedBounds, turnPoint, unturn, isBox, roiStyle, objectAt, pixelUnder, roiHit, roiProblem, snapValue, type Box, type PixelValue, type Point, type ProjectImage,
   type Roi, type RoiType, type CropBox, cropFromDrag, wholeCropBox, type CropStep, type Raster, type ScaleBarPlace,
-  SHEET, sheetPart, sheetAxes, cellSelected, viewAxes, placeAt, PLOT_SIZE, ROWS_TOP, pressSelection, dragSelection, type ProjectData, type ProjectPlot, type SheetPart, type SheetPoint, type SheetSelection, type SheetView, type SheetAxis,
+  SHEET, sheetPart, sheetAxes, cellSelected, viewAxes, placeAt, PLOT_SIZE, ROWS_TOP, pressSelection, dragSelection, type ProjectData, type ProjectPlot, type SheetPart, type SheetPoint, type SheetSelection, type SheetView, type SheetAxis, textFamily,
 } from "../engine";
 import { drawObjectShadow, isDark } from "./crisp";
 import { clampScroll, drawSheet, sheetColours, type SheetHighlight } from "./data-view";
-import { choosePoints, chosenPoints, nextPart, partAt, pointInfo, pointLines, pointsPart, samePart, type CellRange, type PlotKind, type PlotPart, type PlotScene, type ProjectPlot as PartsPlot } from "../engine";
-import { drawLabels, drawScaleBar, type ScaleBarDrawing } from "./images";
-import { isImage, isPlot, isSheet, type PlotDocument } from "./plot-document";
+import { picturePen, pictureTextSize, pixelPoint, PICTURE_INK, PICTURE_TEXT_WEIGHT, turnText, type AnnotationPen, type PlotTarget } from "../engine";
+import { anchorAt, areaAxes, type ShadeTarget, type ShadedArea, annotationPlace, annotationStyle, moveAnnotation, nextAnnotationId, placePoint, pointAt, type AnnotationFrame, type LineAnnotation, type TextAnnotation, PLOT_STYLE, PT, resolvePlot, drawScale, textScale, type AnnotationPoint, type PlotAnnotation } from "../engine";
+import { chooseAnnotation, choosePoints, chosenPoints, nextPart, partAt, pointInfo, pointLines, pointsPart, samePart, type CellRange, type PlotKind, type PlotPart, type PlotScene, type ProjectPlot as PartsPlot } from "../engine";
+import { drawAnnotations, drawScaleBar, pictureMeasure, type ScaleBarDrawing } from "./images";
+import { isImage, isPlot, isSheet, type Annotated, type PlotDocument } from "./plot-document";
 import { drawPlot, onPlotGrip } from "./plot-view";
 import { drawSheetGrid, sheetGrid } from "forge-shell/app/sheet-grid";
 
@@ -50,9 +58,24 @@ export const ZOOM_STEP = 1.25;
  */
 const DOUBLE_CLICK_MS = 500;
 
+/** Room about a text on a plot for its rotation lever, in view px. */
+const TEXT_PAD_PX = 4;
+
+/** The width a new arrow on an image starts with, in thin lines of the image. */
+const PICTURE_LINE = LINE.bold;
+
+/** What `restyled` says in the place of a region's id for annotations. */
+const ANNOTATION_MENU = "annotations";
+
+type AnnotationPart = Extract<PlotPart, { kind: "annotation" }>;
+
+/** A point in view px. */
+interface Vec { x: number; y: number }
+
 /** A plot tool: its kind's plot is placed where the work surface is clicked. */
 export type PlotTool = `plot-${PlotKind}`;
-export type Tool = "select" | "crop" | "pick" | RoiType | PlotTool;
+export type Tool = "select" | "crop" | "pick" | RoiType | PlotTool | AnnotationTool;
+const isAnnotationTool = (tool: Tool): tool is AnnotationTool => tool === "arrow" || tool === "text";
 export const isPlotTool = (tool: string): tool is PlotTool => tool.startsWith("plot-");
 /** A Crop step being edited on the surface: its image, the step, and the image the step receives. */
 export interface CropEdit { image: ProjectImage; step: CropStep; input: { raster: Raster; canvas: OffscreenCanvas } }
@@ -78,6 +101,8 @@ const EASE = 0.35;
 /** A right-click's target: chosen cells, or a plot (on its legend, which has its own options first). */
 export type SurfaceMenuTarget = { kind: "cells"; dataId: string; column: number | null } | { kind: "plot"; plotId: string; legend?: boolean }
   /** An image or a worksheet off its cells, or a region, selected by the right-click; the empty work surface. */
+  /** Annotations chosen on an image. */
+  | { kind: "annotation"; imageId: string; ids: string[] }
   | { kind: "object"; id: string } | { kind: "region"; roiId: string } | { kind: "workspace" };
 
 export interface WorkspaceHost {
@@ -100,6 +125,10 @@ export interface WorkspaceHost {
   pointHovered(lines: string[] | null, pointer?: { x: number; y: number }): void;
   /** A region was drawn on an image, in pixels of its result. */
   roiDrawn(imageId: string, roi: DrawnRoi): void;
+  /** The data palette chosen in Settings, and a name typed on the picture for a region. */
+  dataPalette(): string;
+  renameRoi(imageId: string, roiId: string, name: string): void;
+  report(message: string): void;
   /** A crop was dragged on an image: its box, in pixels of its result, to add as a Crop step. */
   cropDrawn(imageId: string, box: CropBox): void;
   /** A click on a region selects it (and its image); `null` clears the region selection. */
@@ -110,6 +139,10 @@ export interface WorkspaceHost {
   leaveTool(): void;
   /** A click with a plot tool: a plot of its kind with its top-left corner at x and y on the surface. */
   placePlot(kind: PlotKind, x: number, y: number): void;
+  /** A text, arrow or line put on a plot, or a text or arrow on an image, with its tool. */
+  annotate(plotId: string, item: PlotAnnotation): void;
+  /** New words for a text on a plot or an image; empty ones take it off. */
+  retypeAnnotation(plotId: string, id: string, text: string): void;
   /** A message for the status bar, such as why nothing was drawn. */
   hint(text: string): void;
   /** Whether threshold masks are drawn over their images (View › Show mask). */
@@ -144,11 +177,21 @@ export class Workspace {
   private readonly hoverRoi = createHoverTracker<{ imageId: string; roiId: string }>((item) => `${item.imageId} ${item.roiId}`);
   /** Each plot's scene as last drawn, for finding its parts under the pointer. */
   private readonly scenes = new Map<string, PlotScene>();
+  /** Each image's annotations as last drawn: what they were drawn with and where each can be pointed at. */
+  private readonly notes = new Map<string, { pen: AnnotationPen; targets: PlotTarget[] }>();
   private box: Box | null = null;
   private frame = 0;
   private panning = false;
   private spaceDown = false;
   private tool: Tool = "select";
+  /** The arrow or line being drawn on a plot or an image, shown on it until it is let go. */
+  private sketch: { plotId: string; item: PlotAnnotation } | null = null;
+  /** The annotation whose text is being typed, which is not drawn meanwhile. */
+  private retyped: string | null = null;
+  /** Puts the annotations being dragged back, for Esc; null when none are. */
+  private undrag: (() => void) | null = null;
+  /** A text being typed on a plot, kept in its place while the view moves. */
+  private typing: CanvasTextEdit | null = null;
   private draft: RoiDraft | null = null;
   /** The last press of a polygon being drawn, in view px, to tell a double-click. */
   private lastPress: { time: number; x: number; y: number } | null = null;
@@ -161,13 +204,15 @@ export class Workspace {
     new ResizeObserver(() => this.resize()).observe(root);
     this.canvas.addEventListener("pointerdown", (event) => this.pointerDown(event));
     this.canvas.addEventListener("contextmenu", (event) => this.contextMenu(event));
+    this.canvas.addEventListener("pointerdown", () => { if (this.restyled) { this.restyled = null; this.draw(); } }, true);
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && this.restyled) { this.restyled = null; this.draw(); } });
     this.canvas.addEventListener("pointermove", (event) => { if (!event.buttons) this.updateHover(event); this.readPixel(event); });
     this.canvas.addEventListener("pointerleave", () => { this.hover.clear(); this.hoverRoi.clear(); this.hoverPart.clear(); this.hoverTab.clear(); this.draw(); this.host.pointerMoved(null, null); this.host.pointHovered(null); });
     this.canvas.addEventListener("wheel", (event) => this.wheel(event), { passive: false });
     this.canvas.addEventListener("pointerdown", (event) => { this.pressed = event.button === 0; }, true);
     for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, () => { this.pressed = false; });
-    // The double-click whose second click started editing adds no node.
-    this.canvas.addEventListener("dblclick", (event) => { if (this.editing && performance.now() - this.editing.since < DOUBLE_CLICK_MS) event.stopImmediatePropagation(); }, true);
+    // The press that selects a region does not also edit it: the editors' click counts only on one already selected.
+    this.canvas.addEventListener("pointerdown", () => { this.pressedSelected = this.selectedKey(); }, true);
     this.attachCropEdit();
     this.attachBoxRegion();
   }
@@ -176,7 +221,7 @@ export class Workspace {
 
   /** The selected rectangle or ellipse, which is resized and turned by its handles with the Select tool. */
   private boxRegion(): { image: ProjectImage; roi: BoxRoi } | null {
-    const at = this.editedRegion();
+    const at = this.selectedRegion();
     return at && isBox(at.roi) ? { image: at.image, roi: at.roi } : null;
   }
 
@@ -198,7 +243,7 @@ export class Workspace {
     };
     const look = (event: PointerEvent) => {
       if (held) return;
-      const at = this.boxRegion(), scale = at ? this.regionScale(at.image) : 1, p = place(event.clientX, event.clientY);
+      const at = this.editedRegion() ? this.boxRegion() : null, scale = at ? this.regionScale(at.image) : 1, p = place(event.clientX, event.clientY);
       this.onBoxHandle = !!at && handleAt(at.roi, p.x, p.y, handleHit(event.pointerType) / scale, false, scale, true, radians(at.roi.angle ?? 0)) !== null;
     };
     // The pointer leaves the handle during a drag (a side follows it one way only), so a press on one holds it.
@@ -212,7 +257,11 @@ export class Workspace {
       box: () => this.boxRegion()?.roi ?? null,
       angle: () => radians(this.boxRegion()?.roi.angle ?? 0),
       scale: () => { const at = this.boxRegion(); return at ? this.regionScale(at.image) : 1; },
-      toContent: (clientX, clientY) => (this.onBoxHandle ? place(clientX, clientY) : { x: NaN, y: NaN }),
+      // Not edited, the whole box takes the click that edits it; edited, only its handles, the inside left to the picture.
+      toContent: (clientX, clientY) => (this.onBoxHandle || !this.editedRegion() ? place(clientX, clientY) : { x: NaN, y: NaN }),
+      editing: () => !!this.editedRegion(),
+      onEdit: () => this.editClicked(),
+      onFinish: () => { this.stopEditing(); },
       rotate: () => true,
       onDrag: (box) => {
         const at = this.boxRegion();
@@ -236,7 +285,7 @@ export class Workspace {
   /** The handles and the lever of the selected rectangle or ellipse. */
   private paintBoxHandles(): void {
     const at = this.boxRegion();
-    if (!at) return;
+    if (!at || !this.editedRegion()) return;
     const { roi, image } = at, [x, y] = this.toViewPoint(image, [roi.x, roi.y]), [x1, y1] = this.toViewPoint(image, [roi.x + roi.width, roi.y + roi.height]);
     const box = { x, y, width: x1 - x, height: y1 - y };
     this.turned(image, "view", () => drawBoxHandles(this.ctx, box, 1, { rotate: true, angle: radians(roi.angle ?? 0), surface: this.surfaceOf(image), frame: boxFramed({ kind: roi.type, box }) }));
@@ -246,12 +295,20 @@ export class Workspace {
   private regionScale(image: ProjectImage): number { return (this.viewport().scale * image.width) / this.resultSize(image)[0]; }
 
   /**
-   * The region whose handles or nodes show. Selecting a region only marks it; a click on the selected region, or Edit shape
-   * or Edit nodes in its menu, starts editing it, and Esc or another selection ends that.
+   * Which region's handles or nodes show (the shell's edit state). Selecting a region only marks it; a click on the
+   * selected region, or Resize or Edit nodes in its menu, starts editing it, and Done, Esc or another selection ends that.
    */
-  private editing: { doc: PlotDocument; roiId: string; imageId: string; since: number } | null = null;
+  private readonly edits = createEditState();
+  private editedDoc: PlotDocument | null = null;
+  /** The selected region when the button last went down. */
+  private pressedSelected: string | null = null;
   /** Whether a button is down on the work surface: Esc is then the drag's, which it puts back. */
   private pressed = false;
+
+  private selectedKey(): string | null {
+    const on = this.doc?.selectedRoi;
+    return on ? `${on.imageId} ${on.roiId}` : null;
+  }
 
   /** Select a region and show its handles or nodes. */
   editRegion(imageId: string, roiId: string): void {
@@ -259,8 +316,15 @@ export class Workspace {
     if (!doc?.roi(imageId, roiId)) return;
     if (doc.selectedRoi?.imageId !== imageId || doc.selectedRoi.roiId !== roiId) this.host.roiSelected(imageId, roiId);
     if (this.tool !== "select") this.host.leaveTool();
-    this.editing = { doc, imageId, roiId, since: performance.now() };
+    this.editedDoc = doc;
+    this.edits.edit(`${imageId} ${roiId}`);
     this.draw();
+  }
+
+  /** A click on the region that was already selected. */
+  private editClicked(): void {
+    const on = this.doc?.selectedRoi;
+    if (on && this.pressedSelected === this.selectedKey()) this.editRegion(on.imageId, on.roiId);
   }
 
   /** Whether a region's handles or nodes show. */
@@ -269,15 +333,21 @@ export class Workspace {
   /** Put the handles or nodes away, the region still selected; true when they showed and no drag was under way. */
   stopEditing(): boolean {
     if (this.pressed || !this.editedRegion()) return false;
-    this.editing = null;
+    this.edits.finish();
     this.draw();
     return true;
   }
 
-  /** The edited region: the selected one, with the Select tool, outside a crop edit of its image. */
+  /** The selected region, with the Select tool, outside a crop edit of its image. */
+  private selectedRegion(): { image: ProjectImage; roi: Roi } | null {
+    const at = this.doc?.currentRoi();
+    return at && this.tool === "select" && !this.spaceDown && this.host.cropEdit()?.image.id !== at.image.id ? at : null;
+  }
+
+  /** The selected region while it is edited. */
   private editedRegion(): { image: ProjectImage; roi: Roi } | null {
-    const doc = this.doc, at = doc?.currentRoi(), on = this.editing;
-    return at && on && on.doc === doc && on.imageId === at.image.id && on.roiId === at.roi.id && this.tool === "select" && !this.spaceDown && this.host.cropEdit()?.image.id !== at.image.id ? at : null;
+    const at = this.selectedRegion();
+    return at && this.editedDoc === this.doc && this.edits.isEditing(`${at.image.id} ${at.roi.id}`) ? at : null;
   }
 
   // MARK: nodes
@@ -293,14 +363,13 @@ export class Workspace {
 
   /** The selected polygon, freehand or line region, whose nodes are edited with the Select tool. */
   private nodeRegion(): { image: ProjectImage; roi: PointsRoi } | null {
-    const at = this.editedRegion();
+    const at = this.selectedRegion();
     return at && !isBox(at.roi) ? { image: at.image, roi: at.roi } : null;
   }
 
   /** The shell's node editor, attached again for each region, since it keeps the nodes selected in it to itself. */
   private attachNodes(): void {
-    const doc = this.doc, on = this.editing;
-    if (on && (on.doc !== doc || doc.selectedRoi?.imageId !== on.imageId || doc.selectedRoi.roiId !== on.roiId)) this.editing = null;
+    if (this.edits.editing !== null && (this.editedDoc !== this.doc || this.selectedKey() !== this.edits.editing)) this.edits.finish();
     const at = this.nodeRegion(), key = at ? `${at.image.id} ${at.roi.id} ${at.roi.points.length}` : "";
     if (key === this.nodesOf) return;
     this.nodesOf = key;
@@ -313,6 +382,9 @@ export class Workspace {
       surface: this.canvas,
       path: () => { const now = this.nodeRegion(); return now && roiPath(now.roi); },
       curves: () => true,
+      editing: () => !!this.editedRegion(),
+      onEdit: () => this.editClicked(),
+      onFinish: () => { this.stopEditing(); },
       scale: () => { const now = this.nodeRegion(); return now ? this.regionScale(now.image) : 1; },
       toContent: (clientX, clientY) => {
         const now = this.nodeRegion(), rect = this.canvas.getBoundingClientRect();
@@ -321,7 +393,7 @@ export class Workspace {
         return { x, y };
       },
       onDrag: (path) => { before ??= this.doc!.snapshot(); this.setNodePath(path); },
-      onSplit: (pieces) => { const now = this.nodeRegion(); if (now) addPieces(now.image.rois, pieces); },
+      onSplit: (pieces) => { const now = this.nodeRegion(); if (now) addPieces(now.image.rois, pieces, now.roi); },
       onEnd: () => { if (before !== null) this.regionEdited(before); before = null; },
       onCancel: () => { before = null; },
       onSelect: (index) => { this.node = index; this.draw(); },
@@ -353,7 +425,7 @@ export class Workspace {
   /** The selected region's nodes over its line, the selected ones filled, with the control handles of the last one. */
   private paintNodes(): void {
     const at = this.nodeRegion();
-    if (!at) return;
+    if (!at || !this.editedRegion()) { this.nodes = []; this.node = null; this.nodeBox = null; return; }
     const path = mapPath(roiPath(at.roi)!, (points) => points.map(({ x, y }) => { const [vx, vy] = this.toViewPoint(at.image, [x, y]); return { x: vx, y: vy }; }));
     this.turned(at.image, "view", () => {
       drawPathHandles(this.ctx, path, 1, { surface: this.surfaceOf(at.image), selected: this.node, selectedNodes: this.nodes });
@@ -369,7 +441,8 @@ export class Workspace {
   setTool(tool: Tool): void {
     this.tool = tool;
     this.draft = null;
-    this.editing = null;
+    this.sketch = null;
+    this.edits.finish();
     this.canvas.classList.toggle("drawing", tool !== "select");
     this.draw();
   }
@@ -418,7 +491,7 @@ export class Workspace {
   /** The image that shows the rotation lever: the one image selected, with the Select tool, outside a crop edit. */
   private leverImage(): ProjectImage | null {
     const doc = this.doc;
-    if (!doc || this.tool !== "select" || doc.selection.size !== 1 || doc.selectedRoi) return null;
+    if (!doc || this.tool !== "select" || doc.selection.size !== 1 || doc.selectedRoi || doc.selectedAnnotations()) return null;
     const object = doc.selectedObjects()[0];
     return object && isImage(object) ? object : null;
   }
@@ -528,7 +601,12 @@ export class Workspace {
 
   zoomPercent(): number { return this.doc ? Math.round(this.viewport().scale * 100) : 100; }
 
-  private changedView(): void { this.draw(); this.host.viewChanged(); }
+  private changedView(): void {
+    const view = this.viewport();
+    this.typing?.place(view.scale, { x: view.ox, y: view.oy });
+    this.draw();
+    this.host.viewChanged();
+  }
 
   private resize(): void {
     const rect = this.root.getBoundingClientRect();
@@ -572,6 +650,7 @@ export class Workspace {
     const edit = this.tool === "crop" ? this.host.cropEdit() : null;
     // Each object casts the shadow of a floating panel (Object shadows), drawn just before it.
     const dark = isDark(surface.sheet);
+    this.notes.clear();
     for (const image of doc.project.images) {
       const state = doc.images.get(image.id);
       const ready = doc.ready(image.id);
@@ -584,16 +663,17 @@ export class Workspace {
         drawObjectShadow(ctx, image, 0, dark);
         ctx.drawImage(ready.canvas, image.x, image.y, image.width, image.height);
         if (this.host.showMask()) for (const overlay of doc.overlays(image.id)) ctx.drawImage(overlay, image.x, image.y, image.width, image.height);
-        // Labels and the calibration bar in pixels of the result, placed and scaled with the image.
-        const W = ready.working.widthPx, H = ready.working.heightPx, bar = this.host.scaleBar(image);
-        if (image.labels?.length || bar) {
-          ctx.save();
-          ctx.translate(image.x, image.y);
-          ctx.scale(image.width / W, image.height / H);
-          if (image.labels?.length) drawLabels(ctx, image.labels, W, H);
-          if (bar) drawScaleBar(ctx, W, H, bar);
-          ctx.restore();
-        }
+        // Annotations and the calibration bar in pixels of the result, placed and scaled with the image, as an export has them.
+        const W = ready.working.widthPx, H = ready.working.heightPx, bar = this.host.scaleBar(image), pen = picturePen(ready.working, pictureMeasure(ctx));
+        ctx.save();
+        ctx.translate(image.x, image.y);
+        ctx.scale(image.width / W, image.height / H);
+        const chosen = doc.selectedAnnotations(), lit = this.hoverPart.current;
+        const marked = [...(chosen?.owner === image && this.restyled !== `${image.id} ${ANNOTATION_MENU}` ? chosen.ids : []), ...(lit?.plotId === image.id && lit.part.kind === "annotation" ? lit.part.ids : [])];
+        const targets = drawAnnotations(ctx, this.shownNotes(image), pen, marked.length ? { ids: marked, colour: OVERLAY_PICK[this.surfaceOf(image)] } : null);
+        this.notes.set(image.id, { pen, targets });
+        if (bar) drawScaleBar(ctx, W, H, bar);
+        ctx.restore();
       });
       else this.turned(image, "world", () => this.paintPlaceholder(image, state?.kind === "loading" ? "Loading…" : state?.kind === "missing" ? `${image.file} is missing` : `${image.file} cannot be shown`, surface, view.scale));
     }
@@ -610,10 +690,11 @@ export class Workspace {
     // content (pickFor("light")), since a plot is white in either appearance; a hovered point or series is drawn so too.
     const chosenPlot = doc.selectedPlot(), chosenPart = doc.selectedPart(), chosenColour = pickFor("light");
     for (const plot of doc.project.plots) {
-      const chosen = plot === chosenPlot && chosenPart && chosenPart.kind !== "plot" ? { part: chosenPart, colour: chosenColour } : null;
+      const chosen = plot === chosenPlot && chosenPart && chosenPart.kind !== "plot" && this.restyled !== `${plot.id} ${ANNOTATION_MENU}` ? { part: chosenPart, colour: chosenColour } : null;
       drawObjectShadow(ctx, plot, 0, dark);
       const hovered = this.hoverPart.current?.plotId === plot.id ? { part: this.hoverPart.current.part, colour: chosenColour } : null;
-      this.scenes.set(plot.id, drawPlot(ctx, plot, doc.plotSources(), doc.selection.has(plot.id), view.scale, colours.text3, chosen, hovered));
+      const shown = this.sketch?.plotId === plot.id || (this.retyped && plot === chosenPlot) ? { ...plot, annotations: this.shownNotes(plot) } : plot;
+      this.scenes.set(plot.id, drawPlot(ctx, shown, doc.plotSources(), doc.selection.has(plot.id), view.scale, colours.text3, chosen, hovered));
     }
     ctx.restore();
     // Outlines in view space, so that they keep their width at any zoom: thin hovered, thick selected (canvas marks).
@@ -627,6 +708,9 @@ export class Workspace {
     // The one selected image's rotation lever, turned with it (the shell's box handles: the lever only, never resized).
     const lever = this.leverImage();
     if (lever) drawBoxHandles(ctx, this.viewBox(lever), 1, { handles: "rotate", angle: radians(lever.angle ?? 0), surface: dark ? "dark" : "light" });
+    this.paintAnnotationHandles();
+    const shade = this.chosenArea();
+    if (shade) drawPointHandles(ctx, shade.ends, 1, { surface: "light" });
     // Where dragged cells would drop: the plot under them outlined, or on the empty surface the new plot's place.
     if (this.dropAt) {
       const target = this.dropAt.plot ? doc.plot(this.dropAt.plot) : null;
@@ -648,7 +732,11 @@ export class Workspace {
       if (edit?.image.id === image.id) return;
       const selected = doc.selectedRoi?.imageId === image.id && doc.selectedRoi.roiId === roi.id;
       const hovered = this.hoverRoi.current?.imageId === image.id && this.hoverRoi.current.roiId === roi.id;
-      this.turned(image, "view", () => this.paintRoi(image, roi.type, isBox(roi) ? [[roi.x, roi.y], [roi.x + roi.width, roi.y + roi.height]] : outlinePoints(roi), selected ? "selected" : hovered ? "hovered" : "normal", overlayColor(index, this.surfaceOf(image)), roi.name, isBox(roi) && roi.angle ? boxPath(roi) : undefined));
+      // Its menu just opened: its own colours are seen, unless it is being edited.
+      const restyled = this.restyled === `${image.id} ${roi.id}` && !this.isEditing(roi.id);
+      const state = restyled ? "normal" : selected ? "selected" : hovered ? "hovered" : "normal";
+      const name = roi.showName === false || this.naming === `${image.id} ${roi.id}` ? undefined : roi.name;
+      this.turned(image, "view", () => this.paintRoi(image, roi.type, this.roiPoints(roi), state, roiStyle(roi), this.placeOf(image, index), name, isBox(roi) && roi.angle ? boxPath(roi) : undefined));
     });
     this.attachNodes();
     this.paintNodes();
@@ -658,14 +746,26 @@ export class Workspace {
       const points = this.draft.pointer ? [...this.draft.points, this.draft.pointer] : this.draft.points;
       // A crop is drawn as the rectangle it will cut, in the pick colour; a region in the colour it will take.
       const shape = this.draft.type === "crop" ? "rectangle" : this.draft.type;
-      const colour = image ? this.draft.type === "crop" ? OVERLAY_PICK[this.surfaceOf(image)] : overlayColor(image.rois.length, this.surfaceOf(image)) : "";
-      if (image && points.length) this.turned(image, "view", () => this.paintRoi(image, shape, shape === "rectangle" || shape === "ellipse" ? [points[0], points.at(-1)!] : points, "drawing", colour));
+      const style = !image || this.draft.type === "crop" ? { ...DEFAULT_SHAPE_STYLE, colour: image ? OVERLAY_PICK[this.surfaceOf(image)] : null } : newRegionStyles.of(this.draft.type);
+      if (image && points.length) this.turned(image, "view", () => this.paintRoi(image, shape, shape === "rectangle" || shape === "ellipse" ? [points[0], points.at(-1)!] : points, "drawing", style, this.placeOf(image, image.rois.length)));
     }
     if (edit) this.turned(edit.image, "view", () => this.paintCropBox(edit, this.cropBox ?? edit.step), this.cropCentre(edit));
     if (this.box) drawSelectionBox(ctx, this.box, 1, pickColor());
   }
 
-  /** The point of any plot, or series line of the selected one, under the pointer, drawn in the pick colour. */
+  /** The annotations drawn now: with the one being drawn, without the one being typed in. */
+  private shownNotes(owner: Annotated): PlotAnnotation[] {
+    const all = owner.annotations ?? [], typed = this.retyped && this.doc?.selection.has(owner.id) ? this.retyped : null;
+    return [...(typed ? all.filter((item) => item.id !== typed) : all), ...(this.sketch?.plotId === owner.id ? [this.sketch.item] : [])];
+  }
+
+  /** The menu of annotations of a plot or an image opens: until the next press they are drawn in their own colours, as a region is. */
+  annotationMenuOpened(ownerId: string): void {
+    this.restyled = `${ownerId} ${ANNOTATION_MENU}`;
+    this.draw();
+  }
+
+  /** The point of any plot, or series line of the selected one, under the pointer, drawn in the pick colour; or an annotation of the selected image. */
   private readonly hoverPart = createHoverTracker<{ plotId: string; part: PlotPart }>((item) => `${item.plotId} ${JSON.stringify(item.part)}`);
 
 
@@ -757,31 +857,73 @@ export class Workspace {
     });
   }
 
-  /**
-   * One region in view space, drawn by the shell's overlay: bare in its colour, in the pick colour when selected, dashed
-   * and open while drawn. A box is given by two corners, an outline or a line by its points.
-   */
-  private paintRoi(image: ProjectImage, type: RoiType, points: Point[], state: RegionState, colour: string, name?: string, path?: BezierPath): void {
+  /** The region whose menu was opened, drawn in its own colours until the next press. */
+  private restyled: string | null = null;
+  /** The region whose name is being typed on the picture. */
+  private naming: string | null = null;
+
+  menuOpened(imageId: string, roiId: string): void {
+    this.restyled = `${imageId} ${roiId}`;
+    this.draw();
+  }
+
+  /** What a region's colour follows: its place in the image's list, the picture's lightness and the data palette. */
+  placeOf(image: ProjectImage, index: number): ShapePlace { return { index, surface: this.surfaceOf(image), palette: this.host.dataPalette() }; }
+
+  private roiPoints(roi: Roi): Point[] { return isBox(roi) ? [[roi.x, roi.y], [roi.x + roi.width, roi.y + roi.height]] : outlinePoints(roi); }
+
+  /** A region in view space. A box is given by two corners, an outline or a line by its points; a turned box by its path. */
+  private viewShape(image: ProjectImage, type: RoiType, points: Point[], path?: BezierPath): RegionShape {
     const inView = (list: readonly { x: number; y: number }[]) => list.map(({ x, y }) => { const [vx, vy] = this.toViewPoint(image, [x, y]); return { x: vx, y: vy }; });
-    // A turned box is drawn as its path, its name above its highest and leftmost points.
-    const view = (path ? path.anchors.map(({ x, y }): Point => [x, y]) : points).map((point) => this.toViewPoint(image, point));
-    const surface = this.surfaceOf(image);
-    let shape: RegionShape;
-    if (path) shape = { kind: "path", path: mapPath(path, inView) };
-    else if (type === "rectangle" || type === "ellipse") {
+    if (path) return { kind: "path", path: mapPath(path, inView) };
+    const view = points.map((point) => this.toViewPoint(image, point));
+    if (type === "rectangle" || type === "ellipse") {
       const [[x0, y0], [x1, y1]] = view;
-      shape = { kind: type, box: { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) } };
-    } else shape = { kind: type, points: view.map(([x, y]) => ({ x, y })) };
-    drawRegion(this.ctx, shape, { color: colour, state, surface });
-    // Its name in its colour above its top-left corner, a thirtieth of the picture's shorter side high, as a trace's legend.
+      return { kind: type, box: { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) } };
+    }
+    return { kind: type === "line" ? "line" : "polygon", points: view.map(([x, y]) => ({ x, y })) };
+  }
+
+  /** A region's name stands above its highest point, a thirtieth of the picture's shorter side high, as a trace's legend. */
+  private labelPlace(image: ProjectImage, shape: RegionShape): { size: number; x: number; y: number } {
+    const [W, H] = this.resultSize(image);
+    const size = labelSize(Math.min(W, H)) * (image.width / W) * this.viewport().scale;
+    return { size, ...shapeLabelAnchor(shape, size * 0.3) };
+  }
+
+  /** One region drawn in its style by the shell (`drawShape`): in the pick colour when hovered or selected, open while drawn. */
+  private paintRoi(image: ProjectImage, type: RoiType, points: Point[], state: RegionState, style: ShapeStyle, place: ShapePlace, name?: string, path?: BezierPath): void {
+    const surface = place.surface, shape = this.viewShape(image, type, points, path), colour = shapeColour(style.colour, place);
+    drawShape(this.ctx, shape, style, { colour, state, surface });
     if (name) {
-      const [W, H] = this.resultSize(image);
-      const size = labelSize(Math.min(W, H)) * (image.width / W) * this.viewport().scale;
-      const left = Math.min(...view.map(([x]) => x)), top = Math.min(...view.map(([, y]) => y));
-      drawRegionLabel(this.ctx, name, left, top - size * 0.3, colour, size, { font: "ui", selected: state === "selected", surface });
+      const at = this.labelPlace(image, shape);
+      drawRegionLabel(this.ctx, name, at.x, at.y, colour, at.size, { font: "ui", selected: state === "selected" || state === "hovered", surface });
     }
     // A polygon being drawn marks its first point, where a click closes it.
-    if (state === "drawing" && type === "polygon") drawCloseMark(this.ctx, { x: view[0][0], y: view[0][1] }, colour);
+    if (state === "drawing" && type === "polygon") { const [x, y] = this.toViewPoint(image, points[0]); drawCloseMark(this.ctx, { x, y }, colour); }
+  }
+
+  /** Type a region's name where it is drawn. A name another region has is refused with its reason; an emptied one hides it. */
+  editName(imageId: string, roiId: string): void {
+    const image = this.doc?.image(imageId), index = image?.rois.findIndex((item) => item.id === roiId) ?? -1;
+    if (!image || index < 0) return;
+    const roi = image.rois[index], place = this.placeOf(image, index);
+    const at = this.labelPlace(image, this.viewShape(image, roi.type, this.roiPoints(roi), isBox(roi) && roi.angle ? boxPath(roi) : undefined));
+    const style = { size: at.size, colour: shapeColour(roiStyle(roi).colour, place) };
+    this.naming = `${imageId} ${roiId}`;
+    const edit = editCanvasText({
+      canvas: this.canvas, text: roi.name, at: { x: at.x, y: canvasTextTop(this.ctx, at.y, style, 1) }, style, scale: 1,
+      onEnd: (text) => {
+        this.naming = null;
+        const name = text.replace(/\s+/g, " ").trim();
+        const problem = name ? validateName(name, { taken: image.rois.filter((other) => other !== roi).map((other) => other.name) }) : null;
+        if (problem) this.host.report(problem);
+        else if (!name || name !== roi.name || roi.showName === false) this.host.renameRoi(imageId, roiId, name);
+        this.draw();
+      },
+    });
+    edit.element.select();
+    this.draw();
   }
 
   /**
@@ -829,14 +971,18 @@ export class Workspace {
       if (owner) { this.draft.pointer = this.polygonPoint(owner, wx, wy, event.shiftKey); this.draw(); }
     }
     // A plot tool places a plot anywhere: the crosshair stays, whatever is under the pointer.
-    if (isPlotTool(this.tool)) { this.canvas.style.cursor = ""; return; }
+    if (isPlotTool(this.tool) || isAnnotationTool(this.tool)) { this.canvas.style.cursor = ""; return; }
     const [vx, vy] = this.eventPoint(event);
     if (this.onLever(vx, vy, event.pointerType)) { this.canvas.style.cursor = BOX_CURSORS.rotate; if (this.hover.set(null) || this.hoverRoi.set(null)) this.draw(); return; }
+    if (this.areaEndAt(vx, vy, event.pointerType)) { this.canvas.style.cursor = "ew-resize"; return; }
+    const grab = this.annotationHandleAt(vx, vy, event.pointerType);
+    if (grab) { this.canvas.style.cursor = BOX_CURSORS[grab === "turn" ? "rotate" : "move"]; return; }
     const [x, y] = this.viewport().toWorld(vx, vy);
     const top = objectAt(doc.objects(), x, y);
     const hover = top?.id ?? null;
     // A region's outline a click would choose, with the Select tool: drawn in the pick colour, with the move cursor.
-    const roi = top && isImage(top) && this.tool === "select" && !this.draft ? this.roiAt(top, x, y) : undefined;
+    const note = top && isImage(top) && this.tool === "select" && !this.draft ? this.noteUnder(top, x, y) : null;
+    const roi = top && isImage(top) && this.tool === "select" && !this.draft && !note ? this.roiAt(top, x, y) : undefined;
     const roiChanged = this.hoverRoi.set(roi && top ? { imageId: top.id, roiId: roi.id } : null);
     // Over a worksheet's grip, the resize cursor; over its cells, the spreadsheet's cell cursor; over its headings, row
     // numbers, tabs and re-read mark, a pointer.
@@ -853,13 +999,13 @@ export class Workspace {
     // Over the selected plot, a series or point a click would choose takes the pointer cursor; nothing is drawn.
     const plotPart = top && isPlot(top) && doc.selectedPlot()?.id === top.id && !grip ? this.partUnder(top, x, y) : null;
     const choosable = plotPart && plotPart.kind !== "plot" && plotPart.kind !== "area" ? nextPart({ kind: "plot" }, plotPart) : null;
-    if (choosable && choosable.kind !== "plot") this.canvas.style.cursor = "pointer";
-    if (roi) this.canvas.style.cursor = "move";
+    if (choosable && choosable.kind !== "plot") this.canvas.style.cursor = choosable.kind === "annotation" ? "move" : "pointer";
+    if (roi || note) this.canvas.style.cursor = "move";
     // A point of any plot under the pointer, or a series line of the selected plot, is drawn in the pick colour (the
     // colour mark): what a click there chooses.
     const under = top && isPlot(top) && !grip && this.tool === "select" ? this.partUnder(top, x, y) : null;
     // On the selected plot, every part a click chooses is lit: a series or fit line, an axis, the legend, the title.
-    const lit = top && under?.kind === "point" ? { plotId: top.id, part: under } : top && choosable && choosable.kind !== "plot" ? { plotId: top.id, part: choosable } : null;
+    const lit = top && under?.kind === "point" ? { plotId: top.id, part: under } : top && choosable && choosable.kind !== "plot" ? { plotId: top.id, part: choosable } : top && note ? { plotId: top.id, part: note } : null;
     const partChanged = this.hoverPart.set(lit);
     // A point is described in the status bar and the hover card, following the pointer.
     const plot = lit?.part.kind === "point" ? doc.plot(lit.plotId) : null;
@@ -899,7 +1045,7 @@ export class Workspace {
     const px = x - plot.x, py = y - plot.y, reach = HIT_PX / this.viewport().scale / 2;
     const inside = (box: { x: number; y: number; width: number; height: number }) => px >= box.x - reach && px <= box.x + box.width + reach && py >= box.y - reach && py <= box.y + box.height + reach;
     for (const target of scene.targets) {
-      if (!("box" in target) || (target.part.kind !== "fit" && target.part.kind !== "legend") || !inside(target.box)) continue;
+      if (!("box" in target) || (target.part.kind !== "fit" && target.part.kind !== "legend" && target.part.kind !== "shade") || !inside(target.box)) continue;
       // The legend is moved by its backing's corner, which a Custom place keeps.
       return { part: target.part, box: target.part.kind === "legend" && scene.legend ? scene.legend : target.box };
     }
@@ -931,6 +1077,10 @@ export class Workspace {
         const { of, fit: id } = label.part;
         const fit = plot.series.find((series) => series.id === of)?.fits.find((item) => item.id === id);
         if (fit) { fit.place = "custom"; fit.at = at; }
+      } else if (label.part.kind === "shade") {
+        // An area's label is held by its middle.
+        const { area: id } = label.part, shade = plot.areas?.find((item) => item.id === id);
+        if (shade) shade.labelAt = { x: at.x + label.box.width / 2 / area.width, y: at.y + label.box.height / 2 / area.height };
       }
       this.draw();
     }, () => { if (dragging) { this.host.edited(before); this.host.selectionChanged(); } });
@@ -974,7 +1124,14 @@ export class Workspace {
       this.host.contextMenu({ kind: "object", id: top.id }, event.clientX, event.clientY);
     };
     if (isImage(top)) {
-      // On a region, its own menu.
+      // On an annotation of the selected image, the annotations' menu; on a region, its own.
+      const note = this.noteUnder(top, wx, wy), current = doc.selectedAnnotations();
+      if (note) {
+        const ids = current?.ids.includes(note.ids[0]) ? current.ids : note.ids;
+        this.chooseOn(top, { kind: "annotation", ids });
+        this.host.contextMenu({ kind: "annotation", imageId: top.id, ids }, event.clientX, event.clientY);
+        return;
+      }
       const roi = this.roiAt(top, wx, wy);
       if (!roi) { objectMenu(); return; }
       if (doc.selectedRoi?.imageId !== top.id || doc.selectedRoi.roiId !== roi.id) this.host.roiSelected(top.id, roi.id);
@@ -1001,7 +1158,7 @@ export class Workspace {
       // A right-click chooses what is under it at once: a point on its marker, a series on its line, else the plot.
       const under = this.partUnder(top, wx, wy), current = doc.selectedPlot()?.id === top.id ? doc.selectedPart() : null;
       // On a point of several chosen, the right-click is for all of them.
-      const keep = under?.kind === "point" && current?.kind === "points" && current.series === under.series && current.indices.includes(under.index);
+      const keep = under?.kind === "annotation" ? current?.kind === "annotation" && current.ids.includes(under.ids[0]) : under?.kind === "point" && current?.kind === "points" && current.series === under.series && current.indices.includes(under.index);
       const part: PlotPart = keep ? current! : under ? nextPart({ kind: "plot" }, under) : { kind: "plot" };
       const changed = !(doc.selection.size === 1 && doc.selection.has(top.id)) || !samePart(doc.selectedPart(), part);
       doc.selection = new Set([top.id]);
@@ -1031,6 +1188,11 @@ export class Workspace {
     // The selected image's rotation lever turns it, before anything under the lever is taken.
     const turning = this.onLever(vx0, vy0, event.pointerType);
     if (turning) { this.turnImage(event, turning); return; }
+    // So do the chosen annotation's handles: its ends, or a text's lever.
+    const end = this.areaEndAt(vx0, vy0, event.pointerType);
+    if (end) { this.dragAreaEnd(event, end); return; }
+    const grab = this.annotationHandleAt(vx0, vy0, event.pointerType);
+    if (grab) { this.dragAnnotationHandle(event, grab); return; }
     const top = objectAt(doc.objects(), wx0, wy0);
     const sheet = top && isSheet(top) ? top : null;
     const hit = top && isImage(top) ? top : null;
@@ -1038,6 +1200,8 @@ export class Workspace {
     // The shell's eyedropper takes the click before the canvas does; nothing else happens in its mode.
     if (this.tool === "pick") return;
     if (isPlotTool(this.tool)) { this.host.placePlot(this.tool.slice(5) as PlotKind, wx0, wy0); return; }
+    // The Arrow and Text tools put an annotation on a plot or an image, and the Line tool one on a plot; on an image Line measures.
+    if (isAnnotationTool(this.tool) || (this.tool === "line" && plot && !this.draft)) { this.annotateStart(event, plot ?? hit, this.tool, wx0, wy0); return; }
     // With the Crop tool, a press on the current Crop step's box or handles is the box editor's (`attachCropEdit`).
     if (this.tool !== "select") { this.drawStart(event, hit, wx0, wy0); return; }
     const mode = selectionMode(event, this.host.mac);
@@ -1056,16 +1220,23 @@ export class Workspace {
     if (plot && mode === "replace" && doc.selection.has(plot.id) && onPlotGrip(plot, wx0, wy0, view.scale)) { this.resizeBox(event, plot, PLOT_SIZE.minWidth, PLOT_SIZE.minHeight, wx0, wy0); return; }
     // A plain click on a point chooses it at once; on the selected plot's line, its series (plot-parts.ts).
     const plotWasSelected = !!plot && doc.selectedPlot()?.id === plot.id;
-    // Cmd (Ctrl) or Shift on a point of the chosen series adds or takes out points, as in a file list.
+    // Cmd (Ctrl) or Shift on a point of the chosen series adds or takes out points, as in a file list; on an annotation, it.
     if (plot && plotWasSelected && mode !== "replace") {
       const under = this.partUnder(plot, wx0, wy0), current = doc.selectedPart();
-      if (under?.kind === "point" && current && "series" in current && current.series === under.series) {
-        doc.plotPart = { plotId: plot.id, part: choosePoints(current, under, mode, this.drawnPoints(plot.id, under.series)) };
+      const next = under?.kind === "annotation" ? chooseAnnotation(current, under.ids[0])
+        : under?.kind === "point" && current && "series" in current && current.series === under.series ? choosePoints(current, under, mode, this.drawnPoints(plot.id, under.series)) : null;
+      if (next) {
+        doc.plotPart = { plotId: plot.id, part: next };
         this.host.selectionChanged();
         this.draw();
         this.host.plotPartChosen();
         return;
       }
+    }
+    // On the selected plot, a press on an annotation chooses it and a drag moves it, with the others chosen.
+    if (plot && mode === "replace" && plotWasSelected) {
+      const under = this.partUnder(plot, wx0, wy0);
+      if (under?.kind === "annotation") { this.dragAnnotations(event, plot, under.ids[0]); return; }
     }
     // On the selected plot, a press on the legend or a fit's label chooses it, and a drag places it by hand (Custom).
     if (plot && mode === "replace" && plotWasSelected) {
@@ -1076,6 +1247,11 @@ export class Workspace {
       const under = this.partUnder(plot, wx0, wy0);
       doc.plotPart = { plotId: plot.id, part: under ? nextPart(doc.selectedPart(), under) : { kind: "plot" } };
     }
+    // On the one selected image, an annotation is chosen and moved as on a plot; a press beside them leaves the image chosen.
+    const note = hit ? this.noteUnder(hit, wx0, wy0) : null;
+    if (hit && note && mode === "replace") { this.dragAnnotations(event, hit, note.ids[0]); return; }
+    if (hit && note) { this.chooseOn(hit, chooseAnnotation(doc.chosenOn(hit), note.ids[0])); return; }
+    if (hit && mode === "replace" && doc.plotPart?.plotId === hit.id) { doc.plotPart = null; this.draw(); }
     const object = hit ?? sheet ?? plot;
     // A region of the image under the pointer, once the image (or one of its regions) is selected: the last drawn
     // first. A drag moves it. On an image not yet selected, the press selects the image, as a group before its parts.
@@ -1142,11 +1318,10 @@ export class Workspace {
     return [...image.rois].reverse().find((roi) => roiHit(roi, px, py, tolerance)) ?? (own && roiContains(own, px, py) ? own : undefined);
   }
 
-  /** Select a region and move it by dragging, in whole pixels of its image; one undo step on release. A click on the selected region shows its handles or nodes. */
+  /** Select a region and move it by dragging, in whole pixels of its image; one undo step on release. */
   private dragRoi(event: PointerEvent, image: ProjectImage, roi: Roi, wx0: number, wy0: number): void {
     const doc = this.doc!;
-    const selected = doc.selectedRoi?.imageId === image.id && doc.selectedRoi.roiId === roi.id;
-    if (!selected) this.host.roiSelected(image.id, roi.id);
+    if (doc.selectedRoi?.imageId !== image.id || doc.selectedRoi.roiId !== roi.id) this.host.roiSelected(image.id, roi.id);
     const [vx0, vy0] = this.eventPoint(event);
     const before = doc.snapshot();
     const start = JSON.parse(JSON.stringify(roi)) as Roi;
@@ -1162,7 +1337,7 @@ export class Workspace {
       const target = image.rois.find((item) => item.id === roi.id)!;
       Object.assign(target, moveRoi(start, dx, dy));
       this.draw();
-    }, () => { if (dragging) this.host.edited(before); else if (selected && !this.isEditing(roi.id)) this.editRegion(image.id, roi.id); });
+    }, () => { if (dragging) this.host.edited(before); });
   }
 
   // MARK: drawing regions
@@ -1247,8 +1422,312 @@ export class Workspace {
     return false;
   }
 
-  /** Drop the region being drawn; true when there was one. */
+  // MARK: shaded areas
+
+  /** The shaded area chosen on the selected plot, with the Select tool, as drawn: its target, and the ends of its X range in view px. */
+  private chosenArea(): { plot: ProjectPlot; target: ShadeTarget; ends: [Vec, Vec] } | null {
+    const plot = this.doc?.selectedPlot(), part = this.doc?.selectedPart();
+    if (!plot || part?.kind !== "shade" || this.tool !== "select" || this.typing) return null;
+    const target = this.scenes.get(plot.id)?.targets.find((item): item is ShadeTarget => "bands" in item && item.part.area === part.area);
+    return target ? { plot, target, ends: [this.viewOf(plot, target.ends.from), this.viewOf(plot, target.ends.to)] } : null;
+  }
+
+  private areaEndAt(vx: number, vy: number, pointerType: string): "from" | "to" | null {
+    const chosen = this.chosenArea(), hit = handleHit(pointerType);
+    if (!chosen || pointHandleSide(chosen.ends) <= 0) return null;
+    const on = (end: Vec) => Math.max(Math.abs(end.x - vx), Math.abs(end.y - vy)) <= hit;
+    return on(chosen.ends[1]) ? "to" : on(chosen.ends[0]) ? "from" : null;
+  }
+
+  /** Drag an end of the chosen area's X range; where the area would end by itself, it is automatic again. Esc puts it back. */
+  private dragAreaEnd(event: PointerEvent, end: "from" | "to"): void {
+    const { plot, target } = this.chosenArea()!, doc = this.doc!, id = target.part.area, before = doc.snapshot(), start = plot.areas!, scene = this.scenes.get(plot.id)!;
+    const scales = resolvePlot(plot, doc.plotSources(), scene.headroom), own = start.find((item) => item.id === id)!, scale = scales[areaAxes(own, plot).x] ?? scales.x, box = scene.layout.area;
+    const free = target.reach[end === "from" ? 0 : 1], at = target.ends[end].x, other = target.ends[end === "from" ? "to" : "from"].x, [vx0, vy0] = this.eventPoint(event);
+    // A range written the other way round is put right, so that each end is the one dragged.
+    const range = own.from !== null && own.to !== null && own.from > own.to ? { from: own.to, to: own.from } : { from: own.from, to: own.to };
+    let state: "pressed" | "dragging" | "dropped" = "pressed";
+    const put = (areas: ShadedArea[]) => { plot.areas = areas; this.draw(); this.host.selectionChanged(); };
+    this.track(event, (move) => {
+      const [vx, vy] = this.eventPoint(move), { scale: zoom } = this.viewport(), reach = HIT_PX / zoom;
+      if (state === "dropped" || (state === "pressed" && !dragStarted(vx0, vy0, vx, vy))) return;
+      state = "dragging";
+      this.undrag = () => { state = "dropped"; put(start); };
+      const wanted = at + (vx - vx0) / zoom, x = end === "from" ? Math.min(wanted, other - 1) : Math.max(wanted, other + 1), loose = end === "from" ? x <= free + reach : x >= free - reach;
+      const held = loose ? null : anchorAt((x - box.x) / box.width, scale, "data"), value = held && "data" in held ? Number(held.data.toPrecision(6)) : null;
+      put(start.map((item) => (item.id === id ? { ...item, ...range, [end]: value } : item)));
+    }, () => {
+      this.undrag = null;
+      if (state === "dragging") { this.host.edited(before); this.host.selectionChanged(); }
+    });
+  }
+
+  // MARK: annotations
+
+  // Annotations stand on a plot, in content pixels from its corner, or on an image, in pixels of its result, which may be
+  // drawn at another size and turned on the surface. These five say how the one differs from the other; the rest is shared.
+
+  /** A surface point in the owner's own units. */
+  private ownPoint(owner: Annotated, wx: number, wy: number): Vec {
+    if (isPlot(owner)) return { x: wx - owner.x, y: wy - owner.y };
+    const [x, y] = this.toImage(owner, wx, wy, false);
+    return { x, y };
+  }
+
+  /** A point of the owner on the surface. */
+  private surfacePoint(owner: Annotated, at: Vec): Vec {
+    if (isPlot(owner)) return { x: owner.x + at.x, y: owner.y + at.y };
+    const unit = this.ownUnit(owner), [x, y] = turnPoint(owner.x + at.x * unit, owner.y + at.y * unit, owner.x + owner.width / 2, owner.y + owner.height / 2, owner.angle ?? 0);
+    return { x, y };
+  }
+
+  /** The size of the owner's unit on the surface. */
+  private ownUnit(owner: Annotated): number { return isPlot(owner) ? 1 : owner.width / this.resultSize(owner)[0]; }
+
+  /** What annotations are placed with, and where each can be pointed at, as last drawn; null while the owner is not shown. */
+  private notesOf(owner: Annotated): { frame: AnnotationFrame; targets: readonly PlotTarget[] } | null {
+    if (isImage(owner)) { const drawn = this.notes.get(owner.id); return drawn ? { frame: drawn.pen, targets: drawn.targets } : null; }
+    const scene = this.scenes.get(owner.id);
+    if (!scene) return null;
+    const scales = resolvePlot(owner, this.doc!.plotSources(), scene.headroom);
+    return { frame: { area: scene.layout.area, x: scales.x, y: scales.y }, targets: scene.targets };
+  }
+
+  private surfaceUnder(owner: Annotated): OverlaySurface { return isPlot(owner) ? "light" : this.surfaceOf(owner); }
+
+  private annotationFrame(owner: Annotated): AnnotationFrame { return this.notesOf(owner)!.frame; }
+
+  /** The point of an annotation at (x, y) on the surface. On a plot: on the frame's edge near it, at a data value inside it, or at a place about it. */
+  private annotationPoint(owner: Annotated, x: number, y: number): AnnotationPoint {
+    const at = this.ownPoint(owner, x, y);
+    return isPlot(owner) ? pointAt(at, this.annotationFrame(owner), HIT_PX / this.viewport().scale) : pixelPoint(at.x, at.y);
+  }
+
+  /** The annotation of the one selected image under a surface point. */
+  private noteUnder(image: ProjectImage, wx: number, wy: number): AnnotationPart | null {
+    const doc = this.doc!, drawn = this.notes.get(image.id);
+    if (!drawn?.targets.length || doc.selection.size !== 1 || !doc.selection.has(image.id)) return null;
+    const at = this.ownPoint(image, wx, wy), [width, height] = this.resultSize(image);
+    const part = partAt(drawn.targets, { width, height }, at.x, at.y, HIT_PX / (this.viewport().scale * this.ownUnit(image)));
+    return part?.kind === "annotation" ? part : null;
+  }
+
+  /** The one annotation chosen on the selected plot or image, with the Select tool; its handles show. */
+  private chosenAnnotation(): { owner: Annotated; item: PlotAnnotation } | null {
+    const chosen = this.doc?.selectedAnnotations();
+    if (!chosen || chosen.ids.length !== 1 || this.tool !== "select" || this.typing || !this.notesOf(chosen.owner)) return null;
+    const item = chosen.owner.annotations?.find((each) => each.id === chosen.ids[0]);
+    return item ? { owner: chosen.owner, item } : null;
+  }
+
+  private viewOf(owner: Annotated, at: Vec): Vec {
+    const place = this.surfacePoint(owner, at), [x, y] = this.viewport().toView(place.x, place.y);
+    return { x, y };
+  }
+
+  /** An arrow's or line's ends in view px; null while one of them has no place. */
+  private lineEnds(owner: Annotated, item: LineAnnotation): { from: Vec; to: Vec } | null {
+    const frame = this.annotationFrame(owner), from = annotationPlace(item.from, frame), to = annotationPlace(item.to, frame);
+    return from && to ? { from: this.viewOf(owner, from), to: this.viewOf(owner, to) } : null;
+  }
+
+  /** A text's upright box in view px and its turn in radians clockwise, as it was drawn; null when it is not. */
+  private textPlace(owner: Annotated, id: string): { box: Box; angle: number } | null {
+    const target = this.notesOf(owner)?.targets.find((each) => each.part.kind === "annotation" && each.part.ids[0] === id);
+    if (!target || !("box" in target)) return null;
+    const { box } = target, centre = this.viewOf(owner, { x: box.x + box.width / 2, y: box.y + box.height / 2 }), scale = this.viewport().scale * this.ownUnit(owner);
+    // A little room about the ink, so that the lever stands clear of the letters and a small text has one too.
+    const width = box.width * scale + 2 * TEXT_PAD_PX, height = box.height * scale + 2 * TEXT_PAD_PX;
+    return { box: { x: centre.x - width / 2, y: centre.y - height / 2, width, height }, angle: radians((target.turn ?? 0) + (isPlot(owner) ? 0 : owner.angle ?? 0)) };
+  }
+
+  /** The chosen annotation's handles: one on each end of an arrow or a line, the rotation lever on a text. */
+  private paintAnnotationHandles(): void {
+    const chosen = this.chosenAnnotation();
+    if (!chosen) return;
+    const surface = this.surfaceUnder(chosen.owner);
+    if (chosen.item.kind === "text") {
+      const place = this.textPlace(chosen.owner, chosen.item.id);
+      if (place) drawBoxHandles(this.ctx, place.box, 1, { handles: "rotate", angle: place.angle, surface });
+      return;
+    }
+    const ends = this.lineEnds(chosen.owner, chosen.item);
+    if (ends) drawPointHandles(this.ctx, [ends.from, ends.to], 1, { surface });
+  }
+
+  /** The chosen annotation's handle at a view point: an end of its line, or its text's lever. */
+  private annotationHandleAt(vx: number, vy: number, pointerType: string): "from" | "to" | "turn" | null {
+    const chosen = this.chosenAnnotation(), hit = handleHit(pointerType);
+    if (!chosen) return null;
+    if (chosen.item.kind === "text") {
+      const place = this.textPlace(chosen.owner, chosen.item.id);
+      return place && editHit(place.box, { x: vx, y: vy }, "rotate", hit, 1, true, place.angle) === "rotate" ? "turn" : null;
+    }
+    const ends = this.lineEnds(chosen.owner, chosen.item);
+    if (!ends || pointHandleSide([ends.from, ends.to]) <= 0) return null;
+    const on = (end: Vec) => Math.max(Math.abs(end.x - vx), Math.abs(end.y - vy)) <= hit;
+    return on(ends.to) ? "to" : on(ends.from) ? "from" : null;
+  }
+
+  /**
+   * A drag that changes annotations of a plot or an image: `change` makes each from the one it was at the press, given how
+   * far the pointer went in the owner's units. One undo step on release; Esc puts them back, and the rest of the drag does
+   * nothing. `click` runs after a press without a drag.
+   */
+  private changeByDrag(event: PointerEvent, owner: Annotated, ids: readonly string[], change: (item: PlotAnnotation, move: PointerEvent, dx: number, dy: number) => PlotAnnotation, click?: () => void): void {
+    const doc = this.doc!, before = doc.snapshot(), start = owner.annotations ?? [], [vx0, vy0] = this.eventPoint(event);
+    let state: "pressed" | "dragging" | "dropped" = "pressed";
+    const put = (items: PlotAnnotation[]) => { owner.annotations = items; this.draw(); this.host.selectionChanged(); };
+    const own = (vx: number, vy: number) => { const [wx, wy] = this.viewport().toWorld(vx, vy); return this.ownPoint(owner, wx, wy); };
+    this.track(event, (move) => {
+      const [vx, vy] = this.eventPoint(move);
+      if (state === "dropped" || (state === "pressed" && !dragStarted(vx0, vy0, vx, vy))) return;
+      state = "dragging";
+      this.undrag = () => { state = "dropped"; put(start); };
+      const from = own(vx0, vy0), to = own(vx, vy);
+      put(start.map((item) => (ids.includes(item.id) ? change(item, move, to.x - from.x, to.y - from.y) : item)));
+    }, () => {
+      this.undrag = null;
+      if (state === "dragging") { this.host.edited(before); this.host.selectionChanged(); } else if (state === "pressed") click?.();
+    });
+  }
+
+  /** Choose annotations of a plot or an image, or with another part that instead. */
+  private chooseOn(owner: Annotated, part: PlotPart): void {
+    const doc = this.doc!;
+    if (samePart(doc.chosenOn(owner), part)) return;
+    if (isImage(owner)) doc.selectedRoi = null;
+    doc.plotPart = { plotId: owner.id, part };
+    this.host.selectionChanged();
+    this.draw();
+    this.host.plotPartChosen();
+  }
+
+  /** Choose an annotation and move it, with the others chosen, by a drag; Shift keeps to one axis. Two clicks on a text type in it. */
+  private dragAnnotations(event: PointerEvent, owner: Annotated, id: string): void {
+    const doc = this.doc!, double = this.pressIsDouble(event), item = owner.annotations?.find((each) => each.id === id);
+    this.chooseOn(owner, nextPart(doc.chosenOn(owner), { kind: "annotation", ids: [id] }));
+    if (double && item?.kind === "text") { this.track(event, () => {}, () => this.retype(owner, item)); return; }
+    const part = doc.chosenOn(owner), frame = this.annotationFrame(owner);
+    this.changeByDrag(event, owner, part.kind === "annotation" ? part.ids : [id], (each, move, dx, dy) => {
+      const one = dragModifiers(move).constrain;
+      return moveAnnotation(each, one && Math.abs(dy) > Math.abs(dx) ? 0 : dx, one && Math.abs(dx) >= Math.abs(dy) ? 0 : dy, frame);
+    }, () => this.chooseOn(owner, { kind: "annotation", ids: [id] }));
+  }
+
+  /** Drag an end of the chosen arrow or line (Shift keeps the line to 45° steps), or turn the chosen text by its lever (Shift: steps of 15°). */
+  private dragAnnotationHandle(event: PointerEvent, handle: "from" | "to" | "turn"): void {
+    const { owner, item } = this.chosenAnnotation()!, frame = this.annotationFrame(owner), [vx0, vy0] = this.eventPoint(event);
+    if (handle === "turn") {
+      const place = this.textPlace(owner, item.id)!, centre = { x: place.box.x + place.box.width / 2, y: place.box.y + place.box.height / 2 };
+      const own = isPlot(owner) ? 0 : radians(owner.angle ?? 0);
+      this.changeByDrag(event, owner, [item.id], (each, move) => {
+        const [x, y] = this.eventPoint(move), turn = place.angle - own + leverTurn(centre, { x: vx0, y: vy0 }, { x, y }, place.angle, move.shiftKey);
+        // The text's angle counts the other way; `|| 0` leaves no -0.
+        const angle = normalAngle(-Math.round((turn * 180) / Math.PI)) || 0, text = each as TextAnnotation, drawn = this.notes.get(owner.id);
+        return drawn ? turnText(text, angle, drawn.pen) : { ...text, angle };
+      });
+      return;
+    }
+    const line = item as LineAnnotation, at = annotationPlace(line[handle], frame)!, other = annotationPlace(line[handle === "from" ? "to" : "from"], frame)!;
+    const reach = HIT_PX / (this.viewport().scale * this.ownUnit(owner));
+    this.changeByDrag(event, owner, [item.id], (each, move, dx, dy) => {
+      const free = { x: at.x + dx, y: at.y + dy }, end = dragModifiers(move).constrain ? constrainAngle(other, free) : free;
+      return { ...(each as LineAnnotation), [handle]: placePoint(line[handle], end, frame, reach) };
+    });
+  }
+
+  /** Type in a text of a plot or an image, as two clicks on it do. */
+  typeIn(ownerId: string, id: string): void {
+    const owner = this.doc?.annotated(ownerId), item = owner?.annotations?.find((each) => each.id === id);
+    if (owner && item?.kind === "text" && this.notesOf(owner)) this.retype(owner, item);
+  }
+
+  /** Type in a text that is there, upright where it stands; one left empty is taken off. */
+  private retype(owner: Annotated, item: TextAnnotation): void {
+    const doc = this.doc, target = this.notesOf(owner)?.targets.find((each) => each.part.kind === "annotation" && each.part.ids[0] === item.id);
+    if (!doc || !target || !("box" in target)) return;
+    const centre = this.surfacePoint(owner, { x: target.box.x + target.box.width / 2, y: target.box.y + target.box.height / 2 });
+    const style = this.textStyle(owner, item);
+    this.ctx.save();
+    const box = measureCanvasText(this.ctx, item.text, style);
+    this.ctx.restore();
+    this.retyped = item.id;
+    const view = this.viewport();
+    this.typing = editCanvasText({
+      canvas: this.canvas, text: item.text, at: { x: centre.x - box.width / 2, y: centre.y - box.height / 2 }, style, scale: view.scale, origin: { x: view.ox, y: view.oy },
+      onEnd: (typed) => {
+        this.typing = null;
+        this.retyped = null;
+        const text = typed.replace(/\s+$/, "");
+        if (doc.annotated(owner.id) && text !== item.text) this.host.retypeAnnotation(owner.id, item.id, text);
+        this.draw();
+      },
+    });
+    this.draw();
+  }
+
+  /** How a text is typed: at its size, in its colour and in the plots' chosen font (the shell's `family`), as it will be set; on an image one of no colour takes the ink that reads on it. */
+  private textStyle(owner: Annotated, item?: TextAnnotation): CanvasTextStyle {
+    const family = textFamily(item?.text ?? "");
+    if (isPlot(owner)) return { size: (item?.size ?? PLOT_STYLE.textPt) * PT * textScale(drawScale(owner)), colour: item?.colour ?? PLOT_STYLE.ink, family, weight: 400 };
+    const [widthPx, heightPx] = this.resultSize(owner), size = item?.size ?? pictureTextSize({ widthPx, heightPx });
+    return { size: size * this.ownUnit(owner), colour: item?.colour ?? (this.surfaceOf(owner) === "light" ? PICTURE_INK.edge : PICTURE_INK.fill), family, weight: PICTURE_TEXT_WEIGHT };
+  }
+
+  /** A press with an annotation's tool: a drag draws an arrow or a line (Shift keeps it to 45° steps), a click starts a text. */
+  private annotateStart(event: PointerEvent, owner: Annotated | null, kind: AnnotationTool | "line", wx0: number, wy0: number): void {
+    if (!owner) { this.host.hint(kind === "text" ? "Click a plot or an image to type a text on it." : "Drag on a plot or an image to draw an arrow on it."); return; }
+    if (!this.notesOf(owner)) { this.host.hint(`${owner.name} is not shown, so nothing can be put on it.`); return; }
+    const [vx0, vy0] = this.eventPoint(event);
+    if (kind === "text") {
+      // Once the press ends, so that the page does not take the focus back from the typed text.
+      this.track(event, () => {}, () => { this.host.leaveTool(); this.typeText(owner, wx0, wy0); });
+      return;
+    }
+    const id = nextAnnotationId(owner.annotations ?? []), from = this.annotationPoint(owner, wx0, wy0), style = { ...annotationStyle(kind), ...(isImage(owner) ? { width: PICTURE_LINE } : {}) };
+    let dragging = false;
+    this.track(event, (move) => {
+      const [vx, vy] = this.eventPoint(move);
+      if (!dragging && !dragStarted(vx0, vy0, vx, vy)) return;
+      // Esc during the drag drops it, and the rest of the drag does nothing.
+      if (dragging && !this.sketch) return;
+      dragging = true;
+      const [x, y] = this.viewport().toWorld(vx, vy);
+      const end = dragModifiers(move).constrain ? constrainAngle({ x: wx0, y: wy0 }, { x, y }) : { x, y };
+      this.sketch = { plotId: owner.id, item: { id, kind, from, to: this.annotationPoint(owner, end.x, end.y), style } };
+      this.draw();
+    }, () => {
+      const made = this.sketch;
+      this.sketch = null;
+      if (made) this.host.annotate(made.plotId, made.item); else this.draw();
+    });
+  }
+
+  /** Type a new text from (x, y) on the surface, as it will be set; an empty one is dropped. */
+  private typeText(owner: Annotated, x: number, y: number): void {
+    const view = this.viewport();
+    const style = this.textStyle(owner);
+    const at = { x, y: y - style.size / 2 };
+    this.typing = editCanvasText({
+      canvas: this.canvas, text: "", at, style, scale: view.scale, origin: { x: view.ox, y: view.oy },
+      onEnd: (typed) => {
+        this.typing = null;
+        const text = typed.replace(/\s+$/, "");
+        if (!text.trim() || !this.doc?.annotated(owner.id) || !this.notesOf(owner)) { this.draw(); return; }
+        this.ctx.save();
+        const box = measureCanvasText(this.ctx, text, style);
+        this.ctx.restore();
+        const centre = this.annotationPoint(owner, at.x + box.width / 2, at.y + box.height / 2);
+        this.host.annotate(owner.id, { id: nextAnnotationId(owner.annotations ?? []), kind: "text", at: centre, text, size: null, angle: 0, colour: null });
+      },
+    });
+  }
+
+  /** Drop the region, arrow or line being drawn; true when there was one. */
   cancelDraft(): boolean {
+    if (this.sketch) { this.sketch = null; this.draw(); return true; }
+    if (this.undrag) { this.undrag(); this.undrag = null; return true; }
     if (!this.draft) return false;
     this.draft = null;
     this.lastPress = null;
@@ -1368,6 +1847,14 @@ export class Workspace {
       const before = doc.snapshot(), step = event.shiftKey ? NUDGE_LARGE : 1;
       this.setNodePath(this.nodes.reduce((path, i) => moveAnchor(path, i, { x: path.anchors[i].x + arrow[0] * step, y: path.anchors[i].y + arrow[1] * step }), roiPath(at.roi)!));
       this.regionEdited(before);
+      return true;
+    }
+    // Chosen annotations move on their plot or image, by a pixel of it, or ten with Shift.
+    const chosen = doc.selectedAnnotations();
+    if (arrow && chosen && this.notesOf(chosen.owner) && !event.metaKey && !event.ctrlKey) {
+      const { owner, ids } = chosen, before = doc.snapshot(), step = event.shiftKey ? NUDGE_LARGE : 1, frame = this.annotationFrame(owner);
+      owner.annotations = owner.annotations?.map((item) => (ids.includes(item.id) ? moveAnnotation(item, arrow[0] * step, arrow[1] * step, frame) : item));
+      this.host.edited(before);
       return true;
     }
     if (arrow && doc.selection.size && !event.metaKey && !event.ctrlKey) {

@@ -8,19 +8,23 @@ import type { GroupPart, ListItem, RowPart, SectionPart } from "forge-shell/app/
 import { roleFont } from "forge-shell/app/fonts";
 import { drawTextRuns } from "forge-shell/app/text-math";
 import { canvasBytes, rasterSize } from "forge-shell/app/raster-export";
+import { effectiveBackground, type FigureOptions } from "forge-shell/app/export-settings";
 import { setWaiting } from "forge-shell/app/controls";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { type PartStep } from "forge-shell/app/properties";
 import { DEFAULT_NUMBER_FORMAT } from "forge-shell/app/number-format";
 import {
   axisTitle, CONNECT_NAMES, DASH_NAMES, LINE_CONNECTS, rangeLabel, rangeName, parseReference, type ReferenceSheet, seriesName, seriesReference, setSeriesRows, LINE_DASHES, PLOT_KIND_NAMES, PLOT_KINDS, PLOT_SIZE, PLOT_STYLE, plotScene, plotSvg,
-  PT, resolvePlot, AXIS_FORMATS, AXIS_FORMAT_NAMES, type AxisFormat, LABEL_ANGLES, type LabelAngle, axisNumbers, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type SeriesXAxis, rowsText, parseRowsInput, SYMBOL_NAMES, SYMBOL_SHAPES, scaleLabel, SHEET, type AxisScale, minorParts, minorStepFits, tickLabel,
+  PT, resolvePlot, AXIS_FORMATS, AXIS_FORMAT_NAMES, type AxisFormat, LABEL_ANGLES, type LabelAngle, TICK_MARKS, TICK_MARK_NAMES, tickMarks, type TickMark, axisNumbers, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type SeriesXAxis, rowsText, parseRowsInput, SYMBOL_NAMES, SYMBOL_SHAPES, scaleLabel, SHEET, type AxisScale, minorParts, minorStepFits, tickLabel,
   type CellRange, type LineConnect, type PlotSources, type DrawnSeries, type SeriesData, type FitKind, type FitResult, type SeriesFit,
   pointMarker, chosenPoints, LEGEND_PLACES, LEGEND_BACKS, type LegendPlace, type LegendBack, swapAxes, textFamily, type PlotPart, DEFAULT_FIT, FIT_KINDS, FIT_NAMES, FIT_WINDOWS, hasOrder, isSmoothing, plotSheet, type LineDash, type MeasureText, type PlotAxis, type PlotKind, type PlotScene, type PlotSeries, type ProjectData, type ProjectPlot, type SceneItem,
-  type SeriesAxis, type SymbolShape, samePart, partName, type PlotAxisKey, type AxisLink, linkDefault, linkMap, linkProblem, 
+  type SeriesAxis, type SymbolShape, samePart, partName, annotationName, areaAxes, areaName, type PlotAxisKey, type AxisLink, linkDefault, linkMap, linkProblem, 
 } from "../engine";
 import { placementRows } from "./placement-view";
 import { buttonRow, checkRow, drawnPart, emptyNote, readNumbers, readRow, readUtcDate, renameRow, selectRow, textValueRow, ungrouped, utcDateText } from "./fields";
+import { annotationColours, annotationSettings } from "./annotation-view";
+import { areaColours, areaSettings } from "./area-view";
+import { breakable, breakSettings } from "./break-view";
 import { crisp } from "./crisp";
 import { dataColourRow, fitSections, plotColours, seriesFitRows } from "./fitting-view";
 
@@ -49,12 +53,13 @@ export function drawScene(ctx: Context, scene: PlotScene, x: number, y: number):
   ctx.restore();
 }
 
-function drawItems(ctx: Context, items: readonly SceneItem[]): void {
+/** Draw scene items at the context's origin. */
+export function drawItems(ctx: Context, items: readonly SceneItem[]): void {
   for (const item of items) {
     if (item.kind === "clip") {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(item.x, item.y, item.width, item.height);
+      for (const box of item.parts ?? [item]) ctx.rect(box.x, box.y, box.width, box.height);
       ctx.clip();
       drawItems(ctx, item.items);
       ctx.restore();
@@ -64,11 +69,19 @@ function drawItems(ctx: Context, items: readonly SceneItem[]): void {
       ctx.save();
       ctx.translate(item.x, item.y);
       if (item.rotate) ctx.rotate((item.rotate * Math.PI) / 180);
-      ctx.font = font(item.size, item.family);
+      ctx.font = `${item.weight ?? 400} ${font(item.size, item.family)}`;
       ctx.fillStyle = item.colour;
       ctx.textAlign = item.anchor === "start" ? "left" : item.anchor === "end" ? "right" : "center";
       ctx.textBaseline = "alphabetic";
-      if (item.runs) drawTextRuns(ctx, item.runs, 0, item.dy);
+      // On an image, the dark edge first, under the letters.
+      if (item.edge) {
+        ctx.strokeStyle = item.edge.colour;
+        ctx.lineWidth = item.edge.width;
+        ctx.lineJoin = "round";
+        if (item.runs) for (const run of item.runs) { ctx.save(); ctx.font = `${item.weight ?? 400} ${font(run.size, run.family)}`; ctx.textAlign = "left"; ctx.strokeText(run.text, run.dx, item.dy + run.dy); ctx.restore(); }
+        else ctx.strokeText(item.text, 0, item.dy);
+      }
+      if (item.runs) drawTextRuns(ctx, item.runs, 0, item.dy, item.weight);
       else ctx.fillText(item.text, 0, item.dy);
       ctx.restore();
       continue;
@@ -85,6 +98,8 @@ function drawItems(ctx: Context, items: readonly SceneItem[]): void {
       else if (op.op === "C") ctx.bezierCurveTo(px(op.x1), py(op.y1), px(op.x2), py(op.y2), px(op.x), py(op.y));
       else ctx.lineTo(px(op.x), py(op.y));
     }
+    const faint = item.kind === "path" && item.opacity !== undefined;
+    if (faint) { ctx.save(); ctx.globalAlpha *= item.opacity!; }
     if (item.fill) { ctx.fillStyle = item.fill; ctx.fill(); }
     if (item.stroke) {
       ctx.strokeStyle = item.stroke.colour;
@@ -95,6 +110,7 @@ function drawItems(ctx: Context, items: readonly SceneItem[]): void {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (faint) ctx.restore();
   }
 }
 
@@ -113,10 +129,10 @@ export function chosenItems(scene: PlotScene, plot: ProjectPlot, part: PlotPart,
   }
   // A fit (its curve and its label), an axis (its ticks and labels), an axis title, the title or the legend: its own
   // lines and text drawn again in the selection colour, as a series is; never a box about it.
-  if (part.kind === "fit" || part.kind === "axis" || part.kind === "axis-title" || part.kind === "legend" || part.kind === "title") {
+  if (part.kind === "fit" || part.kind === "axis" || part.kind === "axis-title" || part.kind === "legend" || part.kind === "title" || part.kind === "annotation" || part.kind === "shade") {
     const recolour = (item: SceneItem): SceneItem | null => {
       if (item.kind === "clip") { const inner = item.items.map(recolour).filter((each): each is SceneItem => !!each); return inner.length ? { ...item, items: inner } : null; }
-      const own = samePart(item.part ?? null, part) || (part.kind === "fit" && item.kind === "path" && item.fit === part.fit);
+      const own = samePart(item.part ?? null, part) || (part.kind === "annotation" && item.part?.kind === "annotation" && part.ids.includes(item.part.ids[0])) || (part.kind === "fit" && item.kind === "path" && item.fit === part.fit);
       if (!own) return null;
       if (item.kind === "text") return { ...item, colour };
       return { ...item, ...(item.fill ? { fill: colour } : {}), ...(item.stroke ? { stroke: { ...item.stroke, colour } } : {}) };
@@ -178,24 +194,23 @@ export function drawPlot(ctx: CanvasRenderingContext2D, plot: ProjectPlot, sourc
 }
 
 /**
- * A plot as the bytes of its export: an SVG of its scene, or the scene rasterised on white at the plot's resolution
- * (its content pixels are 96 to the inch) as PNG or JPEG, with that resolution recorded, so that it is placed at
- * print size.
+ * A plot as the bytes of its export with the shell's figure options: an SVG of its scene, or the scene rasterised at
+ * the resolution (its content pixels are 96 to the inch) as PNG or JPEG, with that resolution recorded, so that it is
+ * placed at print size.
  */
-export async function plotExportBytes(plot: ProjectPlot, sources: PlotSources, jpegQuality = 92): Promise<Uint8Array> {
+export async function plotExportBytes(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): Promise<Uint8Array> {
   const probe = new OffscreenCanvas(1, 1).getContext("2d")!;
-  const scene = plotScene(plot, sources, plotMeasure(probe));
-  if (plot.exportFormat === "svg") return new TextEncoder().encode(plotSvg(scene));
+  const transparent = effectiveBackground(options.background, options.format) === "transparent";
+  const scene = plotScene(options.showTitle ? plot : { ...plot, title: "" }, sources, plotMeasure(probe), {}, 0, { margin: options.margin, transparent });
+  if (options.format === "svg") return new TextEncoder().encode(plotSvg(scene));
   // The pixel size at the print resolution, refused with a sentence when it is too large to draw (forge-shell raster-export).
-  const size = rasterSize(scene.width, scene.height, plot.exportDpi);
+  const size = rasterSize(scene.width, scene.height, options.dpi, "the export window");
   if ("error" in size) throw new Error(size.error);
   const canvas = new OffscreenCanvas(size.width, size.height);
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = PLOT_STYLE.paper;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.scale(canvas.width / scene.width, canvas.height / scene.height);
   drawScene(ctx, scene, 0, 0);
-  return canvasBytes(canvas, plot.exportFormat === "jpeg" ? "jpeg" : "png", { quality: jpegQuality, dpi: plot.exportDpi });
+  return canvasBytes(canvas, options.format === "jpeg" ? "jpeg" : "png", { quality: options.quality, dpi: options.dpi });
 }
 
 // MARK: the inspector's Plot mode
@@ -233,6 +248,8 @@ export interface PlotSectionsHost {
   batchOff: Set<string>;
   /** Add a fit of a kind to a series and make it the series' current fit. */
   addFit(plotId: string, seriesId: string, kind: FitKind): void;
+  /** Shade an area of the plot, from the series chosen or the first one to the X axis, and choose it. */
+  addArea(plotId: string): void;
   copy(text: string, what: string): void;
   /** How the plot's text is measured, for the headroom its legend takes (a canvas in the page). */
   measure(): MeasureText;
@@ -256,13 +273,13 @@ const BATCH_SHEETS = 24;
 
 /**
  * The selected plot's sections (forge-shell Properties follow the selection): the chosen part's Properties, under its
- * path (Plot › Series 2), and for a fit its Model, Line, Label and Results sections. The plot itself lists its parts
+ * path (Plot › Series 2), and for a fit its Fit section. The plot itself lists its parts
  * (title, legend, axes, series) as one line each, so the inspector stays one screen tall however many series there are;
  * a line or the part on the plot chooses it.
  */
 export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: readonly ProjectPlot[], sources: PlotSources): SectionPart[] {
   // The axes as drawn: with the headroom the scene left for the legend.
-  const headroom = plotScene(plot, sources, host.measure()).headroom;
+  const scene = plotScene(plot, sources, host.measure()), { headroom } = scene;
   const { problems, x, y, y2, x2, columns, drawn } = resolvePlot(plot, sources, headroom);
   const label = (series: PlotSeries) => seriesName(series, rangeName(sources.names, series.y), seriesReference(series, sources));
   const axisLabels: Record<PlotAxisKey, string> = { x: x2 ? "Bottom X axis" : "X axis", x2: "Top X axis", y: y2 ? "Left Y axis" : "Y axis", y2: "Right Y axis" };
@@ -276,11 +293,14 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
   const partFit = given.kind === "fit" ? partSeries?.fits.find((fit) => fit.id === given.fit) : undefined;
   if ((("series" in part) || part.kind === "fit") && !partSeries) part = { kind: "plot" };
   if (part.kind === "fit" && !partFit) part = partSeries ? { kind: "series", series: partSeries.id } : { kind: "plot" };
-  const chosen = part;
+  const areas = plot.areas ?? [], partArea = part.kind === "shade" ? areas.find((item) => item.id === (part as { area: string }).area) : undefined;
+  if (part.kind === "shade" && !partArea) part = { kind: "plot" };
+  const chosen = part, notes = plot.annotations ?? [];
   const seriesIndex = partSeries ? plot.series.indexOf(partSeries) : -1;
   const path: PartStep[] = [{ label: plot.name, select: () => host.choose({ kind: "plot" }) }];
   if (chosen.kind === "axis") path.push({ label: axisLabels[chosen.axis] });
   else if (chosen.kind === "title" || chosen.kind === "legend") path.push({ label: chosen.kind === "title" ? "Title" : "Legend" });
+  else if (chosen.kind === "annotation" || chosen.kind === "shade") path.push({ label: partName(chosen, plot.series, notes, areas) });
   else if (partSeries) {
     path.push({ label: `Series ${seriesIndex + 1}`, select: () => host.choose({ kind: "series", series: partSeries.id }) });
     if (chosen.kind === "fit" && partFit) path.push({ label: `Fit ${partSeries.fits.indexOf(partFit) + 1}` });
@@ -305,6 +325,8 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
       const problem = problems.find((item) => item.series === series);
       return { target: { kind: "series", series: series.id } as PlotPart, name: `${index + 1}. ${label(series)}`, detail: problem ? "Not drawn" : points !== undefined ? `${numberText(points)} point${points === 1 ? "" : "s"}` : "" };
     }),
+    ...areas.map((item) => ({ target: { kind: "shade", area: item.id } as PlotPart, name: areaName(item.id, areas), detail: scene.areaProblems.has(item.id) ? "Not drawn" : item.label || (item.fill === "hatched" ? "Hatched" : "Solid") })),
+    ...notes.map((item) => ({ target: { kind: "annotation", ids: [item.id] } as PlotPart, name: annotationName(item.id, notes), detail: item.kind === "text" ? item.text.replace(/\s+/g, " ") : "" })),
   ];
   // The part a line stands for is marked while it, or a fit or points of it, is chosen.
   const owner: PlotPart = partSeries ? { kind: "series", series: partSeries.id } : chosen;
@@ -313,11 +335,11 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
     validate: (next) => (others.some((other) => other !== plot && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
     apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }), onError: report,
   }), ...goneSheetRows(host, plot),
-  { id: "parts", part: "list", spec: { label: "Parts of the plot", empty: "No parts.", items: entries.map((item) => ({ ...line(item.target, item.name, item.detail, item.extra), selected: samePart(item.target, owner) })) } }];
+  { id: "parts", part: "list", spec: { label: "Parts of the plot", empty: "No parts.", items: entries.map((item) => ({ ...line(item.target, item.name, item.detail, item.extra), selected: samePart(item.target, owner) || (owner.kind === "annotation" && item.target.kind === "annotation" && owner.ids.includes(item.target.ids[0])) })) } }];
   const overview: SectionPart = { key: "plot", title: "Plot", place: "content", rows: overviewRows };
   const sectionsOf = (): SectionPart[] => {
     if (chosen.kind === "plot") {
-      return [properties([emptyNote("Choose a part above, or on the plot, to change it.")], [batchGroup(host, plot), { key: "placement", title: "Placement", folded: true, rows: placementRows({
+      return [properties([emptyNote("Choose a part above, or on the plot, to change it.")], [batchGroup(host, plot), { key: "placement", title: "Placement", rows: placementRows({
         noun: "the plot", box: plot, min: { width: PLOT_SIZE.minWidth, height: PLOT_SIZE.minHeight },
         tips: { width: "The plot's width in pixels, 96 to the inch; drag its bottom-right corner to resize it.", height: "The plot's height in pixels, 96 to the inch; drag its bottom-right corner to resize it." },
         apply: (key, value) => host.edit(plot.id, (target) => { target[key] = value; }),
@@ -337,7 +359,33 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
           { disabled: !plot.legend, tip: "White backs the legend with the paper, so it reads over the data; None lets the data show through." }),
       ])];
     }
-    if (chosen.kind === "axis") return [properties(axisRows(host, plot, AXIS_KEYS[chosen.axis], axisLabels[chosen.axis], scales[chosen.axis]!, axisColumns[chosen.axis], label))];
+    if (chosen.kind === "axis") {
+      const key = AXIS_KEYS[chosen.axis], scale = scales[chosen.axis]!, { rows, groups } = axisRows(host, plot, key, axisLabels[chosen.axis], scale, axisColumns[chosen.axis], label);
+      if (!breakable(plot[key], scale)) return [properties(rows, groups)];
+      // The breaks lie inside the axis as it is without them.
+      const { pieces: _, ...whole } = scale;
+      const breaks = breakSettings({
+        axis: plot[key], scale: whole, report, palette: host.dataPalette, used: plotColours(plot),
+        edit: (change) => host.edit(plot.id, (target) => { const next = change(target[key].breaks ?? []); if (next.length) target[key].breaks = next; else delete target[key].breaks; }),
+      });
+      return [properties(rows, [...groups, breaks])];
+    }
+    if (chosen.kind === "annotation") {
+      const { rows, groups } = annotationSettings({
+        items: notes.filter((item) => chosen.ids.includes(item.id)), frame: { area: scene.layout.area, x, y }, report, palette: host.dataPalette, used: [...plotColours(plot), ...annotationColours(notes)],
+        edit: (change) => host.edit(plot.id, (target) => { target.annotations = target.annotations?.map((item) => (chosen.ids.includes(item.id) ? change(item) : item)); }),
+      });
+      return [properties(rows, groups)];
+    }
+    if (partArea) {
+      const axes = areaAxes(partArea, plot), edit = (change: (list: typeof areas) => typeof areas) => host.edit(plot.id, (target) => { const next = change(target.areas ?? []); if (next.length) target.areas = next; else delete target.areas; });
+      const { rows, groups } = areaSettings({
+        plot, area: partArea, problem: scene.areaProblems.get(partArea.id), scales: { x: scales[axes.x] ?? x, y: scales[axes.y] ?? y }, seriesLabel: label, report,
+        palette: host.dataPalette, used: [...plotColours(plot), ...areaColours(areas)],
+        edit: (change) => edit((list) => list.map((item) => (item.id === partArea.id ? change(item) : item))), remove: () => { edit((list) => list.filter((item) => item.id !== partArea.id)); host.choose({ kind: "plot" }); },
+      });
+      return [properties(rows, groups)];
+    }
     if (!partSeries) return [properties([])];
     const fitHost = {
       editPlot: (change: (plot: ProjectPlot) => void) => host.edit(plot.id, change), editSeries: () => undefined,
@@ -400,13 +448,17 @@ function secondaryActions(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis
     label: `Add ${name}`,
     tip: `Draw a series against a ${name} with its own range and title, as Excel's secondary axis, or link it to the ${horizontal ? "bottom X" : "left Y"} axis to show the same values through a rule.`,
     onClick: (button) => {
-      const rect = button()?.getBoundingClientRect();
-      if (rect) showContextMenu(rect.left, rect.bottom + 2, [independent, linked], rect.top);
+      const opener = button(), rect = opener?.getBoundingClientRect();
+      if (rect) showContextMenu(rect.left, rect.bottom + 2, [independent, linked], rect.top, opener);
     },
   }])];
 }
 
-function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", label: string, scale: AxisScale, column: { name: string; unit: string } | null, seriesLabel: (series: PlotSeries) => string): RowPart[] {
+/**
+ * An axis' Properties: what is set most (its actions, title, scale and range) as rows, and how its tick labels read
+ * (Labels) and its ticks (Ticks) as groups, folded by the inspector's fold rule after the first, so the axis reads as one short list.
+ */
+function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAxis" | "y2Axis" | "x2Axis", label: string, scale: AxisScale, column: { name: string; unit: string } | null, seriesLabel: (series: PlotSeries) => string): { rows: RowPart[]; groups: GroupPart[] } {
   // `column` is the named range the axis is titled from (ranges.ts).
   const axis = plot[key], shown = axisTitle(axis, column);
   const target = (change: (axis: PlotAxis) => void) => host.edit(plot.id, (next) => change(next[key]));
@@ -444,10 +496,18 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
     const turn = Number(next) as LabelAngle;
     if (turn) item.angle = turn; else delete item.angle;
   }), { tip: "Turns the tick labels counter-clockwise, so that long numbers, dates or categories fit side by side; the axis makes room for them." });
+  // Which side of the axis the major and minor ticks are drawn on; the axis' default is kept as none of its own.
+  const marks = tickMarks(axis);
+  const markRow = (field: "majorTicks" | "minorTicks", text: string, tip: string) => selectRow<TickMark>(text, TICK_MARKS.map((item) => [item, TICK_MARK_NAMES[item]] as const), marks[field === "majorTicks" ? "major" : "minor"],
+    (next) => target((item) => { if (next === tickMarks(null)[field === "majorTicks" ? "major" : "minor"]) delete item[field]; else item[field] = next; }), { tip });
+  const tickRows = [markRow("majorTicks", "Major ticks", "Where the major ticks are drawn: inside the plot area, outside it, across the axis, or not at all; the labels move out past ticks outside."),
+    markRow("minorTicks", "Minor ticks", "Where the minor ticks are drawn: inside the plot area, outside it, across the axis, or not at all.")];
   // A category axis (text X) is placed by its categories: it has a title, and nothing to set of its range.
+  const groups = (labels: readonly RowPart[], ticks: readonly RowPart[]): GroupPart[] => [
+    { key: "axis-labels", title: "Labels", rows: labels }, { key: "axis-ticks", title: "Ticks", rows: ticks }];
   if (scale.categories) {
-    return [...secondaryActions(host, plot, key, scale, seriesLabel), title,
-      readRow("Categories", numberText(scale.categories.length), `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`), angle];
+    return { rows: [...secondaryActions(host, plot, key, scale, seriesLabel), title,
+      readRow("Categories", numberText(scale.categories.length), `The X cells hold text, so each is a category at its own place: ${scale.categories.slice(0, 6).join(", ")}${scale.categories.length > 6 ? "…" : ""}.`)], groups: groups([angle], [tickRows[0]]) };
   }
   const log = selectRow<"linear" | "log">("Scale", [["linear", "Linear"], ["log", "Log"]], axis.log ? "log" : "linear", (next) => target((item) => { item.log = next === "log"; }),
     { tip: "Log spaces powers of ten equally, with 2 to 9 times each between them; values at or below 0 are left out." });
@@ -465,16 +525,22 @@ function axisRows(host: PlotSectionsHost, plot: ProjectPlot, key: "xAxis" | "yAx
       onChange: (next) => target((item) => { const kept = axisNumbers(next); if (kept) item.numbers = kept; else delete item.numbers; }),
     },
   }];
-  if (axis.link) return linkedRows(axis.link, scale, secondaryActions(host, plot, key, scale, seriesLabel), { title, numbers, angle }, (link) => target((item) => { item.link = link; }), (ticks) => target((item) => { if (ticks) item.ticks = ticks; else delete item.ticks; }), axis.ticks, report);
-  return [...secondaryActions(host, plot, key, scale, seriesLabel), title, format, ...numbers, angle, log, number("min", "Min", scale.min), number("max", "Max", scale.max), ...(axis.log ? [] : [number("step", "Step", scale.step)]), minorField(axis, scale, target, report)];
+  if (axis.link) {
+    const linked = linkedRows(axis.link, scale, secondaryActions(host, plot, key, scale, seriesLabel), title, (link) => target((item) => { item.link = link; }), (ticks) => target((item) => { if (ticks) item.ticks = ticks; else delete item.ticks; }), axis.ticks, report);
+    return { rows: linked.rows, groups: groups([...numbers, angle], [linked.ticks, tickRows[0]]) };
+  }
+  return {
+    rows: [...secondaryActions(host, plot, key, scale, seriesLabel), title, log, number("min", "Min", scale.min), number("max", "Max", scale.max), ...(axis.log ? [] : [number("step", "Step", scale.step)])],
+    groups: groups([format, ...numbers, angle], [minorField(axis, scale, target, report), ...tickRows]),
+  };
 }
 
 /**
- * A linked axis' rows: its buttons, why it cannot be drawn, the relation and its numbers, the title, ticks, the range it
- * follows from the main axis, number format and label angle. Every edit builds the new link and checks it over the main
- * axis' scale first (linkProblem); one refused is reported and the old link stays.
+ * A linked axis' rows: its buttons, why it cannot be drawn, the relation and its numbers, the title and the range it
+ * follows from the main axis; and its Ticks field, for the Ticks group. Every edit builds the new link and checks it over
+ * the main axis' scale first (linkProblem); one refused is reported and the old link stays.
  */
-function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared: { title: RowPart; numbers: RowPart[]; angle: RowPart }, setLink: (link: AxisLink) => void, setTicks: (ticks: number[] | null) => void, ticks: readonly number[] | undefined, report: (message: string) => void): RowPart[] {
+function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], title: RowPart, setLink: (link: AxisLink) => void, setTicks: (ticks: number[] | null) => void, ticks: readonly number[] | undefined, report: (message: string) => void): { rows: RowPart[]; ticks: RowPart } {
   const main = scale.linked!.main, problem = scale.linked!.problem;
   const refuse = (next: AxisLink) => linkProblem(next, main);
   const choose = (next: AxisLink) => { const why = refuse(next); if (why) report(why); else setLink(next); };
@@ -511,7 +577,7 @@ function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared
   const map = problem ? null : linkMap(link, main);
   const end = (value: number) => (Number.isFinite(value) ? (scale.format === "date" ? utcDateText(value) : scaleLabel(scale, value)) : value < 0 ? "−∞" : "∞");
   const range = readRow("Range", map && typeof map !== "string" ? `${numberText(end(map.low))} to ${numberText(end(map.high))}` : "Not drawn", "The values at the main axis' two ends; it follows the main axis, so it has no ends of its own to set.");
-  return [...actions, ...(problem ? [readRow("Status", problem, "The link cannot be drawn over the main axis as it is.")] : []), relation, ...fields, shared.title, list, range, ...shared.numbers, shared.angle];
+  return { rows: [...actions, ...(problem ? [readRow("Status", problem, "The link cannot be drawn over the main axis as it is.")] : []), relation, ...fields, title, range], ticks: list };
 }
 
 /**
@@ -520,8 +586,8 @@ function linkedRows(link: AxisLink, scale: AxisScale, actions: RowPart[], shared
  */
 function minorField(axis: PlotAxis, scale: AxisScale, target: (change: (axis: PlotAxis) => void) => void, report: (message: string) => void): RowPart {
   if (axis.log) {
-    return selectRow<"auto" | "none">("Minor ticks", [["auto", "2 to 9 × each power"], ["none", "None"]], axis.minorStep === 0 ? "none" : "auto", (next) => target((item) => { item.minorStep = next === "none" ? 0 : null; }),
-      { tip: "Minor ticks at 2 to 9 times each power of ten, drawn inside the plot area." });
+    return selectRow<"auto" | "none">("Minor step", [["auto", "2 to 9 × each power"], ["none", "None"]], axis.minorStep === 0 ? "none" : "auto", (next) => target((item) => { item.minorStep = next === "none" ? 0 : null; }),
+      { tip: "Minor ticks at 2 to 9 times each power of ten, or none." });
   }
   const auto = scale.step / minorParts(scale.step, null);
   const fits = axis.minorStep === null || axis.minorStep === 0 || minorStepFits(scale.step, axis.minorStep);
@@ -536,7 +602,7 @@ function minorField(axis: PlotAxis, scale: AxisScale, target: (change: (axis: Pl
     },
     (next) => target((item) => { item.minorStep = /^\s*none\s*$/i.test(next) ? 0 : typedAxis(next, readNumber); }), report,
     { tip: fits
-      ? "The distance between minor ticks, drawn inside the plot area; it divides the major step evenly. Empty takes a round fifth, quarter or half of it; none shows none."
+      ? "The distance between minor ticks; it divides the major step evenly. Empty takes a round fifth, quarter or half of it; none shows none."
       : `${numberText(axis.minorStep!)} does not divide the major step ${numberText(scaleLabel(scale, scale.step))} evenly, so the automatic minor step is drawn.`,
     editText: axis.minorStep === null ? "" : axis.minorStep === 0 ? "none" : numberText(axis.minorStep) });
 }
@@ -555,7 +621,7 @@ function chooseCellsRow(host: PlotSectionsHost, plot: ProjectPlot): RowPart {
       : chosen ? `Add ${chosen.text} as series: one range is a Y against the first series' X; with more, the first is X.`
       : "Then choose cells in any worksheet to add them as series: one range plots against the row number; with more, the first is X.",
     onClick: () => (waiting ? host.pick(plot.id, null, null) : chosen ? host.addChosen(plot.id) : host.pick(plot.id, null, "y")),
-  }]);
+  }, { label: "Shade area", tip: "Shade an area between two edges: series, fits, values, formulas or the frame. It starts between the first series and the X axis.", onClick: () => host.addArea(plot.id) }]);
 }
 
 /**
@@ -702,20 +768,21 @@ function referenceRow(host: PlotSectionsHost, label: "X" | "Y" | "Error" | "Labe
 }
 
 /**
- * Template and batch, a group of the plot: Save as template (this plot's look, under its name, for any document) and Apply
+ * Template and batch, a popover group of the plot (rarely changed; its summary counts the templates and worksheets): Save as template (this plot's look, under its name, for any document) and Apply
  * a saved one, as Excel's chart templates; then the other worksheets, ticked, and Plot alike, as Origin's batch plotting:
  * the same plot of each, its cells at the same columns and rows. "{sheet}" in the title becomes each sheet's name.
  */
 function batchGroup(host: PlotSectionsHost, plot: ProjectPlot): GroupPart {
+  const own = plotSheet(plot);
+  const others = host.sheets.filter((sheet) => sheet.id !== own);
   const rows: RowPart[] = [buttonRow([{ label: "Save as template", onClick: () => host.saveTemplate(plot.id),
     tip: `Save ${plot.name}'s size, axes, legend, export and series styles as the template ${plot.name}, for plots in any document. Rename the plot to name the template.` }], "group")];
   if (host.templates.length) {
     rows.push(selectRow("Apply", [["", "Choose a template…"], ...host.templates.map((name) => [name, name] as const)], "", (name) => { if (name) host.applyTemplate(plot.id, name); },
       { tip: "Give this plot a saved template's look, keeping its cells, place and name." }));
   }
-  const own = plotSheet(plot);
-  const others = host.sheets.filter((sheet) => sheet.id !== own);
-  if (!others.length) return { key: "batch", title: "Template and batch", rows };
+  const summary = [host.templates.length ? `${host.templates.length} template${host.templates.length === 1 ? "" : "s"}` : "No templates", ...(others.length ? [`${others.length} worksheet${others.length === 1 ? "" : "s"}`] : [])].join(", ");
+  if (!others.length) return { key: "batch", title: "Template and batch", popover: { summary }, rows };
   for (const sheet of others.slice(0, BATCH_SHEETS)) {
     rows.push(checkRow(sheet.name, !host.batchOff.has(sheet.id), (on) => { if (on) host.batchOff.delete(sheet.id); else host.batchOff.add(sheet.id); }, { tip: `Plot ${sheet.name} alike: the same columns and rows of it.` }));
   }
@@ -723,5 +790,5 @@ function batchGroup(host: PlotSectionsHost, plot: ProjectPlot): GroupPart {
   const ticked = () => others.filter((sheet) => !host.batchOff.has(sheet.id)).map((sheet) => sheet.id);
   rows.push(buttonRow([{ label: "Plot alike", onClick: () => host.batchPlot(plot.id, ticked()),
     tip: `Make ${plot.name} of each ticked worksheet, its cells at the same columns and rows, placed below it. Write {sheet} in the title to name each plot's sheet.` }], "group"));
-  return { key: "batch", title: "Template and batch", rows };
+  return { key: "batch", title: "Template and batch", popover: { summary }, rows };
 }

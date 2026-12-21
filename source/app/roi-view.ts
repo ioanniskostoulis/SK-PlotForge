@@ -4,15 +4,16 @@
 import { numberText } from "forge-shell/app/formats";
 import { CANVAS_TOOLS, type CanvasTool } from "forge-shell/app/canvas-tools";
 import type { RowPart } from "forge-shell/app/parts";
-import { showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
+import type { MenuEntry } from "forge-shell/app/context-menu";
+import type { RegionShape } from "forge-shell/app/canvas-overlay";
+import { createShapeStyles, shapeContextMenu, type ShapePlace } from "forge-shell/app/shape-style";
 import { nodeOperationProblem } from "forge-shell/app/node-menu";
 import type { PaneListItem } from "forge-shell/app/menu-pane";
-import { partMenu } from "forge-shell/app/properties";
 import { validateName } from "forge-shell/app/rename";
 import { CANVAS_TOOL_ICONS } from "forge-shell/app/tool-icons";
 import { readRow, renameRow, unitRow } from "./fields";
 import {
-  formatArea, formatLength, formatMeasure, isBox, normalAngle, maskCount, roiArea, roiMask, roiPath, roiPerimeter, type ProjectImage, type Roi, type RoiType, type Scale, type Shape,
+  formatArea, formatLength, formatMeasure, isBox, isDefaultStyle, roiStyle, normalAngle, maskCount, roiArea, roiMask, roiPath, roiPerimeter, type ProjectImage, type Roi, type RoiType, type Scale, type Shape,
 } from "../engine";
 
 // MARK: wording and tools
@@ -33,8 +34,12 @@ export const ROI_TOOLS: readonly { type: RoiType; key: string; icon: string }[] 
 export const SELECT_KEY = CANVAS_TOOLS.select.key;
 /** The Crop tool: drag a rectangle on an image, which adds a Crop step with its box. */
 export const CROP_KEY = CANVAS_TOOLS.crop.key;
-/** The shell's canvas tools PlotForge has, all seven: their letters go to nothing else (`toolKeyProblems`). */
-export const PLOT_CANVAS_TOOLS = ["select", "crop", "rectangle", "ellipse", "polygon", "freehand", "line"] as const satisfies readonly CanvasTool[];
+/** The tools that put an annotation on a plot (OPEN-155) or an image (OPEN-210), besides Line, which draws a line on a plot and a measuring region on an image. */
+export type AnnotationTool = "arrow" | "text";
+export const ANNOTATION_TOOLS: readonly { type: AnnotationTool; label: string; key: string; icon: string }[] = (["arrow", "text"] as const)
+  .map((type) => ({ type, label: CANVAS_TOOLS[type].label, key: CANVAS_TOOLS[type].key, icon: CANVAS_TOOL_ICONS[type] }));
+/** The shell's canvas tools PlotForge has, all nine: their letters go to nothing else (`toolKeyProblems`). */
+export const PLOT_CANVAS_TOOLS = ["select", "crop", "rectangle", "ellipse", "polygon", "freehand", "line", "arrow", "text"] as const satisfies readonly CanvasTool[];
 export const CROP_ICON = CANVAS_TOOL_ICONS.crop;
 export const SELECT_ICON = CANVAS_TOOL_ICONS.select;
 export const CROP_LABEL = "Crop";
@@ -51,6 +56,12 @@ export interface RoiViewOptions {
   result: Pick<Shape, "widthPx" | "heightPx"> | null;
   scale: Scale;
   current: Roi | null;
+  /** What the region at a place in the image's list takes its colour from. */
+  place(index: number): ShapePlace;
+  /** Type the region's name where it is drawn. */
+  editName(roiId: string): void;
+  /** The region's menu opened: it is drawn in its own colours until the next press. */
+  menuOpened(roiId: string): void;
   select(roiId: string): void;
   remove(roiId: string): void;
   rename(roiId: string, name: string): void;
@@ -71,35 +82,35 @@ export function regionItems(image: ProjectImage): PaneListItem[] {
   return image.rois.map((roi) => ({ id: roi.id, name: roi.name, detail: ROI_LABELS[roi.type] }));
 }
 
-/**
- * A region's context menu (`partMenu`): Edit shape or Edit nodes (its handles), Rename…, Crop to region, Convert to nodes (a rectangle or an ellipse), Simplify path (a region with nodes) and Remove. `at` says where the region's line is, for the
- * field Rename… opens under it. The selected region's rows are the inspector's Region section (`regionRows`).
- */
-export function regionMenu(id: string, options: RoiViewOptions, at: () => { x: number; y: number }): MenuEntry[] {
-  const roi = options.image.rois.find((item) => item.id === id);
-  if (!roi) return [];
-  const taken = options.image.rois.filter((other) => other !== roi).map((other) => other.name);
-  const path = roiPath(roi), simplest = path && nodeOperationProblem(path, [], "simplify", true);
-  return partMenu({
-    actions: [
-      options.editing(roi.id) ? { label: "Finish editing", key: "Escape", action: () => options.edit(roi.id, false) } : { label: path ? "Edit nodes" : "Edit shape", action: () => options.edit(roi.id, true) },
-      { label: "Rename…", action: () => { const { x, y } = at(); renameRegion(roi, taken, x, y, options); } },
-      options.result ? { label: "Crop to region", action: () => options.cropTo(roi.id) } : { label: "Crop to region", title: "The image must be shown before it can be cropped." },
-      ...(isBox(roi) ? [{ label: "Convert to nodes", action: () => options.convert(roi.id) }] : []),
-      ...(path ? [simplest ? { label: "Simplify path", title: simplest } : { label: "Simplify path", action: () => options.simplify(roi.id) }] : []),
-    ],
-    edit: [{ label: "Remove", action: () => options.remove(roi.id) }],
-  });
-}
+/** The look a new region starts with: the last one chosen for its type, this session. */
+export const newRegionStyles = createShapeStyles<RoiType>();
 
-/** Rename a region in the shell's field popover under its line. */
-function renameRegion(roi: Roi, taken: readonly string[], x: number, y: number, options: RoiViewOptions): void {
-  showFieldPopover(x, y, "Rename region", [{ label: "Name", value: roi.name }], ([name]) => {
-    const problem = validateName(name, { taken });
-    if (problem) return { field: 0, error: problem };
-    options.rename(roi.id, name.trim());
-    return null;
+/**
+ * A region's context menu: the shell's shape menu (`shapeContextMenu`: Resize or Edit nodes, Rename, Show or Hide name,
+ * its look and Delete), with PlotForge's own actions as a group before Delete. The selected region's rows are the
+ * inspector's Region section (`regionRows`).
+ */
+export function regionMenu(id: string, options: RoiViewOptions): MenuEntry[] {
+  const index = options.image.rois.findIndex((item) => item.id === id), roi = options.image.rois[index];
+  if (!roi) return [];
+  const path = roiPath(roi), simplest = path && nodeOperationProblem(path, [], "simplify", true);
+  const own: MenuEntry[] = [
+    options.result ? { label: "Crop to region", action: () => options.cropTo(roi.id) } : { label: "Crop to region", title: "The image must be shown before it can be cropped." },
+    ...(isBox(roi) ? [{ label: "Convert to nodes", action: () => options.convert(roi.id) }] : []),
+    ...(path ? [simplest ? { label: "Simplify path", title: simplest } : { label: "Simplify path", action: () => options.simplify(roi.id) }] : []),
+  ];
+  const shape: RegionShape = isBox(roi) ? { kind: roi.type, box: { x: roi.x, y: roi.y, width: roi.width, height: roi.height } } : { kind: roi.type === "line" ? "line" : "polygon", points: roi.points.map(([x, y]) => ({ x, y })) };
+  const entries = shapeContextMenu({
+    shape: path && !isBox(roi) && roi.handles ? { kind: "path", path } : shape, style: roiStyle(roi), place: options.place(index),
+    edit: { kind: path ? "path" : "box", editing: options.editing(roi.id), edit: () => options.edit(roi.id, true), finish: () => options.edit(roi.id, false) },
+    label: { shown: roi.showName !== false, edit: () => options.editName(roi.id), show: (shown) => options.change(roi.id, { showName: shown ? undefined : false }) },
+    remove: () => options.remove(roi.id),
+    onChange: (style) => { newRegionStyles.keep(roi.type, style); options.change(roi.id, { style: isDefaultStyle(style) ? undefined : style }); },
   });
+  const at = entries.findIndex((entry) => entry.label === "Delete");
+  entries.splice(at < 0 ? entries.length : at, 0, ...own, { label: "", separator: true });
+  options.menuOpened(roi.id);
+  return entries;
 }
 
 /** The selected region's rows, for the inspector's Region section: its name, box (rectangles and ellipses), area, pixels, and perimeter or length. */

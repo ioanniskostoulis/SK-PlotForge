@@ -6,6 +6,9 @@
 // curved (OPEN-204): its points are then the nodes of a Bezier path, with their control handles in `handles`, edited as
 // the shell's `BezierPath` (`roiPath`, `setRoiPath`).
 import { flattenPath, type BezierPath } from "forge-shell/app/bezier-path";
+import { DASH_KINDS, LINE_END_KINDS } from "forge-shell/app/line-style";
+import { LINE } from "forge-shell/app/line-widths";
+import { DEFAULT_SHAPE_STYLE, SHAPE_FILLS, type ShapeStyle } from "forge-shell/app/shape-style";
 import { areaOf, lengthOf, type Scale } from "./calibration";
 import { normalAngle, radians, turnedBounds, turnPoint, unturn } from "./layout";
 import type { Shape } from "./steps";
@@ -16,7 +19,8 @@ export type RoiType = "rectangle" | "ellipse" | "polygon" | "freehand" | "line";
 export const ROI_TYPES: readonly RoiType[] = ["rectangle", "ellipse", "polygon", "freehand", "line"];
 export type Point = [x: number, y: number];
 
-interface RoiBase { id: string; name: string }
+/** `style` is the region's own look, left out while it is the shell's default; `showName: false` hides its name on the picture. */
+interface RoiBase { id: string; name: string; style?: ShapeStyle; showName?: false }
 /** A rectangle, or the ellipse inscribed in it: the upright box's top-left corner and size, and how far it is turned about its centre (degrees clockwise; left out when it is upright). */
 export type BoxRoi = RoiBase & { type: "rectangle" | "ellipse"; x: number; y: number; width: number; height: number; angle?: number };
 /** A node's control handles, in image pixels (null: none, a straight side), and whether they stay in line. */
@@ -34,6 +38,30 @@ export const FREEHAND_STEP_PX = 1;
 export const FREEHAND_FIT_PX = 1;
 /** Curves are measured and masked as points no farther than this from them, in image pixels. */
 const CURVE_TOLERANCE_PX = 0.01;
+
+// MARK: the look
+
+/** A region's look: its own, or the shell's default. */
+export const roiStyle = (roi: Roi): ShapeStyle => roi.style ?? { ...DEFAULT_SHAPE_STYLE };
+
+const STYLE_KEYS = ["colour", "fill", "dash", "width", "start", "end", "size"] as const;
+/** Whether a look is the shell's default, which is not written. */
+export const isDefaultStyle = (style: ShapeStyle): boolean => STYLE_KEYS.every((key) => style[key] === DEFAULT_SHAPE_STYLE[key]);
+
+/** What a region carries beyond its shape, for a copy of it in another shape. */
+export const roiLook = (roi: Roi): Pick<Roi, "style" | "showName"> => ({ ...(roi.style ? { style: { ...roi.style } } : {}), ...(roi.showName === false ? { showName: false as const } : {}) });
+
+const isPlace = (value: unknown, key: "shape" | "palette") => !!value && typeof value === "object" && Number.isInteger((value as Record<string, unknown>)[key]) && (value as Record<string, number>)[key] >= 0;
+
+/** A look from a document, checked; what a document leaves out is the default. */
+function parseStyle(raw: unknown, name: string): ShapeStyle {
+  const style = { ...DEFAULT_SHAPE_STYLE, ...(raw as Partial<ShapeStyle>) };
+  const colour = style.colour;
+  const colourOk = colour === null || (typeof colour === "string" ? /^#[0-9a-f]{6}$/i.test(colour) : isPlace(colour, "shape") || isPlace(colour, "palette"));
+  if (!raw || typeof raw !== "object" || !colourOk || !SHAPE_FILLS.includes(style.fill) || !DASH_KINDS.includes(style.dash) || !(style.width === null || Object.values(LINE).includes(style.width))
+    || !LINE_END_KINDS.includes(style.start) || !LINE_END_KINDS.includes(style.end) || !(Number.isFinite(style.size) && style.size > 0)) throw new RoiError(`The region ${name} has a style that is not valid.`);
+  return { colour: style.colour, fill: style.fill, dash: style.dash, width: style.width, start: style.start, end: style.end, size: style.size };
+}
 
 // MARK: nodes and curves
 
@@ -82,7 +110,7 @@ export function turnRoi(roi: BoxRoi, degrees: number): void {
 }
 
 /** A rectangle or an ellipse as a polygon with nodes, under the same id and name. */
-export const convertedRoi = (roi: BoxRoi): PointsRoi => ({ id: roi.id, name: roi.name, ...pathShape(boxPath(roi), "polygon") });
+export const convertedRoi = (roi: BoxRoi): PointsRoi => ({ id: roi.id, name: roi.name, ...roiLook(roi), ...pathShape(boxPath(roi), "polygon") });
 
 /** Give a region an edited path, in place. */
 export function setRoiPath(roi: PointsRoi, path: BezierPath): void {
@@ -90,9 +118,9 @@ export function setRoiPath(roi: PointsRoi, path: BezierPath): void {
   Object.assign(roi, pathShape(path, roi.type));
 }
 
-/** The pieces a split cut off a line, added to an image's regions as lines of their own. */
-export function addPieces(rois: Roi[], pieces: readonly BezierPath[]): void {
-  for (const piece of pieces) rois.push({ id: newRoiId(rois), name: newRoiName("line", rois), ...pathShape(piece, "line") });
+/** The pieces a split cut off a line, added to an image's regions as lines of their own, with the look of the split one. */
+export function addPieces(rois: Roi[], pieces: readonly BezierPath[], from?: Roi): void {
+  for (const piece of pieces) rois.push({ id: newRoiId(rois), name: newRoiName("line", rois), ...(from ? roiLook(from) : {}), ...pathShape(piece, "line") });
 }
 
 /** The outline or line as points: its own when it is straight, else along its curves, within a hundredth of a pixel. */
@@ -351,13 +379,17 @@ export function parseRoi(raw: unknown): Roi {
       ...(Array.isArray(data.handles) ? { handles: data.handles.map((node) => ({ in: node?.in ?? null, out: node?.out ?? null, smooth: node?.smooth === true })) } : {}) } as PointsRoi;
   const problem = roiProblem(roi);
   if (problem) throw new RoiError(`The region ${name} is not valid. ${problem}`);
+  if (data.style !== undefined) { const style = parseStyle(data.style, name); if (!isDefaultStyle(style)) roi.style = style; }
+  if (data.showName === false) roi.showName = false;
   return roi;
 }
 
 /** A region with its fields in a fixed order, so that writing a document twice gives the same bytes. */
 export function roiRecord(roi: Roi): Record<string, unknown> {
-  if (isBox(roi)) return { id: roi.id, name: roi.name, type: roi.type, x: roi.x, y: roi.y, width: roi.width, height: roi.height, ...(roi.angle ? { angle: roi.angle } : {}) };
-  return { id: roi.id, name: roi.name, type: roi.type, points: roi.points.map(([x, y]) => [x, y]),
+  // Only a look that is not the default is written, so a document without one keeps its bytes.
+  const look = { ...(roi.style && !isDefaultStyle(roi.style) ? { style: { ...roi.style } } : {}), ...(roi.showName === false ? { showName: false } : {}) };
+  if (isBox(roi)) return { id: roi.id, name: roi.name, type: roi.type, x: roi.x, y: roi.y, width: roi.width, height: roi.height, ...(roi.angle ? { angle: roi.angle } : {}), ...look };
+  return { ...look, id: roi.id, name: roi.name, type: roi.type, points: roi.points.map(([x, y]) => [x, y]),
     // Only a curved region has handles, so a document without curves keeps its bytes; a node writes only what it has.
     ...(roi.handles ? { handles: roi.handles.map((node) => ({ ...(node.in ? { in: [...node.in] } : {}), ...(node.out ? { out: [...node.out] } : {}), ...(node.smooth ? { smooth: true } : {}) })) } : {}) };
 }

@@ -22,7 +22,9 @@ A single letter, pressed while the work surface has the focus.
 | E | Ellipse | B | Column |
 | P | Polygon | | |
 | F | Freehand | | |
-| L | Line | | |
+| L | Line (over a plot, an annotation) | | |
+| A | Arrow on a plot or an image | | |
+| T | Text on a plot or an image | | |
 
 ## Work surface
 

@@ -9,7 +9,7 @@
 import { numberText, readNumber } from "forge-shell/app/formats";
 import type { DataColourControlOptions } from "forge-shell/app/data-colour";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
-import type { RowPart, SectionPart } from "forge-shell/app/parts";
+import type { GroupPart, RowPart, SectionPart } from "forge-shell/app/parts";
 import type { ConsoleRow } from "forge-shell/app/terminal";
 import {
   DASH_NAMES, FIT_FORMATS, FIT_GROUPS, FIT_LABEL_BACKS, FIT_LABEL_PLACES, FIT_NAMES, FIT_WEIGHT_NAMES, FIT_WEIGHTS, FIT_WINDOWS, LINE_DASHES,
@@ -129,6 +129,13 @@ export interface FittingHost {
 /** Whole-point line widths a fit offers, besides following its series. */
 const FIT_WIDTHS: readonly number[] = [0.5, 0.75, 1, 1.5, 2, 2.5, 3];
 const SERIES = "series";
+/** A fit line's widths, smallest first, then the choice that follows the series. */
+export const FIT_WIDTH_CHOICES: readonly (readonly [string, string])[] = [...FIT_WIDTHS.map((w) => [String(w), `${w} pt`] as const), [SERIES, "Series width"]];
+/** A Savitzky-Golay window's polynomial, and the order of a polynomial or the number of peaks. */
+export const WINDOW_ORDERS: readonly number[] = [1, 2, 3, 4], FIT_ORDERS: readonly number[] = [2, 3, 4, 5, 6];
+
+/** Parameters whose start values and holds stay a group of the Fit section; more are a folded section of their own. */
+const START_GROUP = 8;
 
 /** What a fit's line in its series' list does: choose the fit, mark it on the plot, open its menu. */
 export interface FitLine { select(): void; hover(on: boolean): void; menu(): MenuEntry[] }
@@ -149,8 +156,8 @@ export function seriesFitRows(given: FittingHost, plot: ProjectPlot, series: Plo
   const host = seriesHost(given, plot, series);
   const fits = drawn.find((item) => item.series === series)?.fits ?? null;
   const rows: RowPart[] = [buttonRow([{ label: "Add fit", tip: "Fit a model to the series' points, or smooth them; a series may have several fits.", onClick: (button) => {
-    const rect = button()?.getBoundingClientRect();
-    if (rect) showContextMenu(rect.left, rect.bottom + 2, addFitMenu((kind) => host.addFit(series.id, kind)), rect.top);
+    const opener = button(), rect = opener?.getBoundingClientRect();
+    if (rect) showContextMenu(rect.left, rect.bottom + 2, addFitMenu((kind) => host.addFit(series.id, kind)), rect.top, opener);
   } }], "full")];
   rows.push({
     id: "fits", part: "list",
@@ -172,8 +179,9 @@ export function seriesFitRows(given: FittingHost, plot: ProjectPlot, series: Plo
 }
 
 /**
- * A fit's Properties rows: Remove, then Draw fit; and its Model, Line, Label and Results sections. `removed` chooses its
- * series after Remove.
+ * A fit's Properties rows: Remove, then Draw fit; and one Fit section: its model, range and weights, Copy, the equation,
+ * its parameters and statistics as one list and Plot residuals as rows, then its start values and holds (Start values)
+ * and its line and label (Look) as groups. `removed` chooses its series after Remove.
  */
 export function fitSections(given: FittingHost, plot: ProjectPlot, series: PlotSeries, chosen: SeriesFit, drawn: readonly DrawnSeries[], removed: () => void): { rows: RowPart[]; sections: SectionPart[] } {
   const host = seriesHost(given, plot, series);
@@ -186,27 +194,29 @@ export function fitSections(given: FittingHost, plot: ProjectPlot, series: PlotS
   const result = drawn.find((item) => item.series === series)?.fits.find((item) => item.fit === chosen)?.result ?? "The series cannot be drawn.";
   const edit = (change: (fit: SeriesFit) => SeriesFit) => host.editSeries((target) => { target.fits = target.fits.map((fit) => (fit.id === chosen.id ? change(fit) : fit)); });
   const set = (patch: Partial<SeriesFit>) => edit((fit) => ({ ...fit, ...patch }));
-  const sections: SectionPart[] = [...modelSections(host, chosen, result, set, edit)];
-  sections.push({ key: "line", title: "Line", place: "properties", rows: lineRows(host, chosen, set) });
-  if (!isSmoothing(chosen.kind)) sections.push({ key: "label", title: "Label", place: "properties", rows: labelRows(chosen, set) });
-  // A section holds 24 rows at most: a long list of parameters (a sum of Gaussians) is a section of its own.
-  const parameters = typeof result === "string" || isSmoothing(chosen.kind) ? [] : parameterRows(result);
-  const apart = parameters.length > 12;
-  sections.push({ key: "results", title: "Results", place: "properties", rows: resultsRows(host, chosen, result, set, apart ? [] : parameters) });
-  if (apart) sections.push({ key: "parameters", title: "Parameters", place: "properties", rows: parameters });
-  return { rows, sections };
+  const model = modelRows(host, chosen, result, set, edit);
+  // Its line and its label are how it looks: one group, Look; a smoothing has no label.
+  // Start values and Look are folded always: they are set now and then; the model and results are what a fit is looked at for.
+  const look: GroupPart = { key: "fit-look", title: "Look", folded: true, rows: [...lineRows(host, chosen, set), ...(isSmoothing(chosen.kind) ? [] : labelRows(chosen, set))] };
+  // A section holds 40 rows with its groups: a sum of many Gaussians has its start values in a folded section of their
+  // own, with the holds as its group.
+  const apart = model.starts.length > START_GROUP;
+  const paired = model.starts.flatMap((start, index) => [start, model.holds[index]]);
+  const groups: GroupPart[] = [...(paired.length && !apart ? [{ key: "fit-starts", title: "Start values", folded: true, rows: paired }] : []), look];
+  const fit: SectionPart = { key: "fit", title: "Fit", place: "properties", rows: [...model.rows, ...resultsRows(host, chosen, result, set)], groups };
+  if (!apart) return { rows, sections: [fit] };
+  return { rows, sections: [fit, { key: "fit-starts", title: "Start values", place: "properties", folded: true, rows: model.starts, groups: [{ key: "fit-holds", title: "Held parameters", rows: model.holds }] }] };
 }
 
-/** The Model section, and with many parameters (a sum of Gaussians) a section each for their starting values and holds. */
-function modelSections(host: FittingHost, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void, edit: (change: (fit: SeriesFit) => SeriesFit) => void): SectionPart[] {
+/** The model's rows (its kind, order or window, formula, weights and x range), and each parameter's start value and hold. */
+function modelRows(host: FittingHost, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void, edit: (change: (fit: SeriesFit) => SeriesFit) => void): { rows: RowPart[]; starts: RowPart[]; holds: RowPart[] } {
   const kinds = FIT_GROUPS.flatMap(([, items]) => items).map((kind) => [kind, FIT_NAMES[kind]] as const);
   const rows: RowPart[] = [selectRow<FitKind>("Model", kinds, fit.kind, (kind) => edit((current) => refit(current, kind)), { tip: "A smoothing follows the data; the other models are fitted to the points by least squares." })];
-  const model = (): SectionPart[] => [{ key: "model", title: "Model", place: "properties", rows }];
   if (isSmoothing(fit.kind)) {
     rows.push(selectRow("Window", FIT_WINDOWS.map((value) => [String(value), `${value} points`] as const), String(fit.window), (next) => set({ window: Number(next) }), { tip: "How many points each smoothed point is taken from, centred on it; more smooths more." }));
   }
   if (hasOrder(fit.kind)) {
-    const orders = fit.kind === "savitzky-golay" ? [1, 2, 3, 4] : [2, 3, 4, 5, 6];
+    const orders = fit.kind === "savitzky-golay" ? WINDOW_ORDERS : FIT_ORDERS;
     rows.push(selectRow(fit.kind === "gaussians" ? "Peaks" : "Order", orders.map((value) => [String(value), String(value)] as const), String(fit.order), (next) => set({ order: Number(next), start: undefined, fixed: undefined }),
       { tip: fit.kind === "polynomial" ? "The polynomial's highest power: 2 is a parabola." : fit.kind === "gaussians" ? "How many Gaussian peaks are fitted together, on one baseline." : "The power of the polynomial fitted in each window; 2 or 3 keeps peaks better than a moving average." }));
   }
@@ -216,7 +226,7 @@ function modelSections(host: FittingHost, fit: SeriesFit, result: FitResult | st
       (next) => set({ expression: next, start: undefined, fixed: undefined }),
       "A formula in x, this series' own: + − * / ^, brackets, pi, e and exp, ln, log, sqrt, abs, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh. Every other name is a parameter to fit."));
   }
-  if (isSmoothing(fit.kind)) return model();
+  if (isSmoothing(fit.kind)) return { rows, starts: [], holds: [] };
   rows.push(selectRow<FitWeights>("Weights", FIT_WEIGHTS.map((value) => [value, FIT_WEIGHT_NAMES[value]] as const), fit.weights ?? "none", (next) => set({ weights: next === "none" ? undefined : next }),
     { tip: "How much each point counts: all alike, by 1/y as counts are (Poisson), or by 1/y² for an error that grows with y." }));
   const end = (label: "From x" | "To x", value: number | null | undefined, which: "from" | "to") => textRow(host, label, value == null ? (which === "from" ? "First point" : "Last point") : numberText(fitNumber(value)), value == null ? "" : numberText(value),
@@ -245,10 +255,7 @@ function modelSections(host: FittingHost, fit: SeriesFit, result: FitResult | st
       return { ...current, fixed: keep(fixed) };
     }), { tip: `Keep ${name} at its start value instead of fitting it.` }));
   }
-  // A section holds 24 rows at most: with many parameters their starts and holds are sections of their own.
-  if (names.length > 8) return [...model(), { key: "starts", title: "Start values", place: "properties", rows: starts }, { key: "holds", title: "Held parameters", place: "properties", rows: holds }];
-  starts.forEach((start, index) => rows.push(start, holds[index]));
-  return model();
+  return { rows, starts, holds };
 }
 
 /** An editable text row: its value shown, typed into on a click; `apply` gets the text, `check` refuses it with a reason. */
@@ -276,7 +283,7 @@ export function plotColours(plot: ProjectPlot): string[] {
 function lineRows(host: FittingHost, fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): RowPart[] {
   return [
     fitColourRow(host, fit.colour, (next) => set({ colour: next })),
-    selectRow("Width", [[SERIES, "Series width"] as const, ...FIT_WIDTHS.map((w) => [String(w), `${w} pt`] as const)], fit.lineWidth === null ? SERIES : String(fit.lineWidth), (next) => set({ lineWidth: next === SERIES ? null : Number(next) }), { tip: "The fit line's width in points; Series width follows its series." }),
+    selectRow("Width", FIT_WIDTH_CHOICES, fit.lineWidth === null ? SERIES : String(fit.lineWidth), (next) => set({ lineWidth: next === SERIES ? null : Number(next) }), { tip: "The fit line's width in points; Series width follows its series." }),
     selectRow<LineDash>("Dash", LINE_DASHES.map((item) => [item, DASH_NAMES[item]] as const), fit.dash, (next) => set({ dash: next }), { tip: "Solid, or dashed so that the fit reads apart from the data's own line." }),
     checkRow("Show in legend", fit.legend, (on) => set({ legend: on }), { tip: "Give the fit a row of its own in the legend, under its series, drawn as its line." }),
   ];
@@ -302,30 +309,40 @@ function labelRows(fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): Ro
   ];
 }
 
-/** Each fitted parameter with its standard error; its 95% interval is in the tip. */
-function parameterRows(result: FitResult): RowPart[] {
+/**
+ * The results as one list (a line each, read-only; its menu copies the line): each fitted parameter with its standard
+ * error, its 95% interval in the tip, then R², adjusted R², SSE, RMSE and the points.
+ */
+export function resultLines(result: FitResult): { name: string; detail: string; tip: string }[] {
   const written = (value: number | null | undefined) => numberText(number(value));
-  return (result.parameters ?? []).map((p) => readRow(p.name, p.fixed ? `${written(p.value)} (held)` : `${written(p.value)} ± ${written(p.se)}`,
-    p.fixed ? `${p.name} is held at ${written(p.value)}.` : `${p.name} = ${written(p.value)}, standard error ${written(p.se)}; 95% interval ${written(p.low)} to ${written(p.high)}.`));
+  const lines = (result.parameters ?? []).map((p) => ({ name: p.name, detail: p.fixed ? `${written(p.value)} (held)` : `${written(p.value)} ± ${written(p.se)}`,
+    tip: p.fixed ? `${p.name} is held at ${written(p.value)}.` : `${p.name} = ${written(p.value)}, standard error ${written(p.se)}; 95% interval ${written(p.low)} to ${written(p.high)}.` }));
+  const s = result.statistics;
+  if (s) {
+    lines.push(
+      { name: "R²", detail: numberText(r2Text(s.r2)), tip: "The share of the data's variance the fit explains: 1 − SSE over the total sum of squares." },
+      { name: "Adjusted R²", detail: numberText(r2Text(s.adjR2)), tip: "R² allowing for the number of parameters fitted." },
+      { name: "SSE", detail: numberText(number(s.sse)), tip: "The sum of the squared residuals (weighted, with weights)." },
+      { name: "RMSE", detail: numberText(number(s.rmse)), tip: "The residuals' root mean square, over the degrees of freedom." },
+      { name: "Points", detail: `${numberText(s.n)}, ${numberText(s.dof)} free`, tip: "The points fitted, and the degrees of freedom: points less the parameters fitted." });
+  }
+  return lines;
 }
 
-function resultsRows(host: FittingHost, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void, parameters: readonly RowPart[]): RowPart[] {
+function resultsRows(host: FittingHost, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void): RowPart[] {
   const rows: RowPart[] = [buttonRow([{ label: "Copy", disabled: typeof result === "string" || isSmoothing(fit.kind), tip: "Copy the parameters and statistics as text, to paste into a spreadsheet.", onClick: () => host.copy(fitTableText(host.name, fit, result), "the fit's parameters and statistics") }])];
   if (typeof result === "string") return [...rows, readRow("Status", "Not drawn", result)];
   if (result.note) rows.push(readRow("Note", result.note, result.note));
   if (isSmoothing(fit.kind)) return [...rows, readRow("Points", numberText(result.count))];
   if (result.equation) rows.push(readRow("Equation", result.equation, result.equation));
-  rows.push(...parameters);
-  const s = result.statistics;
-  if (s) {
-    for (const [label, value, tip] of [
-      ["R²", numberText(r2Text(s.r2)), "The share of the data's variance the fit explains: 1 − SSE over the total sum of squares."],
-      ["Adjusted R²", numberText(r2Text(s.adjR2)), "R² allowing for the number of parameters fitted."],
-      ["SSE", numberText(number(s.sse)), "The sum of the squared residuals (weighted, with weights)."],
-      ["RMSE", numberText(number(s.rmse)), "The residuals' root mean square, over the degrees of freedom."],
-      ["Points", `${numberText(s.n)}, ${numberText(s.dof)} free`, "The points fitted, and the degrees of freedom: points less the parameters fitted."],
-    ] as const) rows.push(readRow(label, value, tip));
-  }
+  rows.push({
+    id: "fit-results", part: "list",
+    spec: {
+      label: "Results", empty: "No results.",
+      items: resultLines(result).map((line) => ({ ...line, id: line.name, select: () => undefined,
+        menu: () => [{ label: "Copy", action: () => host.copy(`${line.name}\t${line.detail}`, line.name) }] })),
+    },
+  });
   rows.push(checkRow("Plot residuals", fit.residuals, (on) => set({ residuals: on }), { tip: "Draw each point's residual, y less the fit, in a small plot under this one, against the same x." }));
   return rows;
 }

@@ -116,6 +116,8 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
     [`plot ${AXES("format")} auto|number|percent|date`, "Show an axis' labels as numbers, percentages or dates"],
     [`plot ${AXES("numbers")} <notation> [decimals]`, "Set an axis' notation (auto, fixed, scientific, engineering or si) and decimals"],
     [`plot ${AXES("angle")} 0|45|90`, "Turn an axis' tick labels counter-clockwise"],
+    [`plot ${AXES("majorticks")} in|out|cross|none|auto`, "Draw an axis' major ticks inside, outside, across or none; auto is across"],
+    [`plot ${AXES("minorticks")} in|out|cross|none|auto`, "Draw an axis' minor ticks inside, outside, across or none; auto is inside"],
     ["plot x2link|y2link <relation>...", "Link the top X or right Y axis to the main axis, or none"],
     ["plot x2ticks|y2ticks <values>...", "Set a linked axis' ticks, or auto"],
     ["plot series", "List every plot's series, with its kind and fits"],
@@ -123,6 +125,12 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
     ["plot series <n> <range> <cells>", "Set series n's x, y, error or labels cells, or none"],
     ["plot series <n> fit <kind> [size]", "Smooth or fit series n, or none"],
     ["plot series <n> callout <text> [row]", "Write values by series n's points, or by the point at a worksheet row"],
+    ["plot area add <upper> <lower> [from] [to]", "Shade the area between two edges, over an X range"],
+    ["plot area <n> <property> <value>...", "Set shaded area n's edges, range, fill or label"],
+    ["plot area remove <n>", "Take shaded area n off the plot"],
+    ["plot break <axis> add [from] [to]", "Break an axis: leave a stretch out, marked on the frame"],
+    ["plot break <axis> <n> <property> <value>", "Set break n's range, mark, gap, data, colour or step after it"],
+    ["plot break <axis> remove <n>", "Take break n off the axis"],
     ["plot swap x|y", "Swap the left and right Y axes, or the bottom and top X axes"],
   ], { example: "plot yrange 10 80" }),
   image: listVerb("image", "List images, show one image's properties, rename, move or remove one", ["info", "select", "rename", "move", "remove"], [
@@ -165,11 +173,11 @@ export const ITEM_VERBS: Record<string, ItemCommand> = {
     ["fit formula <item> <text>...", "Give a custom fit its formula in x; every other name in it is a parameter"],
     ["fit equation <item> on|off", "Show the equation and R² on the plot, or not"],
   ], { example: "fit add 1 gaussian" }),
-  // The text labels' noun is text: label is the shell's verb that shows or hides an item's name (forge-shell 2.7.5).
-  text: listVerb("text", "List, add, change or remove the selected image's text labels", ["move", "remove"], [
-    ["text add <x> <y> <text>", "Add a label, its baseline starting at a point of the result"],
-    ["text edit <item> <text>", "Change a label's text"],
-  ], { plural: "text labels", example: "text add 40 60 \"Grain A\"" }),
+  // The noun of texts on images is text: label is the shell's verb that shows or hides an item's name (forge-shell 2.7.5).
+  text: listVerb("text", "List, add, change or remove the texts on the selected image", ["move", "remove"], [
+    ["text add <x> <y> <text>", "Add a text, its baseline starting at a point of the result"],
+    ["text edit <item> <text>", "Change a text's words"],
+  ], { plural: "texts", example: "text add 40 60 \"Grain A\"" }),
 };
 
 /** Run a list-and-edit verb: list and its shared operations through the shell, the rest through PlotForge's handler. */
@@ -450,7 +458,10 @@ const HELP: Record<string, HelpDetails> = {
     data: { notes: ["data name: =B1 takes a cell's text as the name; none removes it."] },
     plot: { notes: [
       "plot new: one range is plotted against the row number; with more, the first is X.",
-      "plot part takes series 2, point 2 5 (series 2's point at worksheet row 5), or plot.",
+      "plot part takes series 2, point 2 5 (series 2's point at worksheet row 5), area 1, or plot.",
+    "plot area edges: s1 (series 1), f1.2 (series 1's fit 2), y=1, x=0, a formula such as y=e^x, top, bottom, left or right.",
+    "plot break axes: x, y, y2 or x2, linear axes of numbers only. plot break <axis> lists its breaks. Properties: from, to, mark (slash, zigzag, gap, none), gap in % of the axis, data hidden or squeezed, colour of squeezed data (grey or a colour), step after (a number or auto).",
+    "plot area properties: upper and lower (an edge), from and to (an X value or auto), fill solid or hatched, angle, spacing in mm, colour, opacity in %, crossed same, none or a colour, outline on or off, legend on or off, label.",
       "Axis formats: percent shows 0.25 as 25%; auto takes dates for date cells, else numbers.",
       "plot series properties: axis left, right, top or bottom; colour auto (follows the palette), a place in the palette (1, 2 and so on) or #rrggbb; connect straight, spline, bspline, bezier or step.",
       "plot series cells: a name, B2:B40 or Sheet!B2:B40; none clears.",
@@ -486,7 +497,7 @@ const HELP: Record<string, HelpDetails> = {
       "An image's thresholds are the phases of its Threshold step, each with its own range or method and colour; the mask steps after the step act on each phase's mask separately. Measure takes a row per phase and region, with the phase's name.",
       "A pixel in two phases' ranges is counted in both; the Threshold step and Messages say how many such pixels there are.",
     ] },
-    text: { notes: ["Labels are drawn over the image and never change its pixels. An export includes them only with Include overlays."] },
+    text: { notes: ["Labels are drawn over the image and never change its pixels. An export includes them only with Show overlays."] },
     density: { notes: ["Without a standard, optical density is log10(M / v). With one, OD is fitted against the grey value by least squares, linear (2 or more points) or quadratic (3 or more), and the fit is stated with R²."] },
     peaks: { notes: ["A peak is labelled when it stands at least the prominence above the higher of its two valleys; by default a tenth of the profile's range. Its area is above the baseline between its valleys."] },
     paste: { notes: ["The clipboard's image is kept in the document as an image of its own, and a Paste into selection step of the selected image reads it; the original file is unchanged."] },

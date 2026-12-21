@@ -10,7 +10,7 @@ import type { ShortcutEntry } from "forge-shell/app/shortcuts";
 import { standardItem } from "forge-shell/app/standard-items";
 import config from "../../forge.config.json";
 import { STEP_GROUPS, stepGroupItems } from "./step-wording";
-import { CROP_LABEL, ROI_LABELS, ROI_TOOLS } from "./roi-view";
+import { ANNOTATION_TOOLS, CROP_LABEL, ROI_LABELS, ROI_TOOLS } from "./roi-view";
 import { THRESHOLD_LABELS, type ThresholdChoice } from "./threshold-view";
 import { MEASURE_KEY } from "./results-view";
 import { PLOT_KIND_NAMES, PLOT_KINDS, THRESHOLD_METHODS } from "../engine";
@@ -22,7 +22,7 @@ export interface MenuState {
   canUndo: boolean;
   canRedo: boolean;
   hasSelection: boolean;
-  /** Images are selected and shown, so their results can be exported; exactly one, so it can be copied. */
+  /** Shown images or plots are selected, so they can be exported. */
   canExport: boolean;
   /** One plot or one shown image is selected, for Copy as image. */
   canCopyImage: boolean;
@@ -124,6 +124,8 @@ const documentItems = (): MenuItemDefinition[] => [
     toolItem("crop", CROP_LABEL),
     ...ROI_TOOLS.map((tool) => toolItem(tool.type, ROI_LABELS[tool.type])),
     separator,
+    ...ANNOTATION_TOOLS.map((tool) => toolItem(tool.type, tool.label)),
+    separator,
     ...PLOT_KINDS.map((kind) => toolItem(`plot-${kind}`, `${PLOT_KIND_NAMES[kind]} plot`)),
   ]),
   action("document.roi.crop", "Crop to region"),
@@ -131,7 +133,7 @@ const documentItems = (): MenuItemDefinition[] => [
   action("document.roi.fill", "Fill region"),
   action("document.roi.clear", "Clear outside region"),
   action("document.roi.remove", "Remove region"),
-  action("document.label.add", "Add label"),
+  action("document.label.add", "Add text"),
   separator,
   // A menu definition is fixed, so the grey and the colour methods are both listed; the ones the image can't take are off.
   submenu("document.thresholds", "Threshold", [
@@ -168,7 +170,7 @@ export const MENU_BAR: DefinedMenuBar = defineMenuBar({
     help: [],
   },
   menus: [{ id: "document", name: "Document", items: documentItems() }],
-  import: true, hide: [], commands: APP_DEFINED,
+  import: true, exportOptions: true, hide: [], commands: APP_DEFINED,
 });
 
 /** Whether the document and selection allow an item; the shell adds each item's own need of a document or a selection. */
@@ -189,7 +191,7 @@ export function itemEnabled(state: MenuState, id: string): boolean | undefined {
   }
   switch (id) {
     case "file.import": return state.hasDocument;
-    case "file.export": return state.canExport;
+    case "file.export": case "file.exportOptions": return state.canExport;
     case "file.export-results": case "document.results.clear": return state.hasResults;
     case "file.export-xy": case "document.measure": case "document.label.add": return state.canMeasure;
     case "edit.undo": return state.canUndo;

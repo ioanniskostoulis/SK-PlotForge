@@ -3,7 +3,7 @@
 // recent documents. Original images are read and never written. This process writes a .pfg document the user chose in
 // a Save dialog, and exports through the shell's export IPC (`registerExportIpc`), never onto an original or a project
 // file. The interface is the same web app as the browser version, served from the app:// protocol.
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, shell } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, session, shell } from "electron";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -20,8 +20,10 @@ import { registerShellMainIpc } from "forge-shell/desktop/ipc-main";
 import { rememberFolders } from "forge-shell/desktop/dialog-folders";
 import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
 import { registerUpdater } from "forge-shell/desktop/updater";
-import { pinSettingsFolder } from "forge-shell/desktop/settings-folder";
-import { sharedSettingsArgument, storedAppearance } from "forge-shell/desktop/shared-settings-file";
+import { openAppFolders } from "forge-shell/desktop/app-folders";
+import { registerAppDataIpc } from "forge-shell/desktop/app-data";
+import { storageArguments } from "forge-shell/desktop/storage-files";
+import { sharedSettingsFileArgument, storedAppearanceIn } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
 import config from "../../forge.config.json";
 import { registerExportIpc } from "forge-shell/desktop/export-main";
@@ -30,11 +32,13 @@ import { CHANNELS, type ChosenFile } from "./plotforge-bridge";
 
 const isMac = process.platform === "darwin";
 const devUrl = !app.isPackaged ? process.env.FORGE_DEV_URL : undefined;
-pinSettingsFolder(app, config.identity.name, !!devUrl);
-/** The file dialogs open in the folder last used for their kind, after a restart too. */
-const dialogs = rememberFolders(dialog, { file: join(app.getPath("userData"), "dialog-folders.json") });
 /** Root of the bundled files: build/ in development, resources/app.asar/build when packaged. */
 const buildRoot = join(__dirname, "..");
+// The application's folders, under its legal name in the family folder; an unpackaged run keeps its data in the
+// project's build folder, apart from the installed app's (forge-shell app-folders).
+const folders = openAppFolders(app, { name: config.identity.name, legalName: config.identity.productName, development: app.isPackaged ? null : join(buildRoot, "data") });
+/** The file dialogs open in the folder last used for their kind, after a restart too. */
+const dialogs = rememberFolders(dialog, { file: join(folders.state, "dialog-folders.json") });
 const extension = config.document.extension;
 const DOCUMENT_FILE = new RegExp(`\\.${extension}$`, "i");
 
@@ -77,7 +81,7 @@ function openWindow(files: OpenedFile[] = []): void {
     show: false,
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: false,
       // The settings every installed child app shares (forge-shell shared-settings-file).
-      additionalArguments: [sharedSettingsArgument(app.getPath("appData"), !!devUrl)] },
+      additionalArguments: [sharedSettingsFileArgument(folders.sharedSettings), ...storageArguments(folders)] },
   });
   const id = win.webContents.id;
   splash?.follow(win);
@@ -101,7 +105,7 @@ function openWindow(files: OpenedFile[] = []): void {
     if (windows.closed(id, appWindows(BrowserWindow.getAllWindows()).length)) app.quit();
   });
   // Settings opens in a window of its own; links (the About window's credits) open in the browser.
-  installSettingsWindow(win, { platform: process.platform, ipc: ipcMain, screen, boundsFile: join(app.getPath("userData"), "settings-window.json"), openExternal: (url) => void shell.openExternal(url) });
+  installSettingsWindow(win, { platform: process.platform, ipc: ipcMain, screen, boundsFile: join(folders.state, "settings-window.json"), openExternal: (url) => void shell.openExternal(url) });
   win.loadURL(`${devUrl ?? `app://${config.identity.id}`}/index.html`);
   // A launch capture, used by the desktop smoke checks.
   const capture = process.env.FORGE_CAPTURE;
@@ -144,7 +148,7 @@ registerShellMainIpc(ipcMain, {
   addRecentDocument: (path) => app.addRecentDocument(path),
 });
 // Open recent follows the files: the check of the listed files (renamed, gone or present).
-registerRecentFilesIpc(ipcMain, { file: join(app.getPath("userData"), "recent-files.json"), approvals: writes });
+registerRecentFilesIpc(ipcMain, { file: join(folders.state, "recent-files.json"), approvals: writes });
 // One-click updates from the releases of the repository named in the profile (Settings › Updates).
 const { repository }: { repository?: string } = config.identity;
 if (repository && app.isPackaged) registerUpdater(ipcMain, { repository, executable: process.execPath, platform: process.platform, quit: () => app.quit(), hasUnsavedWork: () => windows.hasEdited(), openPath: (path) => shell.openPath(path) });
@@ -208,6 +212,8 @@ ipcMain.handle("saveDialog", async (event, defaultName: string) => {
   return path;
 });
 
+// Settings › General › App data: show the folder, clear the cache, delete everything.
+registerAppDataIpc(ipcMain, { folders, session: () => session.defaultSession, openPath: file => shell.openPath(file), hasUnsavedWork: () => windows.hasEdited(), quit: () => app.quit() });
 // Exports: PNG, JPEG and CSV through the shell's export dialog, folder dialog and guarded binary writes (shell 5.0.0);
 // an export never writes a project file, an image this process has read, or an original the page names.
 const exportIpc = registerExportIpc(ipcMain, {
@@ -257,7 +263,7 @@ app.on("open-file", (event, path) => {
 });
 app.whenReady().then(() => {
   // The splash opens in the appearance kept in Settings › General, not the system's.
-  nativeTheme.themeSource = storedAppearance(app.getPath("appData"), !!devUrl);
+  nativeTheme.themeSource = storedAppearanceIn(folders.sharedSettings);
   splash = openSplash({ BrowserWindow, ipcMain, screen, dark: nativeTheme.shouldUseDarkColors } as unknown as SplashElectron, buildRoot);
   protocol.handle("app", (request) => net.fetch(pathToFileURL(join(buildRoot, "app", decodeURIComponent(new URL(request.url).pathname))).toString()));
   // Windows and Linux: files passed on the command line.

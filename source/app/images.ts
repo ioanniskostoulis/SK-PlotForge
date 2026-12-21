@@ -3,9 +3,12 @@
 // browser's decoder; the engine turns a JPEG upright by its EXIF orientation and records it. The working image after the steps is drawn from a canvas made for
 // display. The bytes of the original are only read.
 import { canvasBytes } from "forge-shell/app/raster-export";
-import { overlayColor, pictureSurface } from "forge-shell/app/canvas-overlay";
+import { pictureSurface, REGION_FILL_ALPHA } from "forge-shell/app/canvas-overlay";
+import { dashArray, drawLineEnds, type ResolvedLineStyle } from "forge-shell/app/line-style";
+import { shapeColour, shapeLine } from "forge-shell/app/shape-style";
 import { tracePath } from "forge-shell/app/bezier-path";
-import { applySteps, decodeImage, describeImage, displayRgba, encodePng, formatLength, boxPath, isBox, roiPath, scaleBarNumber, scaleBarTicks, toRgb8, SCALE_BAR_SIZE_FACTORS, type DisplaySettings, type ScaleBarPlace, type ScaleBarSize, type ScaleBarStyle, type Roi, type DecodedImage, type ImportedImage, type Raster, type Step, type StepProblem, type OtherImages, type TextLabel, PLOT_STYLE } from "../engine";
+import { drawItems } from "./plot-view";
+import { applySteps, decodeImage, describeImage, displayRgba, encodePng, formatLength, boxPath, isBox, roiStyle, roiPath, scaleBarNumber, scaleBarTicks, toRgb8, SCALE_BAR_SIZE_FACTORS, type DisplaySettings, type ScaleBarPlace, type ScaleBarSize, type ScaleBarStyle, type Roi, type DecodedImage, type ImportedImage, type Raster, type Step, type StepProblem, type OtherImages, PICTURE_TEXT_WEIGHT, picturePen, pictureScene, PT, type AnnotationPen, type MeasureText, type PlotAnnotation, type PlotTarget, type SceneItem, PLOT_STYLE } from "../engine";
 
 /** Inflate a zlib stream (PNG, Deflate-compressed TIFF) with the browser's decompressor. */
 async function inflate(data: Uint8Array): Promise<Uint8Array> {
@@ -68,7 +71,7 @@ export const exportPng = (raster: Raster): Promise<Uint8Array> => encodePng(rast
  * `exportPng`; this is for JPEG and for pictures with overlays, which are pictures and not data.
  */
 export async function exportPicture(
-  raster: Raster, format: "png" | "jpeg", quality: number, overlays: { masks: readonly OffscreenCanvas[]; rois: readonly Roi[]; labels?: readonly TextLabel[] } | null,
+  raster: Raster, format: "png" | "jpeg", quality: number, overlays: { masks: readonly OffscreenCanvas[]; rois: readonly Roi[]; annotations?: readonly PlotAnnotation[]; palette: string } | null,
   scaleBar: ScaleBarDrawing | null = null,
 ): Promise<Uint8Array> {
   const { widthPx: W, heightPx: H } = raster;
@@ -82,11 +85,16 @@ export async function exportPicture(
     for (const mask of overlays.masks) context.drawImage(mask, 0, 0);
     // Outlines one pixel wide per 400 pixels of the shorter side, at least one, in the shell's overlay palette in order,
     // for the lightness of the picture, as on the work surface.
-    context.lineWidth = Math.max(1, Math.round(Math.min(W, H) / 400));
+    const line = Math.max(1, Math.round(Math.min(W, H) / 400));
     context.lineJoin = "round";
     const surface = pictureSurface({ data: rgba, width: W, height: H });
     for (const [index, roi] of overlays.rois.entries()) {
-      context.strokeStyle = overlayColor(index, surface);
+      // Each region in its own style; a width that is chosen is that many of the thin line's.
+      const style = roiStyle(roi), colour = shapeColour(style.colour, { index, surface, palette: overlays.palette });
+      const width = line * (style.width ?? 1);
+      context.strokeStyle = context.fillStyle = colour;
+      context.lineWidth = width;
+      context.setLineDash(dashArray(style.dash, width));
       context.beginPath();
       if (isBox(roi) && roi.angle) tracePath(context, boxPath(roi));
       else if (isBox(roi)) {
@@ -95,9 +103,16 @@ export async function exportPicture(
       } else {
         tracePath(context, roiPath(roi)!);
       }
+      if (roi.type !== "line" && style.fill !== "none") {
+        context.globalAlpha = style.fill === "tint" ? REGION_FILL_ALPHA : 1;
+        context.fill();
+        context.globalAlpha = 1;
+      }
       context.stroke();
+      context.setLineDash([]);
+      if (roi.type === "line" && !isBox(roi)) drawLineEnds(context as unknown as CanvasRenderingContext2D, roiPath(roi)!, { ...shapeLine(style, colour), width: width as ResolvedLineStyle["width"] });
     }
-    if (overlays.labels?.length) drawLabels(context, overlays.labels, W, H);
+    if (overlays.annotations?.length) drawAnnotations(context, overlays.annotations, picturePen(raster, pictureMeasure(context)));
   }
   if (scaleBar) drawScaleBar(context, W, H, scaleBar);
   if (format === "jpeg") return canvasBytes(canvas, "jpeg", { quality });
@@ -189,22 +204,33 @@ export function drawScaleBar(context: OffscreenCanvasRenderingContext2D | Canvas
   context.restore();
 }
 
+/** A text's ink on an image, in the weight its annotations have. */
+export function pictureMeasure(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D): MeasureText {
+  return (text, pt, family) => {
+    ctx.font = `${PICTURE_TEXT_WEIGHT} ${pt * PT}px ${family}`;
+    const metrics = ctx.measureText(text);
+    return { width: metrics.width, ascent: metrics.actualBoundingBoxAscent, descent: metrics.actualBoundingBoxDescent };
+  };
+}
+
 /**
- * Overlay text in pixels of the picture, white edged in black like the calibration bar, 1/30 of the shorter side
- * tall; each label's point is the left end of its baseline.
+ * Draw an image's annotations in pixels of the picture, cut at its edges, and say where each was drawn. Those in `chosen`
+ * are drawn in its colour instead, as they are: a text keeps its dark edge.
  */
-export function drawLabels(context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, labels: readonly TextLabel[], W: number, H: number): void {
-  const size = Math.max(10, Math.round(Math.min(W, H) / 30));
+export function drawAnnotations(context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, annotations: readonly PlotAnnotation[], pen: AnnotationPen, chosen: { ids: readonly string[]; colour: string } | null = null): PlotTarget[] {
   context.save();
-  context.font = `600 ${size}px ${PLOT_STYLE.font}`;
-  context.textAlign = "left";
-  context.textBaseline = "alphabetic";
-  context.lineWidth = Math.max(2, size / 6);
-  context.lineJoin = "round";
-  context.strokeStyle = "#000000";
-  context.fillStyle = "#ffffff";
-  for (const label of labels) { context.strokeText(label.text, label.x, label.y); context.fillText(label.text, label.x, label.y); }
+  const { items, targets } = pictureScene(annotations, pen), { area } = pen;
+  const own = (item: SceneItem): SceneItem => {
+    if (!chosen || item.kind === "clip" || item.part?.kind !== "annotation" || !chosen.ids.includes(item.part.ids[0])) return item;
+    if (item.kind === "text") return { ...item, colour: chosen.colour };
+    return { ...item, ...(item.fill ? { fill: chosen.colour } : {}), ...(item.stroke ? { stroke: { ...item.stroke, colour: chosen.colour } } : {}) };
+  };
+  context.beginPath();
+  context.rect(area.x, area.y, area.width, area.height);
+  context.clip();
+  drawItems(context, items.map(own));
   context.restore();
+  return targets;
 }
 
 /** The picture as it is shown, 8 bits per channel, as PNG bytes, for the clipboard. */

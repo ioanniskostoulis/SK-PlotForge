@@ -15,6 +15,8 @@ export type SurfaceObject = ProjectImage | ProjectData | ProjectPlot;
 /** Which kind of object it is: only worksheets are read from a file with read options, only plots have series. */
 export const isSheet = (object: SurfaceObject): object is ProjectData => "read" in object;
 export const isPlot = (object: SurfaceObject): object is ProjectPlot => "series" in object;
+/** What can have annotations: a plot or an image. */
+export type Annotated = ProjectPlot | ProjectImage;
 export const isImage = (object: SurfaceObject): object is ProjectImage => !isSheet(object) && !isPlot(object);
 
 /** An image's threshold applied to the result of its steps: the mask and its overlay, or why it cannot apply. */
@@ -338,8 +340,24 @@ export class PlotDocument {
     return this.project.plots.find((plot) => this.selection.has(plot.id)) ?? null;
   }
 
-  /** The part of a plot clicked into (plot-parts.ts), while that plot alone is selected. Session only. */
+  /** The part of a plot clicked into (plot-parts.ts), or the annotations chosen on an image (by its id), while it alone is selected. Session only. */
   plotPart: { plotId: string; part: PlotPart } | null = null;
+
+  annotated(id: string): Annotated | undefined { return this.plot(id) ?? this.image(id); }
+
+  /** The annotations chosen on a plot or an image, as a part; `plot`, the whole object, when none are. */
+  chosenOn(owner: Annotated): PlotPart {
+    if (isPlot(owner)) return this.selectedPart() ?? { kind: "plot" };
+    const part = !this.selectedRoi && this.selection.size === 1 && this.selection.has(owner.id) && this.plotPart?.plotId === owner.id ? this.plotPart.part : null;
+    const ids = part?.kind === "annotation" ? part.ids.filter((id) => owner.annotations?.some((item) => item.id === id)) : [];
+    return ids.length ? { kind: "annotation", ids } : { kind: "plot" };
+  }
+
+  /** The annotations chosen, and the one selected plot or image they are on. */
+  selectedAnnotations(): { owner: Annotated; ids: string[] } | null {
+    const owner = this.selection.size === 1 ? this.annotated([...this.selection][0]) : undefined, part = owner ? this.chosenOn(owner) : null;
+    return owner && part?.kind === "annotation" ? { owner, ids: part.ids } : null;
+  }
 
   /** The chosen part of the selected plot: the plot itself until a part is clicked; null without a selected plot. */
   selectedPart(): PlotPart | null {
@@ -348,6 +366,11 @@ export class PlotDocument {
     const chosen = this.plotPart?.plotId === plot.id ? this.plotPart.part : null;
     // A series removed (or undone away) leaves its part: the plot is chosen again.
     if (chosen && "series" in chosen && !plot.series.some((series) => series.id === chosen.series)) return { kind: "plot" };
+    if (chosen?.kind === "shade" && !plot.areas?.some((item) => item.id === chosen.area)) return { kind: "plot" };
+    if (chosen?.kind === "annotation") {
+      const ids = chosen.ids.filter((id) => plot.annotations?.some((item) => item.id === id));
+      return ids.length === chosen.ids.length ? chosen : ids.length ? { kind: "annotation", ids } : { kind: "plot" };
+    }
     return chosen ?? { kind: "plot" };
   }
 

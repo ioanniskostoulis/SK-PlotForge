@@ -232,7 +232,7 @@ function histogramGraph(working: Raster, colour: string): GraphData {
   const bins = new Array<number>(BINS).fill(0);
   for (let v = 0; v <= M; v++) bins[Math.floor((v * BINS) / (M + 1))] += counts[v];
   return {
-    title: "Histogram", x: { lo: 0, hi: M + 1, unit: "", name: "grey value" },
+    title: "Histogram", plain: true, x: { lo: 0, hi: M + 1, unit: "", name: "grey value" },
     traces: [{ name: "Count", unit: "", colour, x: bins.map((_, k) => k * width), xEnd: bins.map((_, k) => (k + 1) * width), y: bins }],
   };
 }

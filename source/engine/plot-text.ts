@@ -5,6 +5,7 @@
 // Serif with Libertinus Math for mathematics, the shared content fonts of the family, so that a figure matches
 // the report it goes into. The fonts are the shell's choice (`font-choice`, forge-shell 4.7.0): it ships both, and a font
 // that is not there falls back to them and then to the system's serif.
+import { FIGURE_STYLE } from "forge-shell/app/figure-style";
 import { FONT_FALLBACK, fontFamily, isFontName } from "forge-shell/app/font-choice";
 
 export type PlotTextSizing = "fixed" | "scaled";
@@ -22,7 +23,7 @@ export interface PlotText {
   mathFont: string;
 }
 
-export const BUILT_IN_PLOT_TEXT: PlotText = { titlePt: 11, textPt: 10, sizing: "fixed", font: FONT_FALLBACK.text.shipped, mathFont: FONT_FALLBACK.math.shipped };
+export const BUILT_IN_PLOT_TEXT: PlotText = { titlePt: FIGURE_STYLE.titlePt, textPt: FIGURE_STYLE.textPt, sizing: "fixed", font: FONT_FALLBACK.text.shipped, mathFont: FONT_FALLBACK.math.shipped };
 export const PLOT_TEXT_SIZES: readonly number[] = [7, 8, 9, 10, 11, 12, 14, 16];
 
 const isSize = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 5 && value <= 36;

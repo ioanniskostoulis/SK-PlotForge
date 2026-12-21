@@ -3,7 +3,7 @@
 // throughout the inspector and return a `RowPart` for a section's `rows`. They draw nothing; the shell draws each row
 // with its controls.ts builder, each with its `tip`.
 import { dateText, numberText, plainNumber, readDate, readNumber } from "forge-shell/app/formats";
-import type { RowPart } from "forge-shell/app/parts";
+import type { GroupPart, RowPart, SectionPart } from "forge-shell/app/parts";
 import { parseQuantity } from "forge-shell/app/quantity";
 import type { RenameOptions } from "forge-shell/app/rename";
 
@@ -242,4 +242,23 @@ export function commandRow(buttons: readonly { command: "file.import" | "file.ex
       row: [buttons.length as 1 | 2 | 3, (index + 1) as 1 | 2 | 3], width: "full", onClick: button.onClick, command: button.command,
     })),
   };
+}
+
+// MARK: folds
+
+/**
+ * The inspector's one fold rule, for every part: a section's own rows are open, its first group in place is open and
+ * the rest are folded. A popover group is one row and takes no part in it (GUIDELINES-CORE, Inspector). A group that
+ * folds itself (`folded: true`, a fit's Start values and Look) stays folded.
+ */
+export function foldGroups(section: SectionPart): SectionPart {
+  if (!section.groups?.length) return section;
+  let first = true;
+  const groups = section.groups.map((group): GroupPart => {
+    if (group.popover || group.folded) return group;
+    const open = first;
+    first = false;
+    return open ? group : { ...group, folded: true };
+  });
+  return { ...section, groups };
 }

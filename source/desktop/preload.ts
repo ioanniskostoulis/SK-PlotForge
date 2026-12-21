@@ -4,13 +4,14 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { createDesktopBridge, type ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { createSharedSettingsFile, sharedSettingsPath } from "forge-shell/desktop/shared-settings-file";
+import { openStorageFiles } from "forge-shell/desktop/storage-files";
 import { CHANNELS, type ChosenFile, type PlotForgeBridge } from "./plotforge-bridge";
 
 // Electron's webUtils gives the shell's bridge the paths of dropped files (`pathForFile`, shell 3.1.0); the settings
-// every installed child app shares come from the file the main process passes (sharedSettingsArgument).
+// every installed child app shares come from the file the main process passes (sharedSettingsFileArgument).
 const sharedPath = sharedSettingsPath(process.argv);
 const bridge: ForgeDesktopBridge<"pfg"> = createDesktopBridge<"pfg">(ipcRenderer, process.platform as ForgeDesktopBridge["platform"], require("../../package.json").version, webUtils,
-  sharedPath ? createSharedSettingsFile(sharedPath) : undefined);
+  sharedPath ? createSharedSettingsFile(sharedPath) : undefined, openStorageFiles(process.argv, () => localStorage));
 
 const plotforge: PlotForgeBridge = {
   readImage: (path) => ipcRenderer.invoke(CHANNELS.readImage, path) as Promise<Uint8Array>,

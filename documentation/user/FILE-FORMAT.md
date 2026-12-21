@@ -10,10 +10,10 @@ A PlotForge document has the extension `.pfg` and the type `application/vnd.plot
 | `version` | `2` |
 | `grid` | Snap to grid and the grid spacing |
 | `calibration` | The default calibration of the document's images, or `null` for pixels |
-| `images` | Each image: name, path, position and size, facts of the original (format, pixels, bit depth, colour, bytes, CRC-32), steps, calibration, regions, labels, display and density settings |
+| `images` | Each image: name, path, position and size, facts of the original (format, pixels, bit depth, colour, bytes, CRC-32), steps, calibration, regions (with a `style` or `showName: false` only where they differ from the default), `annotations` when it has some (texts and arrows, each point a `data` value in pixels of the result; `hold: "start"` places a text by the left end of its baseline), display and density settings. The `labels` of older documents are read as texts |
 | `data` | Each data file: name, path, position and size, format, bytes, CRC-32 and read options. Written only when there are data files |
 | `ranges` | Named ranges of worksheet cells. Written only when there are some |
-| `plots` | Each plot with its axes, series, fits and look. Written only when there are some |
+| `plots` | Each plot with its axes, series, fits, look and, when it has some, `annotations`: texts, arrows and lines, each point held per axis to a `data` value or a `frame` position. an axis' `majorTicks` and `minorTicks` (`in`, `out`, `cross` or `none`) when not the default, major `cross` and minor `in`; an axis' `breaks`, when it has some (each `from`, `to`, `mark`, and `gap`, `data`, `colour` and `step` when not the default); `areas`, when it has some: each an `upper` and a `lower` edge (`series`, `fit`, `value`, `formula` or `frame`), a range `from` and `to` (`null` for as far as the edges go), fill, outline and label. Written only when there are some |
 | `results` | The results table |
 
 ## Linked and embedded files

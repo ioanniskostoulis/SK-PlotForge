@@ -27,7 +27,8 @@ import { displayRecord, parseDisplay, type DisplaySettings } from "./display";
 import { LENGTH_UNITS } from "./calibration";
 import { MASK_COLOURS, parsePhases, PhaseError, MASK_DISPLAYS, type MaskDisplay, type Phase } from "./phases";
 import { densityRecord, parseDensity, DensityError, type DensityStandard } from "./density";
-import { labelRecord, parseLabels, LabelError, type TextLabel } from "./overlay";
+import { annotationRecord, parseAnnotations, type PlotAnnotation } from "./annotations";
+import { labelAnnotations, LabelError } from "./overlay";
 import { parseColumnSettings, parseRead, readRecord, DATA_EXTENSIONS, type ProjectData } from "./data";
 import { DataError } from "./table";
 import { parsePlots, PlotError, plotRecord, type ProjectPlot } from "./plot";
@@ -92,8 +93,8 @@ export interface ProjectImage {
   display?: DisplaySettings;
   /** A density standard (density.ts): grey values with known optical densities, fitted; absent: uncalibrated OD. */
   density?: DensityStandard;
-  /** Overlay text (overlay.ts), in pixels of the result of the steps; absent: none. */
-  labels?: TextLabel[];
+  /** Texts and arrows over the image (overlay.ts), in pixels of the result of the steps; absent: none. */
+  annotations?: PlotAnnotation[];
 }
 
 export interface Project {
@@ -233,7 +234,7 @@ export function serializeProject(project: Project, projectPath: string | null): 
       settings: settingsRecord(image.settings),
       ...(image.display ? { display: displayRecord(image.display) } : {}),
       ...(image.density ? { density: densityRecord(image.density) } : {}),
-      ...(image.labels?.length ? { labels: image.labels.map(labelRecord) } : {}),
+      ...(image.annotations?.length ? { annotations: image.annotations.map(annotationRecord) } : {}),
       ...(image.embedded ? { embedded: toBase64(image.embedded) } : {}),
     })),
     ...(project.data.length ? { data: project.data.map((data) => ({
@@ -307,7 +308,7 @@ export function parseProject(text: string, projectPath: string | null): Project 
       ...(raw.maskDisplay !== undefined ? { maskDisplay: (() => { if (!MASK_DISPLAYS.includes(raw.maskDisplay)) throw new ProjectError("The document has an invalid mask display."); return raw.maskDisplay as MaskDisplay; })() } : {}),
       settings: { ...(raw.measurements !== undefined ? { measurements: parseMeasurements(raw.measurements) } : {}), ...parseImageSettings(raw.settings) },
       ...(raw.density !== undefined ? { density: (() => { try { return parseDensity(raw.density); } catch (error) { throw new ProjectError(error instanceof DensityError ? error.message : "The document has an invalid density standard."); } })() } : {}),
-      ...(raw.labels !== undefined ? { labels: (() => { try { return parseLabels(raw.labels); } catch (error) { throw new ProjectError(error instanceof LabelError ? error.message : "The document has an invalid label."); } })() } : {}),
+      ...imageAnnotations(raw),
       ...(raw.display !== undefined && raw.display !== null ? { display: (() => { try { return parseDisplay(raw.display, source.bitDepth === 16 ? 16 : 8); } catch (error) { throw new ProjectError(`The image ${String(raw.name)} has invalid display settings. ${(error as Error).message}`); } })() } : {}),
     };
   });
@@ -325,6 +326,15 @@ export function parseProject(text: string, projectPath: string | null): Project 
   try { ranges = parseRanges(data.ranges); }
   catch (error) { throw error instanceof NamedRangeError ? new ProjectError(error.message) : error; }
   return { grid: { snap: grid.snap !== false, spacing: typeof grid.spacing === "number" && grid.spacing > 0 ? grid.spacing : GRID_SPACING }, calibration, images, data: linked, plots, ranges, results };
+}
+
+/** An image's annotations; a document from before them has text labels instead. */
+function imageAnnotations(raw: any): { annotations?: PlotAnnotation[] } {
+  const bad = (what: string) => new ProjectError(`The image ${String(raw.name)} has an annotation with an invalid ${what}.`);
+  const own = parseAnnotations(raw.annotations, bad, true);
+  try { own.push(...labelAnnotations(raw.labels)); } catch (error) { throw error instanceof LabelError ? new ProjectError(error.message) : error; }
+  if (new Set(own.map((item) => item.id)).size !== own.length) throw bad("id, used twice");
+  return own.length ? { annotations: own } : {};
 }
 
 const DATA_FILE = new RegExp(`\\.(${DATA_EXTENSIONS.join("|")})$`, "i");

@@ -10,8 +10,8 @@ import type { GroupPart, InspectorParts, RowPart, SectionPart } from "forge-shel
 import { partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { shortcutText } from "forge-shell/app/menus";
-import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, type TextLabel, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { beginParts, findPartsWith, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
+import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, annotationName, pictureFrame, pictureTextSize, type PlotAnnotation, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
+import { beginParts, findPartsWith, foldGroups, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
@@ -22,9 +22,10 @@ import { CALCULATOR_LABELS, CALCULATOR_TIPS, STEP_GROUPS, stepGroupItems, AXIS_L
 import { dataSections } from "./data-view";
 import { plotSections } from "./plot-view";
 import { regionRows } from "./roi-view";
+import { annotationColours, annotationSettings } from "./annotation-view";
 
 /** The keys of the sections a menu or the work surface can reveal. */
-export type SectionKey = "document" | "subject" | "placement" | "steps" | "step" | "calibration" | "labels" | "region";
+export type SectionKey = "document" | "subject" | "placement" | "steps" | "step" | "calibration" | "annotations" | "annotation" | "region";
 
 export interface InspectorHost {
   /** Rename an unsaved document: the name its first Save offers. */
@@ -83,6 +84,7 @@ export interface InspectorHost {
   editPlot(id: string, change: (plot: ProjectPlot) => void): void;
   /** Add a fit of a kind to a plot's series, make it the series' current fit and show it. */
   addFit(plotId: string, seriesId: string, kind: FitKind): void;
+  addArea(plotId: string): void;
   /** Choose a part of the selected plot, as a click on it does; mark one while the pointer is on its line; its context menu. */
   choosePart(plotId: string, part: PlotPart): void;
   markPart(plotId: string, part: PlotPart | null): void;
@@ -116,10 +118,10 @@ export interface InspectorHost {
   pickColour(): void;
   pickFrom(rgb: [number, number, number], tolerance: number): void;
   setPickSize(size: number): void;
-  /** The selected image's overlay text. */
+  /** The selected image's annotations: a new text at its middle; change some of them as one edit; take some off. */
   addLabel(): void;
-  changeLabel(id: string, patch: Partial<TextLabel>): void;
-  removeLabel(id: string): void;
+  editAnnotations(imageId: string, ids: readonly string[], change: (item: PlotAnnotation) => PlotAnnotation): void;
+  removeAnnotations(ownerId: string, ids: readonly string[]): void;
   /** Change a region of the selected image (its name or its box). */
   changeRoi(roiId: string, patch: Partial<Roi>): void;
   /** How a plot's text is measured, for the headroom its legend takes (a canvas in the page). */
@@ -219,7 +221,7 @@ export class Inspector {
       mode = "plot"; ids = `${plot.id}:${JSON.stringify(doc.selectedPart())}`;
       sections.push(...this.plotSections(doc, plot));
     } else if (doc && selected.length === 1 && doc.selection.size === 1) {
-      mode = "image"; ids = selected[0].id;
+      mode = "image"; ids = [selected[0].id, ...(doc.selectedAnnotations()?.ids ?? [])].join(",");
       sections.push(...this.imageSections(doc, selected[0]));
     } else if (doc && doc.selection.size > 1) {
       mode = "selection"; ids = [...doc.selection].join(",");
@@ -230,11 +232,13 @@ export class Inspector {
       sections.push({ key: "subject", title: "Selection", place: "content", rows: [emptyNote("Nothing selected.")] });
       sections.push({ key: "calibration", title: "Default calibration", place: "extras", rows: this.documentCalibrationRows(doc) });
     }
-    const shown = JSON.stringify(sections, keyText);
+    // One fold rule for every part: its rows and first group open, the other groups folded.
+    const folded = sections.map(foldGroups);
+    const shown = JSON.stringify(folded, keyText);
     const key = `${mode}:${ids}:${doc?.revision ?? 0}:${hashed(shown)}`;
     // The shell draws the parts after this returns: the scroll and the focus follow.
     queueMicrotask(() => this.drawn());
-    return { key, sections };
+    return { key, sections: folded };
   }
 
   /** After the shell drew the parts: put the scroll back and the focus on the current step. */
@@ -247,8 +251,8 @@ export class Inspector {
 
   /** Open and show the chosen part's Properties (a part chosen on the plot, a fit added, Properties…). */
   revealPart(doc: PlotDocument | null): void {
-    if (!doc?.selectedPlot()) return;
-    this.host.reveal("subject");
+    if (doc?.selectedPlot()) this.host.reveal("subject");
+    else if (doc?.selectedAnnotations()) this.host.reveal("annotation");
   }
 
   // MARK: the Document section
@@ -264,8 +268,8 @@ export class Inspector {
     const actions = commandRow([
       { command: "file.import", disabled: !doc, onClick: () => this.host.importImages(), tip: doc ? `Import images or data files (CSV, text, Excel)… (${shortcutText(IMPORT_KEY)})` : "Open or create a document first." },
       { command: "file.export", primary: true, disabled: !(shown.length > 0 || plots.length > 0), onClick: () => this.host.exportSelection(),
-        tip: shown.length ? `Export image… (${shortcutText(EXPORT_KEY)}): the result of the steps; the original is never written.`
-          : plots.length ? `Export ${plots.length === 1 ? "the plot" : "the plots"}… (${shortcutText(EXPORT_KEY)}) with the options of Settings › Export › Plots.`
+        tip: shown.length ? `Export image… (${shortcutText(EXPORT_KEY)}): the result of the steps, with the options last used; the original is never written.`
+          : plots.length ? `Export ${plots.length === 1 ? "the plot" : "the plots"}… (${shortcutText(EXPORT_KEY)}) with the options last used; File › Export with options… changes them.`
           : "Select images or plots on the work surface to export them." },
     ]);
     // A saved document keeps its file's name (renaming it on disk is not offered yet); an unsaved one renames here.
@@ -318,7 +322,7 @@ export class Inspector {
       saveTemplate: (id) => this.host.saveTemplate(id), applyTemplate: (id, name) => this.host.applyTemplate(id, name),
       batchPlot: (id, sheets) => this.host.batchPlot(id, sheets),
       batchOff: this.batchOff,
-      addFit: (plotId, seriesId, kind) => this.host.addFit(plotId, seriesId, kind),
+      addFit: (plotId, seriesId, kind) => this.host.addFit(plotId, seriesId, kind), addArea: (plotId) => this.host.addArea(plotId),
       copy: (text, what) => this.host.copyText(text, what),
       measure: () => this.host.measure(),
     }, plot, doc.project.plots, doc.plotSources());
@@ -379,37 +383,49 @@ export class Inspector {
 
   /**
    * One image, below the Document section, in the order of the work: the image with its file (its display and placement
-   * as groups), its calibration, the steps, the current step, its labels and the selected region.
+   * as groups), its calibration, the steps, the current step, its annotations and the selected region.
    */
   private imageSections(doc: PlotDocument, image: ProjectImage): SectionPart[] {
     const sections: SectionPart[] = [this.imageSection(doc, image), this.calibrationSection(doc, image), this.stepsSection(doc, image)];
     const step = image.steps.find((item) => item.id === doc.currentStep.get(image.id));
     if (step) sections.push(this.stepSection(doc, image, step));
-    if (image.labels?.length) sections.push(this.labelsSection(image));
+    if (image.annotations?.length) sections.push(...this.annotationSections(doc, image));
     const roi = doc.selectedRoi?.imageId === image.id ? image.rois.find((item) => item.id === doc.selectedRoi!.roiId) ?? null : null;
     if (roi) sections.push(this.regionSection(doc, image, roi));
     return sections;
   }
 
-  /** The Image section: its name, then its file and what was read from it; how it is drawn and where it sits are its groups. */
+  /** The Image section: its name and pixels; its file's details in a popover; how it is drawn (open) and where it sits (folded) as groups. */
   private imageSection(doc: PlotDocument, image: ProjectImage): SectionPart {
     const state = doc.images.get(image.id);
     const ready = doc.ready(image.id);
     const groups: GroupPart[] = [];
     // How the image is drawn; left out while the image cannot be shown.
     if (ready) {
-      groups.push({ key: "display", title: "Display", folded: true, rows: displayRows({
+      groups.push({ key: "display", title: "Display", rows: displayRows({
         display: image.display, working: ready.working, set: (next) => this.host.setDisplay(next),
         beginPreview: () => this.host.beginPreview(), preview: (next) => this.host.previewDisplay(next), endPreview: (before) => this.host.endPreview(before),
         report: (message) => this.host.report(message, "error"), slider: (id) => this.host.part<{ set(value: number): void }>(id),
       }) });
     }
-    groups.push({ key: "placement", title: "Placement", folded: true, rows: placementRows({
+    groups.push({ key: "placement", title: "Placement", rows: placementRows({
       noun: "the image", box: image, editable: ["x", "y"],
       apply: (key, value) => this.host.moveImage(image.id, key === "x" ? value : image.x, key === "y" ? value : image.y),
       tips: { width: "The image's width in pixels, after its steps; it is drawn a pixel to a pixel.", height: "The image's height in pixels, after its steps; it is drawn a pixel to a pixel." },
       angle: { value: image.angle ?? 0, apply: (degrees) => this.host.turnImage(image.id, degrees) },
     }) });
+    // What was read from the file is looked up rarely: a popover group, its summary the format, depth and size, with the
+    // status in view while the file cannot be read.
+    const trouble = state?.kind === "missing" || state?.kind === "unreadable";
+    const status = readRow("Status", state?.kind === "missing" ? "Missing" : state?.kind === "unreadable" ? "Unreadable" : state?.kind === "loading" ? "Loading" : image.embedded ? "Inside the document" : "Linked, read-only");
+    const file: GroupPart = { key: "file", title: "File details", popover: { summary: `${FORMAT_LABELS[image.source.format]}, ${image.source.bitDepth} bit, ${numberText(fileSize(image.source.bytes))}` }, rows: [
+      readRow("File", image.file, image.embedded ? "Pasted, and kept inside the document; it has no file of its own." : image.path ? `Read-only original at ${image.path}.` : "Read-only original; the browser preview gives no folder."),
+      ...(trouble ? [] : [status]),
+      readRow("Format", FORMAT_LABELS[image.source.format]),
+      readRow("Bit depth", `${image.source.bitDepth} bit`),
+      readRow("Colour", COLOUR_LABELS[image.source.colour]),
+      readRow("File size", numberText(fileSize(image.source.bytes))),
+    ] };
     return {
       key: "subject", title: "Image", place: "properties",
       rows: [
@@ -418,15 +434,10 @@ export class Inspector {
           validate: (next) => validateName(next, { taken: doc.project.images.filter((other) => other !== image).map((other) => other.name) }),
           apply: (next) => this.host.renameImage(image.id, next.trim()), onError: (message) => this.host.report(message, "error"),
         }),
-        readRow("File", image.file, image.embedded ? "Pasted, and kept inside the document; it has no file of its own." : image.path ? `Read-only original at ${image.path}.` : "Read-only original; the browser preview gives no folder."),
-        readRow("Status", state?.kind === "missing" ? "Missing" : state?.kind === "unreadable" ? "Unreadable" : state?.kind === "loading" ? "Loading" : image.embedded ? "Inside the document" : "Linked, read-only"),
-        readRow("Format", FORMAT_LABELS[image.source.format]),
+        ...(trouble ? [status] : []),
         readRow("Pixels", `${numberText(image.source.widthPx)} × ${numberText(image.source.heightPx)}`),
-        readRow("Bit depth", `${image.source.bitDepth} bit`),
-        readRow("Colour", COLOUR_LABELS[image.source.colour]),
-        readRow("File size", numberText(fileSize(image.source.bytes))),
       ],
-      groups,
+      groups: [file, ...groups],
     };
   }
 
@@ -463,24 +474,31 @@ export class Inspector {
     };
   }
 
-  /** Overlay text (I14): Add label and Remove as the first row, then each label, its text and its place typed in. */
-  private labelsSection(image: ProjectImage): SectionPart {
-    const labels = image.labels ?? [];
-    const rows: RowPart[] = [buttonRow([
-      { label: "Add label", tip: "Add a text label at the centre of the selected region, or of the image. Labels are drawn over the image and kept out of its pixels.", onClick: () => this.host.addLabel() },
-      { label: "Remove last", disabled: !labels.length, tip: "Remove the last label.", onClick: () => this.host.removeLabel(labels.at(-1)!.id) },
-    ])];
-    if (!labels.length) rows.push(readRow("Labels", "None"));
-    const report = (message: string) => this.host.report(message, "error");
-    labels.forEach((label, index) => {
-      rows.push(renameRow(`${index + 1}. Text`, {
-        current: () => label.text, label: "Label text", validate: (value) => (value.trim() && value.length <= 200 ? null : "Enter some text, at most 200 characters."),
-        apply: (value) => this.host.changeLabel(label.id, { text: value }), onError: report,
-      }, "Click to change the text."));
-      const place = (key: "x" | "y", tip: string) => unitRow(`${index + 1}. ${key.toUpperCase()}`, label[key], "px", (value, unit) => `${formatMeasure(value)} ${unit}`, { units: ["px"] }, (value) => this.host.changeLabel(label.id, { [key]: value }), tip);
-      rows.push(place("x", "The label's left end, in pixels of the result of the steps."), place("y", "The label's baseline, in pixels of the result of the steps."));
+  /** The texts and arrows over the image, one line each, the chosen ones marked; the Properties of those follow. */
+  private annotationSections(doc: PlotDocument, image: ProjectImage): SectionPart[] {
+    const all = image.annotations ?? [], part = doc.chosenOn(image), ids = part.kind === "annotation" ? part.ids : [], chosen = all.filter((item) => ids.includes(item.id));
+    const target = (id: string): PlotPart => ({ kind: "annotation", ids: [id] });
+    const list: SectionPart = {
+      key: "annotations", title: "Annotations", place: "properties",
+      rows: [
+        buttonRow([
+          { label: "Add text", tip: "Add a text at the centre of the selected region, or of the image. Texts and arrows are drawn over the image and kept out of its pixels.", onClick: () => this.host.addLabel() },
+          { label: "Remove", disabled: !chosen.length, tip: chosen.length ? "Remove the chosen annotations; the image is unchanged." : "Choose an annotation to remove it.", onClick: () => this.host.removeAnnotations(image.id, ids) },
+        ]),
+        { id: "annotations", part: "list", spec: { label: "Annotations of the image", empty: "No annotations.", items: all.map((item) => ({
+          id: item.id, name: annotationName(item.id, all), detail: item.kind === "text" ? item.text.replace(/\s+/g, " ") : "", selected: ids.includes(item.id),
+          select: () => this.host.choosePart(image.id, target(item.id)), hover: (on) => this.host.markPart(image.id, on ? target(item.id) : null), menu: () => this.host.partMenu(image.id, target(item.id)),
+        })) } },
+      ],
+    };
+    if (!chosen.length) return [list];
+    const { widthPx, heightPx } = traceShapes(doc.ready(image.id)?.decoded.raster ?? workingShape(image.source), image.steps).at(-1)!;
+    const { rows, groups } = annotationSettings({
+      items: chosen, frame: pictureFrame({ widthPx, heightPx }), picture: { size: pictureTextSize({ widthPx, heightPx }) }, palette: this.host.dataPalette(), used: annotationColours(all),
+      report: (message) => this.host.report(message, "error"),
+      edit: (change) => this.host.editAnnotations(image.id, ids, change),
     });
-    return { key: "labels", title: "Labels", place: "properties", rows };
+    return [list, { key: "annotation", title: chosen.length === 1 ? annotationName(ids[0], all) : `${chosen.length} annotations`, place: "properties", rows, groups }];
   }
 
   // MARK: steps
@@ -492,8 +510,8 @@ export class Inspector {
     const problems = new Map((ready?.problems ?? []).map((problem) => [problem.id, problem.message]));
     const rows: RowPart[] = [buttonRow([
       { label: "Add step", disabled: !ready, tip: ready ? "Add a step at the end of the list." : "The image must be shown before steps can be added.", onClick: (button) => {
-        const rect = button()?.getBoundingClientRect();
-        if (rect) showContextMenu(rect.left, rect.bottom + 2, addStepMenu((id) => this.host.addStep(id)), rect.top);
+        const opener = button(), rect = opener?.getBoundingClientRect();
+        if (rect) showContextMenu(rect.left, rect.bottom + 2, addStepMenu((id) => this.host.addStep(id)), rect.top, opener);
       } },
       { label: "Remove", disabled: !current, tip: "Remove the current step.", onClick: () => { if (current) this.host.removeStep(current); } },
     ])];
@@ -695,7 +713,7 @@ export class Inspector {
     return {
       key: "subject", title: kinds > 1 ? "Selection" : sheets ? "Worksheets" : plots ? "Plots" : "Images", place: "properties",
       rows: [readRow("Selected", count)],
-      groups: [{ key: "placement", title: "Placement", folded: true, rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
+      groups: [{ key: "placement", title: "Placement", rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
     };
   }
 }

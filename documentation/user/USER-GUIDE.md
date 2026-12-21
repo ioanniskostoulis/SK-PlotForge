@@ -6,7 +6,7 @@ PlotForge puts worksheets, plots and images side by side on one work surface and
 
 | Part | Use |
 |---|---|
-| Toolbar | Undo, zoom, **Select**, **Crop**, the region tools, the plot kinds, **Import** and **Export** |
+| Toolbar | Undo, zoom, **Select**, **Crop**, the region tools, **Arrow** and **Text**, the plot kinds, **Import** and **Export** |
 | Work surface | The dot grid where worksheets, plots and images are placed. Drag an object to move it; it snaps to the grid |
 | Inspector (right) | The properties of the document and of whatever is selected |
 | Bottom panel | **Terminal**, **Measure**, **Results**, **Charts** and **Messages** |
@@ -38,9 +38,56 @@ CSV, TSV, TXT, DAT and Excel `.xlsx` files appear as read-only worksheets, with 
 2. Pick **Scatter**, **Line**, **Line + symbol** or **Column** in the toolbar and click an empty place on the work surface. **New plot** in a cell's right-click menu makes the plot at once.
 3. Without chosen cells the plot is empty and takes the next cells you choose.
 
-Click a part of a plot (series, point, axis, title or legend) to edit it in the inspector, or right click it for its options. A plot has left and right Y axes and bottom and top X axes, linear or log scales, minor ticks, error bars, data labels, callouts, a legend, and category axes for text values. The top or right axis can instead show the main axis' values through a rule, such as a reciprocal. Text between `$` signs is set as mathematics.
+Click a part of a plot (series, point, axis, title or legend) to edit it in the inspector, or right click it for its options. A plot has left and right Y axes and bottom and top X axes, linear or log scales, major and minor ticks drawn inside, outside, across the axis or not at all (major across and minor inside by default), error bars, data labels, callouts, a legend, and category axes for text values. The top or right axis can instead show the main axis' values through a rule, such as a reciprocal. Text between `$` signs is set as mathematics.
 
 A plot reads its worksheets each time it is drawn.
+
+### Text, arrows and lines
+
+With **Arrow** (A) or **Line** (L), drag over a plot; Shift keeps the line level, upright or at 45°. With **Text** (T), click the plot and type; text between `$` signs is set as mathematics. Esc or a click elsewhere ends the typing.
+
+What you add inside the axes is held to the data, so it moves when an axis range changes, and is left out or cut where it falls outside the range. An end on the frame's edge stays on that edge: a line drawn from edge to edge is a reference line across the plot. What you add outside the axes keeps its place in the plot.
+
+With **Select**, click one on the selected plot to choose it, and Cmd-click for several. A right-click opens its menu.
+
+**Arrow** and **Text** also work on images; **Line** there draws a measuring line. Texts and arrows on an image never change its pixels. They stay on the same feature when you crop, rotate or flip the image, and an export has them when **Include overlays** is on. Without a colour of their own they are white with a dark edge.
+
+| To | Do |
+|---|---|
+| Move | Drag it, or press an arrow key (Shift for larger steps). A reference line stays across the plot |
+| Move one end | Drag the end of an arrow or line |
+| Turn a text | Drag the lever above it; Shift turns in steps of 15° |
+| Change the words | Double-click the text |
+| Delete | Press Delete |
+
+Its Properties set the size, angle, colour, dash, width and line ends. **Held to** switches each point between **Data** and **Frame** without moving it. With several chosen, a change goes to all of them.
+
+### Shaded areas
+
+Use **Shade area** in the inspector, or right-click a series and choose **Shade to**. An area lies between an upper and a lower edge:
+
+| Edge | Follows |
+|---|---|
+| A series or a fit | Its line as drawn, straight, smooth or stepped. A gap in the data is a gap in the area |
+| Y value or X value | A level or upright line; Y value 0 is the X axis |
+| Formula | A formula in x, such as `e^x` |
+| Frame top, bottom, left or right | The edge of the plot |
+
+Click an area to choose it. Drag the handles at its ends to limit it to a range of x, or type **From x** and **To x**; an empty one goes as far as the edges do. Its Properties set a solid or hatched fill, the colour and opacity, an outline, a label and a row in the legend. The label clears the hatching behind it and can be dragged. **Where crossed** gives the parts where the lower edge lies above the upper one the same colour, their own, or none. An area that cannot be drawn says why in its Properties.
+
+### Axis breaks
+
+To leave out a stretch of an axis, as 500 to 1600 on a wavenumber axis, choose the axis and use **Add break** in its Properties. Each break is its own group:
+
+| Setting | Does |
+|---|---|
+| From, To | The values the break takes out |
+| Mark | Slashes, a zigzag, a gap or none, on both sides of the frame. Marks are the same size on every axis, at the same steep angle, centred on the break |
+| Gap | The length the break takes, in per cent of the axis |
+| Data inside | **Hidden** leaves it out: lines stop at an X break, and a line rising through a Y break, such as a tall peak, has a gap there. Only the series on that axis are affected; **Squeezed** draws it in the gap, in grey or its own colour |
+| Step after | The tick step after the break; empty picks a round one for that side |
+
+An axis can have several breaks. **Up** and **Down** reorder them and **Remove** takes one off. Breaks work on linear axes of numbers, not on log, date, category or linked axes.
 
 ### Templates and batches
 
@@ -78,13 +125,15 @@ Under **Calibration**, give a known length in pixels and units, or a scale per p
 
 ### Regions
 
-Draw a rectangle, ellipse, polygon, freehand outline or line with the toolbar or its key. A click places each point of a polygon; Return closes it. With **Select**, click a region's outline to select it, and drag it to move it. To edit its shape, click the selected region again, or right-click it and choose **Edit shape** or **Edit nodes**; Esc puts the handles away.
+Draw a rectangle, ellipse, polygon, freehand outline or line with the toolbar or its key. A click places each point of a polygon; Return closes it. With **Select**, click a region's outline to select it, and drag it to move it. To edit its shape, click the selected region again, or right-click it and choose **Resize** or **Edit nodes**; **Done** or Esc puts the handles away.
 
 A rectangle or ellipse then shows eight handles and a lever. Drag a handle to resize it (Shift keeps its proportions, Option resizes from the centre), and the lever to turn it (Shift for 15° steps). Its lane profile follows the turned box. To edit it point by point, right-click it, or its line in the **Measure** pane, and choose **Convert to nodes**.
 
 A polygon, freehand outline or line shows its nodes. Drag a node to move it, or select several (Shift-click, or a Shift-drag around them) and move them with the arrow keys. Double-click the outline to add a node, and double-click a node to curve it; its round handles then shape the curve. Right-click a node to make it a corner, smooth or symmetric, to delete it, to split, close or open the path, or to simplify it. A closed line becomes a polygon, and an opened polygon a line. The area, pixels, length, profile and calibration follow the curve. `roi node` does the same in the Terminal.
 
- A region can be cropped to, filled, cleared around, or turned into its convex hull from the **Document** menu.
+Each region has its own look. Right-click it, or its line in the **Measure** pane, to choose its **Colour**, **Fill**, **Line style**, **Line width** and, for a line, arrowheads; to **Rename** it (typed on the picture: Esc or a click elsewhere keeps it) or hide its name; to **Crop to region** or **Simplify path**; or to **Delete** it, which the Delete key also does. A new region starts with the look last chosen for its kind. The look is saved in the document and drawn into exported pictures with overlays.
+
+A region can be cropped to, filled, cleared around, or turned into its convex hull from the **Document** menu.
 
 ### Thresholds
 
@@ -114,7 +163,9 @@ Without a region the whole image is measured, and without a threshold every pixe
 | Pixel coordinates | **File › Export XY coordinates…** |
 | Into another application | **Edit › Copy as image** |
 
-**Settings › Export** sets the formats, the JPEG quality and what happens when a file already exists. An original file is never overwritten.
+**File › Export with options…** (Option + Cmd + E) opens a window with a preview of the file as it will be written, its size and its options: the format, resolution, title, margin and background of a plot, or the format, overlays and calibration bar of an image. With several chosen, step through them there. The choices are kept for the next export; **Cancel** puts them back. **File › Export…** writes with the options last used.
+
+**Settings › Export** sets what happens when a file already exists. An original file is never overwritten.
 
 ## Terminal
 

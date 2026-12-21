@@ -5,13 +5,15 @@
 // what is shown, and nothing is a scaled bitmap. Text sits on its alphabetic baseline at an offset the scene computes,
 // so that the canvas and SVG viewers place it alike.
 import {
-  axisFraction, axisScale, axisTitle, categoryScale, scaleLabel, scaleTicks, DASH_PATTERNS, extent, inkCentre, inkHeight, labelPlacement, layoutPlot, linkedScale, PLOT_STYLE, PT, seriesData, seriesName, tickLabel,
-  calloutAt, seriesColour, type AxisScale, type PlotAxis, type SeriesXAxis, type LineConnect, type MeasureText, type TextInk, type PlotKind, type PlotLayout, type PlotNudge, type PlotSeries, type ProjectPlot, type SeriesAxis, type SeriesData, type SymbolShape,
+  axisFraction, axisScale, axisTitle, broken, crossesHidden, inHiddenBreak, plotFraction, shownSpans, categoryScale, scaleLabel, scaleTicks, DASH_PATTERNS, extent, inkCentre, inkHeight, labelPlacement, layoutPlot, linkedScale, PLOT_STYLE, PT, seriesData, seriesName, tickLabel,
+  calloutAt, seriesColour, tickMarks, tickReach, type TickMark, type AxisScale, type PlotAxis, type SeriesXAxis, type LineConnect, type MeasureText, type TextInk, type PlotKind, type PlotLayout, type PlotNudge, type PlotSeries, type ProjectPlot, type SeriesAxis, type SeriesData, type SymbolShape,
 } from "./plot";
 import type { DataTable } from "./table";
 import { rangeReference, rangeTexts, type CellRange, type NamedRange } from "./ranges";
 import { generalNumber } from "./number-format";
 import { fitSeries, FIT_NAMES, fitLabelText, fitLegendName, fitNumber, type FitLabelPlace, type FitResult, type SeriesFit } from "./fits";
+import { annotationItems, annotationTargets } from "./annotations";
+import { areaAxes, areaLegendName, areaSample, areaScene, type ShadedArea } from "./areas";
 import { textFamilies, textFamily, textScale } from "./plot-text";
 import { hasMath, layoutMath, withMath, type TextRun } from "forge-shell/app/text-math";
 import { jpegWithDpi, pngWithDpi } from "forge-shell/app/raster-export";
@@ -29,11 +31,15 @@ export type SceneItem =
   /** `part` marks the plot part an item draws (an axis' ticks and labels, the title, the legend, a fit's label), so the
    * work surface can draw it again in the selection colour when it is chosen. */
   | { kind: "rect"; x: number; y: number; width: number; height: number; fill?: string; stroke?: Stroke; crisp?: boolean; series?: string; part?: PlotPart }
-  | { kind: "path"; ops: PathOp[]; fill?: string; stroke?: Stroke; crisp?: boolean; cap: "butt" | "square"; join: "miter" | "round"; series?: string; fit?: string; part?: PlotPart }
+  | { kind: "path"; ops: PathOp[]; fill?: string; stroke?: Stroke; crisp?: boolean; cap: "butt" | "square" | "round"; join: "miter" | "round"; series?: string; fit?: string; part?: PlotPart;
+      /** How much of what is under it it hides (absent: all). */ opacity?: number;
+      /** The dark edge under a line on an image (annotations.ts). */ edge?: true }
   /** Text at (x, y), turned by `rotate` degrees about it; `dy` is the baseline's offset along the turned text's up–down.
    * A text with mathematics has `runs`, each from (x, y) as anchored, which are drawn instead of `text`. */
-  | { kind: "text"; text: string; x: number; y: number; dy: number; size: number; anchor: "start" | "middle" | "end"; rotate: number; colour: string; family: string; runs?: TextRun[]; part?: PlotPart }
-  | { kind: "clip"; x: number; y: number; width: number; height: number; items: SceneItem[] };
+  | { kind: "text"; text: string; x: number; y: number; dy: number; size: number; anchor: "start" | "middle" | "end"; rotate: number; colour: string; family: string; runs?: TextRun[]; part?: PlotPart;
+      /** On an image: its weight, and the dark line about its letters. */ weight?: number; edge?: { colour: string; width: number } }
+  /** Its items are drawn only inside the box, and with `parts` only inside those boxes within it (the spans an axis break leaves). */
+  | { kind: "clip"; x: number; y: number; width: number; height: number; items: SceneItem[]; parts?: Box[] };
 
 export interface PlotScene {
   width: number;
@@ -48,7 +54,12 @@ export interface PlotScene {
   headroom: number;
   /** Where each part was drawn, in the order a click finds them (plot-parts.ts). */
   targets: PlotTarget[];
+  /** Why a shaded area is not drawn, by its id. */
+  areaProblems: ReadonlyMap<string, string>;
 }
+
+/** What an export may have otherwise than the work surface: its margin in millimetres (the shell's standard one when not given), and no paper behind it. */
+export interface SceneLook { margin?: number; transparent?: boolean }
 
 /** Where a plot's numbers and labels come from: the worksheets' tables, the document's named ranges and the sheets' names. */
 export interface PlotSources { table(id: string): DataTable | null; names: readonly NamedRange[]; sheet(id: string): string }
@@ -99,12 +110,11 @@ function* positives(all: Iterable<number>): Generator<number> { for (const value
 /** Every finite value of some columns, without copying them. */
 function* values(arrays: readonly Float64Array[]): Generator<number> { for (const array of arrays) yield* array; }
 
-/**
- * What a plot shows: its drawable series, the reasons the others cannot be drawn, and its scales. The right Y axis
- * (`y2`) and the top one (`x2`) are there while a series is on them, or while they are linked to the main axis (a linked
- * axis has no series; one put on it is not drawn); each other axis fits the series on it.
- */
-export function resolvePlot(plot: ProjectPlot, sources: PlotSources, headroom = 0) {
+/** A plot's series read from their cells, with their fits; the same at any headroom, so read once per scene. */
+export interface ResolvedSeries { drawn: DrawnSeries[]; problems: { series: PlotSeries; reason: string }[] }
+
+/** Each series' data and fits, or why it is not drawn. */
+export function resolveSeries(plot: ProjectPlot, sources: PlotSources): ResolvedSeries {
   const drawn: DrawnSeries[] = [], problems: { series: PlotSeries; reason: string }[] = [];
   for (const series of plot.series) {
     const linked = series.xAxis === "x2" && plot.x2Axis.link ? "The top X axis is linked, so no series is drawn against it." : series.axis === "y2" && plot.y2Axis.link ? "The right Y axis is linked, so no series is drawn against it." : null;
@@ -112,6 +122,16 @@ export function resolvePlot(plot: ProjectPlot, sources: PlotSources, headroom = 
     const data = seriesData(series, (id) => sources.table(id), sources.names);
     if (typeof data === "string") problems.push({ series, reason: data }); else drawn.push({ series, data, fits: series.fits.map((fit) => ({ fit, result: fitSeries(data.xs, data.ys, fit) })) });
   }
+  return { drawn, problems };
+}
+
+/**
+ * What a plot shows: its drawable series, the reasons the others cannot be drawn, and its scales. The right Y axis
+ * (`y2`) and the top one (`x2`) are there while a series is on them, or while they are linked to the main axis (a linked
+ * axis has no series; one put on it is not drawn); each other axis fits the series on it.
+ */
+export function resolvePlot(plot: ProjectPlot, sources: PlotSources, headroom = 0, known: ResolvedSeries = resolveSeries(plot, sources)) {
+  const { drawn, problems } = known;
   const on = (axis: SeriesAxis) => drawn.filter((item) => item.series.axis === axis);
   // A log axis fits the data above 0 only.
   const fit = (axis: { log: boolean }, arrays: Float64Array[]) => extent(axis.log ? positives(values(arrays)) : values(arrays));
@@ -135,8 +155,8 @@ export function resolvePlot(plot: ProjectPlot, sources: PlotSources, headroom = 
   const x = xScale(plot.xAxis, onX("x"));
   const x2 = plot.x2Axis.link ? linkedScale(plot.x2Axis, x) : plot.series.some((series) => series.xAxis === "x2") ? xScale(plot.x2Axis, onX("x2")) : null;
   // Headroom: steps added to an automatic Y axis' end, so that the legend clears the data (plotScene asks for it).
-  const raise = (scale: AxisScale, axis: { max: number | null }): AxisScale => (headroom && axis.max === null
-    ? { ...scale, max: Number((scale.log ? scale.max * 10 ** headroom : scale.max + headroom * scale.step).toPrecision(12)) } : scale);
+  const raise = (scale: AxisScale, axis: PlotAxis): AxisScale => (headroom && axis.max === null
+    ? broken({ ...scale, max: Number((scale.log ? scale.max * 10 ** headroom : scale.max + headroom * scale.step).toPrecision(12)) }, axis.breaks, axis.step !== null) : scale);
   const dated = (items: readonly DrawnSeries[]) => items.length > 0 && items.every((item) => item.data.yDates);
   const y = raise(axisScale(plot.yAxis, fit(plot.yAxis, on("y").flatMap(yReach)), dated(on("y"))), plot.yAxis);
   // A linked axis follows the main one as drawn, headroom included, and takes none of its own.
@@ -154,13 +174,35 @@ function reach(data: SeriesData): Float64Array[] {
   return [data.ys, data.ys.map((value, i) => value - Math.abs(es[i])), data.ys.map((value, i) => value + Math.abs(es[i]))];
 }
 
+/** Whether the straight line from a to b passes through a box (Liang–Barsky). */
+function crossesBox(a: { x: number; y: number }, b: { x: number; y: number }, box: { x: number; y: number; width: number; height: number }): boolean {
+  let low = 0, high = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x - box.x], [dx, box.x + box.width - a.x], [-dy, a.y - box.y], [dy, box.y + box.height - a.y]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) low = Math.max(low, t); else high = Math.min(high, t);
+    if (low > high) return false;
+  }
+  return true;
+}
+
 /** How much of the data a box covers: the columns it overlaps and the points of lines and markers inside it. */
 function covered(box: { x: number; y: number; width: number; height: number }, data: readonly SceneItem[], markers: readonly SceneItem[]): number {
   const inside = (x: number, y: number) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
   let count = 0;
   for (const item of [...data, ...markers]) {
     if (item.kind === "rect") { if (item.x < box.x + box.width && item.x + item.width > box.x && item.y < box.y + box.height && item.y + item.height > box.y) count++; }
-    else if (item.kind === "path") for (const op of item.ops) if ("x" in op && "y" in op && inside(op.x, op.y)) count++;
+    else if (item.kind === "path") {
+      // Each point inside, and each line that passes through the box between two points outside it (a sparse line).
+      let last: { x: number; y: number } | null = null;
+      for (const op of item.ops) {
+        if (!("x" in op && "y" in op)) { last = null; continue; }
+        if (inside(op.x, op.y)) count++;
+        else if (last && op.op !== "M" && op.op !== "circle" && !inside(last.x, last.y) && crossesBox(last, op, box)) count++;
+        last = op.op === "circle" ? null : op;
+      }
+    }
   }
   return count;
 }
@@ -281,15 +323,17 @@ export function pointMarker(series: PlotSeries, x: number, y: number, scene: Plo
 }
 
 /**
- * A plot's scene, every size at the plot's scale (plotScale): the paper and its border, the title, the plot area's
+ * A plot's scene, every size at the plot's scale (plotScale): the paper, without a border, as the axes are a graph's
+ * frame (forge-shell figure-style), the title, the plot area's
  * frame, ticks, labels and axis titles (the right Y and top X axes' while a series is on them or they are linked), the series' lines clipped to the
- * plot area and their markers whole, and the legend on white in its top-right corner. `measure` gives text widths in the plot's font.
+ * plot area and their markers whole, and the legend on white in its top-right corner. `measure` gives text widths in the plot's font;
+ * `look` is what an export may have otherwise.
  */
-export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure: MeasureText, nudge: PlotNudge = {}, headroom = 0): PlotScene {
+export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure: MeasureText, nudge: PlotNudge = {}, headroom = 0, look: SceneLook = {}, known: ResolvedSeries = resolveSeries(plot, sources)): PlotScene {
   // Text between dollar signs is mathematics (forge-shell text-math), measured piece by piece.
   const measure = withMath(plainMeasure, PT, textFamilies);
   const s = PLOT_STYLE, box = { x: 0, y: 0, width: plot.width, height: plot.height };
-  const { drawn, problems, x: xs, y: ys, y2: y2s, x2: x2s, columns } = resolvePlot(plot, sources, headroom);
+  const { drawn, problems, x: xs, y: ys, y2: y2s, x2: x2s, columns } = resolvePlot(plot, sources, headroom, known);
   const xTicks = scaleTicks(xs, plot.xAxis.minorStep), yTicks = scaleTicks(ys, plot.yAxis.minorStep);
   const y2Ticks = y2s ? scaleTicks(y2s, plot.y2Axis.minorStep) : null;
   const xLabels = xTicks.major.map((value) => scaleLabel(xs, value)), yLabels = yTicks.major.map((value) => scaleLabel(ys, value));
@@ -301,8 +345,12 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
   // "{sheet}" in a title is the plot's worksheet's name, as batch plotting writes it.
   const title = plot.title.includes("{sheet}") && plot.series[0] ? plot.title.replace(/\{sheet\}/g, sources.sheet(plot.series[0].y.data)) : plot.title;
   const angles = { x: plot.xAxis.angle ?? 0, y: plot.yAxis.angle ?? 0, y2: plot.y2Axis.angle ?? 0, x2: plot.x2Axis.angle ?? 0 };
+  // Each axis' ticks, major and minor, into the plot area, out of it, across or none; the layout makes room for those out.
+  const marks = { x: tickMarks(plot.xAxis), y: tickMarks(plot.yAxis), y2: tickMarks(plot.y2Axis), x2: tickMarks(plot.x2Axis) };
+  const outPt = (axis: PlotAxisKey) => Math.max(tickReach(marks[axis].major, s.majorTickPt).outside, tickReach(marks[axis].minor, s.minorTickPt).outside);
+  const tickOut = { x: outPt("x"), y: outPt("y"), y2: outPt("y2"), x2: outPt("x2") };
   const layout = layoutPlot(box, { title, xTitle, yTitle, y2Title, yLabels, y2Labels, firstXLabel: xLabels[0] ?? "", lastXLabel: xLabels.at(-1) ?? "", xLabels,
-    x2Title, x2Labels: x2Labels ? { first: x2Labels[0] ?? "", last: x2Labels.at(-1) ?? "", all: x2Labels } : null, angles }, measure, nudge);
+    x2Title, x2Labels: x2Labels ? { first: x2Labels[0] ?? "", last: x2Labels.at(-1) ?? "", all: x2Labels } : null, angles, tickOut }, measure, nudge, look.margin);
   // Residuals asked for (2026-11-19): a small plot under the plot area, on the same x, takes the area's lower part; the
   // X axis' numbers and title stay at the bottom, under it, as residual plots are drawn in papers.
   const residualFits = drawn.flatMap(({ series, fits }) => fits.flatMap(({ fit, result }) => (fit.enabled && fit.residuals && typeof result !== "string" && result.residuals?.length ? [{ series, fit, result }] : [])));
@@ -329,10 +377,7 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
     const start = anchor === "start" ? 0 : anchor === "end" ? -laid.ink.width : -laid.ink.width / 2;
     return { ...item, runs: laid.runs.map((run) => ({ ...run, dx: run.dx + start })) };
   };
-  const items: SceneItem[] = [
-    { kind: "rect", x: 0, y: 0, width: box.width, height: box.height, fill: s.paper },
-    { kind: "rect", x: line / 2, y: line / 2, width: box.width - line, height: box.height - line, stroke: ink, crisp: true },
-  ];
+  const items: SceneItem[] = look.transparent ? [] : [{ kind: "rect", x: 0, y: 0, width: box.width, height: box.height, fill: s.paper }];
   /** The box a text item's ink covers, for pointing at its part. */
   const inkBox = (item: SceneItem | null): PartBox | null => (item?.kind === "text" ? textBox(item.text, item.x, item.y, item.dy, item.size, item.anchor, item.rotate, measure, PT) : null);
   const targets: PlotTarget[] = [{ part: { kind: "area" }, box: { ...area } }];
@@ -341,7 +386,7 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
     if (item) items.push({ ...item, part } as SceneItem);
     if (box) targets.push({ part, box });
   };
-  placed(layout.title ? text(title, layout.title.x, layout.title.y, titleSize, "middle") : null, { kind: "title" });
+  placed(layout.title ? text(title, layout.title.x, layout.title.y, titleSize * layout.title.scale, "middle") : null, { kind: "title" });
   placed(layout.xTitle ? text(xTitle, layout.xTitle.x, layout.xTitle.y, textSize, "middle") : null, { kind: "axis-title", axis: "x" });
   placed(layout.yTitle ? text(yTitle, layout.yTitle.x, layout.yTitle.y, textSize, "middle", -90) : null, { kind: "axis-title", axis: "y" });
   placed(layout.y2Title ? text(y2Title, layout.y2Title.x, layout.y2Title.y, textSize, "middle", -90) : null, { kind: "axis-title", axis: "y2" });
@@ -350,25 +395,50 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
   const X = across(xs), X2 = x2s ? across(x2s) : X;
   const along = (range: AxisScale) => (value: number) => area.y + area.height - axisFraction(range, value) * area.height;
   const Y = along(ys), Y2 = y2s ? along(y2s) : Y;
+  // Data is placed up the Y axis by plotFraction: a value in a hidden break lies across the break's gap, which the clip
+  // leaves out, so that a peak into or over the break is seen either side. Along X, a hidden break has no values (cutBy).
+  const alongData = (range: AxisScale) => (value: number) => area.y + area.height - plotFraction(range, value) * area.height;
   // The frame, then the ticks on the bottom, left and right axes: major across the axis, minor inside.
   const left = area.x, right = area.x + area.width, top = area.y, bottom = area.y + area.height;
-  items.push({ kind: "path", ops: [{ op: "M", x: left, y: top }, { op: "L", x: right, y: top }, { op: "L", x: right, y: bottom }, { op: "L", x: left, y: bottom }, { op: "Z" }], stroke: ink, crisp: true, cap: "square", join: "miter" });
-  const major = s.majorTickPt * PT * k, minor = s.minorTickPt * PT * k, out = s.majorTick === "cross" ? major : 0;
+  // The shaded areas are under all of it, the frame and its ticks too.
+  const shades = areaScene(plot, { area, drawn, x: xs, y: ys, x2: x2s, y2: y2s, k }, measure, textSize, text);
+  targets.push(...shades.targets);
+  // Axis breaks (OPEN-157): what is drawn in the plot area stops at a hidden one; the frame is marked at each.
+  // Each area is clipped by the breaks of the axes it is drawn on only, as a series is.
+  for (const clip of shades.under) {
+    if (clip.kind !== "clip") continue;
+    const byAxes = new Map<string, { x: AxisScale; y: AxisScale; items: SceneItem[] }>();
+    for (const each of clip.items) {
+      const part = each.kind === "clip" ? undefined : each.part, id = part?.kind === "shade" ? part.area : null, found = plot.areas?.find((item) => item.id === id), axes = found ? areaAxes(found, plot) : { x: "x", y: "y" };
+      const x = axes.x === "x2" && x2s ? x2s : xs, y = axes.y === "y2" && y2s ? y2s : ys, key = `${x === xs ? "x" : "x2"}|${y === ys ? "y" : "y2"}`;
+      if (!byAxes.has(key)) byAxes.set(key, { x, y, items: [] });
+      byAxes.get(key)!.items.push(each);
+    }
+    for (const { x, y, items: own } of byAxes.values()) { const parts = breakParts(area, [x], [y]); items.push({ ...clip, items: own, ...(parts ? { parts } : {}) }); }
+  }
+  // The top and right sides are marked at their own axis' breaks; a linked one, or none, follows the main axis.
+  const marked = breakFrame(area, { bottom: xs, top: x2s && !x2s.linked ? x2s : xs, left: ys, right: y2s && !y2s.linked ? y2s : ys }, k, line);
+  // Square caps, so that the frame's sides meet whole at the corners (the break openings are wider than the line).
+  items.push(marked ? { kind: "path", ops: marked, stroke: ink, crisp: true, cap: "square", join: "miter" }
+    : { kind: "path", ops: [{ op: "M", x: left, y: top }, { op: "L", x: right, y: top }, { op: "L", x: right, y: bottom }, { op: "L", x: left, y: bottom }, { op: "Z" }], stroke: ink, crisp: true, cap: "square", join: "miter" });
+  const major = s.majorTickPt * PT * k, minor = s.minorTickPt * PT * k;
   // Each axis' ticks are a path of their own, so that a chosen axis can be drawn again in the selection colour.
   const ticks: Record<PlotAxisKey, PathOp[]> = { x: [], y: [], y2: [], x2: [] };
-  const tick = (axis: PlotAxisKey, x1: number, y1: number, x2: number, y2: number) => ticks[axis].push({ op: "M", x: x1, y: y1 }, { op: "L", x: x2, y: y2 });
-  for (const value of xTicks.major) tick("x", X(value), bottom - major, X(value), bottom + out);
-  for (const value of xTicks.minor) tick("x", X(value), bottom - minor, X(value), bottom);
-  for (const value of yTicks.major) tick("y", left + major, Y(value), left - out, Y(value));
-  for (const value of yTicks.minor) tick("y", left + minor, Y(value), left, Y(value));
-  if (y2Ticks) {
-    for (const value of y2Ticks.major) tick("y2", right - major, Y2(value), right + out, Y2(value));
-    for (const value of y2Ticks.minor) tick("y2", right - minor, Y2(value), right, Y2(value));
-  }
-  if (x2Ticks) {
-    for (const value of x2Ticks.major) tick("x2", X2(value), top + major, X2(value), top - out);
-    for (const value of x2Ticks.minor) tick("x2", X2(value), top + minor, X2(value), top);
-  }
+  // A tick at `at` along its axis, from `inside` into the plot area to `outside` out of it; `edge` is the axis' line and
+  // `inward` the direction into the plot area (+1 down or right, −1 up or left).
+  const tick = (axis: PlotAxisKey, at: number, length: number, mark: TickMark) => {
+    if (mark === "none") return;
+    const reach = tickReach(mark, length), edge = { x: bottom, x2: top, y: left, y2: right }[axis], inward = axis === "x" || axis === "y2" ? -1 : 1;
+    const a = edge + inward * reach.inside, b = edge - inward * reach.outside;
+    if (axis === "x" || axis === "x2") ticks[axis].push({ op: "M", x: at, y: a }, { op: "L", x: at, y: b });
+    else ticks[axis].push({ op: "M", x: a, y: at }, { op: "L", x: b, y: at });
+  };
+  const ticked = (axis: PlotAxisKey, set: { major: number[]; minor: number[] } | null, place: (value: number) => number) => {
+    for (const value of set?.major ?? []) tick(axis, place(value), major, marks[axis].major);
+    for (const value of set?.minor ?? []) tick(axis, place(value), minor, marks[axis].minor);
+  };
+  ticked("x", xTicks, X); ticked("y", yTicks, Y); ticked("y2", y2Ticks, Y2); ticked("x2", x2Ticks, X2);
+  const out = (axis: PlotAxisKey) => tickOut[axis] * PT * k, inn = (axis: PlotAxisKey) => Math.max(tickReach(marks[axis].major, major).inside, tickReach(marks[axis].minor, minor).inside);
   for (const axis of ["x", "y", "y2", "x2"] as const) if (ticks[axis].length) items.push({ kind: "path", ops: ticks[axis], stroke: ink, crisp: true, cap: "butt", join: "miter", part: { kind: "axis", axis } });
   // Tick labels on their anchors, level or turned (labelPlacement).
   const at = layout.labelAnchors, place = { x: labelPlacement("x", angles.x), y: labelPlacement("y", angles.y), y2: labelPlacement("y2", angles.y2), x2: labelPlacement("x2", angles.x2) };
@@ -377,45 +447,82 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
   const yLabelItems = yTicks.major.map((value, index) => text(yLabels[index], at.y, Y(value), textSize, place.y.anchor, place.y.rotate)).map(of("y"));
   const y2LabelItems = y2Ticks && y2Labels ? y2Ticks.major.map((value, index) => text(y2Labels[index], at.y2, Y2(value), textSize, place.y2.anchor, place.y2.rotate)).map(of("y2")) : [];
   const x2LabelItems = x2Ticks && x2Labels ? x2Ticks.major.map((value, index) => text(x2Labels[index], X2(value), at.x2, textSize, place.x2.anchor, place.x2.rotate)).map(of("x2")) : [];
+  // On a broken axis the labels either side of a break may meet: the later one is left out.
+  const apart = (labels: SceneItem[], scale: AxisScale | null) => {
+    if (!scale?.pieces) return labels;
+    const kept: SceneItem[] = [], gap = 2 * PT * k;
+    for (const label of labels) {
+      const box = inkBox(label), last = kept.length ? inkBox(kept[kept.length - 1]) : null;
+      if (box && last && box.x < last.x + last.width + gap && last.x < box.x + box.width + gap && box.y < last.y + last.height + gap && last.y < box.y + box.height + gap) continue;
+      kept.push(label);
+    }
+    return kept;
+  };
+  xLabelItems.splice(0, Infinity, ...apart(xLabelItems, xs));
+  yLabelItems.splice(0, Infinity, ...apart(yLabelItems, ys));
+  y2LabelItems.splice(0, Infinity, ...apart(y2LabelItems, y2s));
+  x2LabelItems.splice(0, Infinity, ...apart(x2LabelItems, x2s));
   items.push(...xLabelItems, ...yLabelItems, ...y2LabelItems, ...x2LabelItems);
   // An axis is its ticks and their labels.
   const axisBox = (labels: SceneItem[], band: PartBox) => unionBox([band, ...labels.map(inkBox)])!;
-  targets.push({ part: { kind: "axis", axis: "x" }, box: axisBox(xLabelItems, { x: left, y: bottom - major, width: area.width, height: major + out }) });
-  targets.push({ part: { kind: "axis", axis: "y" }, box: axisBox(yLabelItems, { x: left - out, y: top, width: out + major, height: area.height }) });
-  if (x2Ticks) targets.push({ part: { kind: "axis", axis: "x2" }, box: axisBox(x2LabelItems, { x: left, y: top - out, width: area.width, height: out + major }) });
-  if (y2Ticks) targets.push({ part: { kind: "axis", axis: "y2" }, box: axisBox(y2LabelItems, { x: right - major, y: top, width: out + major, height: area.height }) });
+  // The band a chosen axis is pointed at by: at least a major tick deep, whatever its ticks.
+  const band = (axis: PlotAxisKey) => ({ inside: Math.max(inn(axis), out(axis) ? 0 : major / 2), outside: Math.max(out(axis), major / 2) });
+  const bx = band("x"), by = band("y"), bx2 = band("x2"), by2 = band("y2");
+  targets.push({ part: { kind: "axis", axis: "x" }, box: axisBox(xLabelItems, { x: left, y: bottom - bx.inside, width: area.width, height: bx.inside + bx.outside }) });
+  targets.push({ part: { kind: "axis", axis: "y" }, box: axisBox(yLabelItems, { x: left - by.outside, y: top, width: by.outside + by.inside, height: area.height }) });
+  if (x2Ticks) targets.push({ part: { kind: "axis", axis: "x2" }, box: axisBox(x2LabelItems, { x: left, y: top - bx2.outside, width: area.width, height: bx2.outside + bx2.inside }) });
+  if (y2Ticks) targets.push({ part: { kind: "axis", axis: "y2" }, box: axisBox(y2LabelItems, { x: right - by2.inside, y: top, width: by2.outside + by2.inside, height: area.height }) });
   // The series: lines broken at a missing value, clipped to the plot area; then the markers over them, drawn whole, as
   // Excel does, so that a point on the frame (the end of an automatic axis) is not cut in half. A point outside the
   // plot area (beyond an axis end that was set) has no marker.
   const edge = 1e-6 * Math.max(area.width, area.height);
   const within = (px: number, py: number) => px >= area.x - edge && px <= area.x + area.width + edge && py >= area.y - edge && py <= area.y + area.height + edge;
   const data: SceneItem[] = [], markers: SceneItem[] = [], callouts: SceneItem[] = [];
+  // Each series' lines, fits and markers by the axes they are drawn on, so that only those axes' breaks stop or recolour them.
+  const groups = new Map<string, { x: AxisScale; y: AxisScale; data: SceneItem[]; markers: SceneItem[] }>();
+  const groupOf = (series: PlotSeries) => {
+    const x = series.xAxis === "x2" && x2s ? x2s : xs, y = series.axis === "y2" && y2s ? y2s : ys, key = `${series.xAxis === "x2" && x2s ? "x2" : "x"}|${series.axis === "y2" && y2s ? "y2" : "y"}`;
+    if (!groups.has(key)) groups.set(key, { x, y, data: [], markers: [] });
+    return groups.get(key)!;
+  };
   // Columns side by side, as Excel's clustered columns: together 60 % of the least spacing between X values, each
   // series its share, standing on 0 (on a log axis, on its start).
   const group = drawn.filter((item) => item.series.kind === "column");
-  const spacingPx = Math.abs(X(xs.min + columnSpacing(group.map((item) => item.data.xs))) - X(xs.min)) || area.width / 4;
+  // Their spacing as drawn: the least distance in pixels between neighbouring X values, each on its own X axis, so that a
+  // log, broken or top axis gives the columns room by where they stand.
+  const spacingPx = (() => {
+    const at: number[] = [];
+    for (const item of group) { const across = item.series.xAxis === "x2" ? X2 : X; for (const value of item.data.xs) { const px = across(value); if (Number.isFinite(px)) at.push(px); } }
+    at.sort((a, b) => a - b);
+    let least = Infinity;
+    for (let i = 1; i < at.length; i++) { const apart = at[i] - at[i - 1]; if (apart > 1e-6) least = Math.min(least, apart); }
+    return Number.isFinite(least) ? least : Math.abs(X(xs.min + 1) - X(xs.min)) || area.width / 4;
+  })();
   const barWidth = (spacingPx * 0.6) / Math.max(1, group.length);
   const baseOf = (scale: AxisScale, V: (value: number) => number) => V(scale.log ? scale.min : Math.min(Math.max(0, scale.min), scale.max));
   // Each series drawn in its colour (a picked one, or the data palette's for its place), as a painted copy so that
   // the scene's series stay the plot's own for choosing.
   const painted = new Map(plot.series.map((series): [PlotSeries, PaintedSeries] => [series, { ...series, colour: seriesColour(plot, series) }]));
   const paint = (series: PlotSeries): PaintedSeries => painted.get(series) ?? { ...series, colour: seriesColour(plot, series) };
+  const pens = new Map<PlotSeries, Pen>();
   for (const { series, data: points, fits } of drawn) {
     const index = group.findIndex((item) => item.series === series);
-    const V = series.axis === "y2" ? Y2 : Y;
+    const xScale = series.xAxis === "x2" && x2s ? x2s : xs, yScale = series.axis === "y2" && y2s ? y2s : ys, V = alongData(yScale);
     const pen: Pen = {
-      X: series.xAxis === "x2" ? X2 : X, V, area, k, line, within,
-      ...(index >= 0 ? { bar: { offset: (index - (group.length - 1) / 2) * barWidth, width: barWidth, base: baseOf(series.axis === "y2" && y2s ? y2s : ys, V) } } : {}),
+      X: series.xAxis === "x2" ? X2 : X, V, area, k, line, within, cut: cutBy(xScale, yScale),
+      shown: xScale.pieces || yScale.pieces || xScale.linked || yScale.linked ? (x, y) => !inHiddenBreak(xScale, x) && !inHiddenBreak(yScale, y) : undefined,
+      ...(index >= 0 ? { bar: { offset: (index - (group.length - 1) / 2) * barWidth, width: barWidth, base: baseOf(yScale, V) } } : {}),
     };
+    pens.set(series, pen);
     targets.push(seriesTarget(series, points, pen));
     callouts.push(...calloutItems(series, points, pen, sources, measure, text));
-    const drawnSeries = seriesItems(paint(series), points, pen);
-    data.push(...drawnSeries.under);
-    if (drawnSeries.markers) markers.push(drawnSeries.markers);
+    const drawnSeries = seriesItems(paint(series), points, pen), own = groupOf(series);
+    data.push(...drawnSeries.under); own.data.push(...drawnSeries.under);
+    if (drawnSeries.markers) { markers.push(drawnSeries.markers); own.markers.push(drawnSeries.markers); }
     for (const { fit, result } of fits) if (fit.enabled && typeof result !== "string") {
       const curve = fitItem(paint(series), fit, result, pen);
       if (!curve || curve.kind !== "path") continue;
-      data.push(curve);
+      data.push(curve); own.data.push(curve);
       // The curve as a part of the plot, within the plot area as it is clipped there.
       const runs: { x: number; y: number }[][] = [];
       let open = false;
@@ -429,20 +536,25 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
       targets.push({ part: { kind: "fit", of: series.id, fit: fit.id }, runs: runs.filter((run) => run.length > 1) });
     }
   }
-  items.push({ kind: "clip", x: area.x, y: area.y, width: area.width, height: area.height, items: data }, ...markers);
-  for (const { series, data: points } of drawn) {
-    const pen = { X: series.xAxis === "x2" ? X2 : X, V: series.axis === "y2" ? Y2 : Y, area, k, line, within };
-    if (points.labels) items.push(...labelItems(series, points, pen, measure, text));
+  for (const own of groups.values()) {
+    const parts = breakParts(area, [own.x], [own.y]);
+    items.push({ kind: "clip", x: area.x, y: area.y, width: area.width, height: area.height, items: own.data, ...(parts ? { parts } : {}) });
   }
+  items.push(...markers);
+  // In a squeezed break the data on its axis is drawn again over itself in grey or the break's colour.
+  for (const own of groups.values()) for (const band of squeezedBands(area, [[own.x, "x"], [own.y, "y"]])) items.push({ kind: "clip", ...band.box, items: [...own.data, ...own.markers].map((item) => recoloured(item, band.colour)) });
+  items.push(...shades.labels);
+  // Each series' labels by its own pen: its axes, its column's place in its group, and its points in hidden breaks left out.
+  for (const { series, data: points } of drawn) if (points.labels) items.push(...labelItems(series, points, pens.get(series)!, measure, text));
   items.push(...callouts);
-  if (panel) items.push(...residualItems(panel, X, xTicks, residualFits.map(({ series, fit, result }) => ({ series: paint(series), fit, result })), layout, k, line, ink, textSize, measure, text));
+  if (panel) items.push(...residualItems(panel, X, xTicks, { x: marks.x, y: marks.y }, residualFits.map(({ series, fit, result }) => ({ series: paint(series), fit, result })), layout, k, line, ink, textSize, measure, text));
   const legendNames = drawn.map(({ series, data }) => seriesName(series, data.yName, seriesReference(series, sources)));
   // The legend in its corner; on Auto, the top corner that covers less of the data: the right one, unless the left covers less.
   // Each series' row (unless it is left out of the legend), then a row for each of its fits shown in the legend.
-  const legendRows: LegendRow[] = drawn.flatMap(({ series, fits }, index) => [
+  const legendRows: LegendRow[] = [...drawn.flatMap(({ series, fits }, index) => [
     ...(series.inLegend === false ? [] : [{ name: legendNames[index], series: paint(series) }]),
     ...fits.filter(({ fit, result }) => fit.enabled && fit.legend && typeof result !== "string").map(({ fit }) => ({ name: fitLegendName(fit, legendNames[index]), series: paint(series), fit })),
-  ]);
+  ]), ...(plot.areas ?? []).filter((item) => item.legend && !shades.problems.has(item.id)).map((item) => ({ name: areaLegendName(item, plot.areas!), shade: item, plot }))];
   // Custom: where it was dragged, its top-left corner at its fractions of the plot area.
   const free = plot.legendPlace === "custom" && plot.legendAt ? { x: area.x + plot.legendAt.x * area.width, y: area.y + plot.legendAt.y * area.height } : null;
   const legendAt = (corner: "right" | "left", edge: "top" | "bottom" = "top") => (plot.legend && legendRows.length ? legendItems(legendRows, area, k, line, measure, text, layout.legendShift, corner, edge, free) : []);
@@ -452,8 +564,11 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
     const other = legendAt("left");
     if (other[0]?.kind === "rect" && covered(other[0], data, markers) < covered(legend[0], data, markers)) legend = other;
     // Still over the data: a step more of an automatic Y axis' range above it, up to two, as a chart leaves headroom.
-    if (legend[0]?.kind === "rect" && covered(legend[0], data, markers) > 0 && headroom < 2 && (plot.yAxis.max === null || (y2s && !y2s.linked && plot.y2Axis.max === null))) {
-      return plotScene(plot, sources, plainMeasure, nudge, headroom + 1);
+    // Only an automatic axis with series on it is raised, so a retry that would change nothing is not made; the series
+    // and their fits are read once and kept for it.
+    const raisable = (plot.yAxis.max === null && drawn.some((item) => item.series.axis === "y")) || (!!y2s && !y2s.linked && plot.y2Axis.max === null && drawn.some((item) => item.series.axis === "y2"));
+    if (legend[0]?.kind === "rect" && headroom < 2 && raisable && covered(legend[0], data, markers) > 0) {
+      return plotScene(plot, sources, plainMeasure, nudge, headroom + 1, look, known);
     }
   }
   // Without a backing, the white is left out and the data shows through.
@@ -464,11 +579,14 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
   items.push(...labels.items);
   targets.push(...labels.targets);
   if (legend[0]?.kind === "rect") targets.push({ part: { kind: "legend" }, box: { x: legend[0].x, y: legend[0].y, width: legend[0].width, height: legend[0].height } });
+  const notes = plot.annotations ?? [], notePen = { area, x: xs, y: ys, k, measure, text };
+  items.push(...annotationItems(notes, notePen));
+  targets.push(...annotationTargets(notes, notePen));
   const message = !plot.series.length || (!drawn.length && problems.length)
     ? { text: !plot.series.length ? "Choose cells to plot" : plot.series.length === 1 ? problems[0].reason.replace(/\.$/, "") : "No series to draw", x: area.x + area.width / 2, y: area.y + area.height / 2, size: textSize }
     : null;
   const backing = legend[0]?.kind === "rect" ? { x: legend[0].x, y: legend[0].y, width: legend[0].width, height: legend[0].height } : null;
-  return { width: box.width, height: box.height, items, message, layout, legend: backing, headroom, targets: sortTargets(targets) };
+  return { width: box.width, height: box.height, items, message, layout, legend: backing, headroom, targets: sortTargets(targets), areaProblems: shades.problems };
 }
 
 /** How a series is placed in the plot area: its X and Y scales in content pixels, the area, the scale and frame width. */
@@ -476,6 +594,10 @@ interface Pen {
   X(value: number): number; V(value: number): number;
   area: { x: number; y: number; width: number; height: number }; k: number; line: number;
   within(px: number, py: number): boolean;
+  /** Whether a point has a place on its axes, not inside a hidden break, so that it has a marker, a callout and can be pointed at (absent: always). */
+  shown?(x: number, y: number): boolean;
+  /** Whether the line from one point to the next passes over a hidden axis break, where it stops (absent: never). */
+  cut?(x0: number, y0: number, x1: number, y1: number): boolean;
   /** A column series' place in its group: its offset from the X value and width, and the line it stands on, in pixels. */
   bar?: { offset: number; width: number; base: number };
 }
@@ -488,13 +610,16 @@ interface Pen {
  */
 function seriesItems(series: PaintedSeries, points: SeriesData, pen: Pen): { under: SceneItem[]; markers: SceneItem | null } {
   const { X, V, area, k, line } = pen;
-  const finite: [number, number][] = [], ops: PathOp[] = [];
+  const finite: [number, number][] = [], marked: [number, number][] = [], ops: PathOp[] = [];
   let run: [number, number][] = [];
-  const close = () => { ops.push(...connectOps(run, series.connect)); run = []; };
+  // Appended one by one: spreading a run of 100 000 points into push overflows the call stack.
+  const close = () => { for (const op of connectOps(run, series.connect)) ops.push(op); run = []; };
   for (let i = 0; i < points.xs.length; i++) {
     const point: [number, number] = [X(points.xs[i]), V(points.ys[i])];
     if (!Number.isFinite(point[0]) || !Number.isFinite(point[1])) { close(); continue; }
+    if (i > 0 && pen.cut?.(points.xs[i - 1], points.ys[i - 1], points.xs[i], points.ys[i])) close();
     finite.push(point);
+    if (!pen.shown || pen.shown(points.xs[i], points.ys[i])) marked.push(point);
     run.push(point);
   }
   close();
@@ -515,7 +640,7 @@ function seriesItems(series: PaintedSeries, points: SeriesData, pen: Pen): { und
     if (bars.length) under.push({ kind: "path", ops: bars, stroke: { colour: series.colour, width: Math.max(line, series.lineWidth * 0.75 * PT * k), dash: [] }, cap: "butt", join: "miter" });
   }
   if (hasLine(series.kind) && ops.length) under.push({ kind: "path", ops, stroke: seriesStroke(series, k), cap: "butt", join: "round" });
-  const shown = finite.filter(([px, py]) => pen.within(px, py));
+  const shown = marked.filter(([px, py]) => pen.within(px, py));
   const own = (item: SceneItem): SceneItem => ({ ...item, series: series.id } as SceneItem);
   return { under: under.map(own), markers: hasSymbol(series.kind) && shown.length ? own(symbolsItem(series, shown, k, line)) : null };
 }
@@ -529,7 +654,7 @@ function seriesTarget(series: PlotSeries, points: SeriesData, pen: Pen): PlotTar
   let run = 0, open = false;
   for (let i = 0; i < points.xs.length; i++) {
     const px = pen.X(points.xs[i]), py = pen.V(points.ys[i]);
-    if (!Number.isFinite(px) || !Number.isFinite(py) || !pen.within(px, py)) { if (open) run++; open = false; continue; }
+    if (!Number.isFinite(px) || !Number.isFinite(py) || !pen.within(px, py) || (pen.shown && !pen.shown(points.xs[i], points.ys[i]))) { if (open) run++; open = false; continue; }
     open = true;
     const bar = pen.bar ? { x: px + shift - pen.bar.width / 2, y: Math.min(py, pen.bar.base), width: pen.bar.width, height: Math.abs(py - pen.bar.base) } : undefined;
     found.push({ x: px + shift, y: py, index: i, run, ...(bar ? { bar } : {}) });
@@ -547,6 +672,7 @@ function fitItem(series: PaintedSeries, own: SeriesFit, fit: FitResult, pen: Pen
   for (let i = 0; i < fit.xs.length; i++) {
     const px = pen.X(fit.xs[i]), py = pen.V(fit.ys[i]);
     if (!Number.isFinite(px) || !Number.isFinite(py)) { open = false; continue; }
+    if (i > 0 && pen.cut?.(fit.xs[i - 1], fit.ys[i - 1], fit.xs[i], fit.ys[i])) open = false;
     ops.push({ op: open ? "L" : "M", x: px, y: py });
     open = true;
   }
@@ -571,10 +697,10 @@ function roundUp(value: number): number {
  * colour, about a dashed zero line, framed under the plot area on the same x; its Y axis is symmetric about zero, with
  * ticks at its ends and at zero, and the bottom axis' ticks below it.
  */
-function residualItems(panel: { x: number; y: number; width: number; height: number }, X: (value: number) => number, xTicks: { major: number[]; minor: number[] },
+function residualItems(panel: { x: number; y: number; width: number; height: number }, X: (value: number) => number, xTicks: { major: number[]; minor: number[] }, marks: Record<"x" | "y", { major: TickMark; minor: TickMark }>,
   fits: readonly { series: PaintedSeries; fit: SeriesFit; result: FitResult }[], layout: PlotLayout, k: number, line: number, ink: Stroke, size: number, measure: MeasureText,
   text: (value: string, x: number, y: number, size: number, anchor: "start" | "middle" | "end", rotate?: number) => SceneItem): SceneItem[] {
-  const s = PLOT_STYLE, major = s.majorTickPt * PT * k, minor = s.minorTickPt * PT * k, out = s.majorTick === "cross" ? major : 0;
+  const s = PLOT_STYLE, major = s.majorTickPt * PT * k, minor = s.minorTickPt * PT * k;
   const reach = roundUp(Math.max(0, ...fits.flatMap(({ result }) => result.residuals!.map((point) => Math.abs(point.residual)).filter(Number.isFinite))));
   const left = panel.x, right = panel.x + panel.width, top = panel.y, bottom = panel.y + panel.height;
   const V = (value: number) => top + panel.height / 2 - (value / reach) * (panel.height / 2);
@@ -588,9 +714,11 @@ function residualItems(panel: { x: number; y: number; width: number; height: num
   items.push({ kind: "path", ops: [{ op: "M", x: left, y: top }, { op: "L", x: right, y: top }, { op: "L", x: right, y: bottom }, { op: "L", x: left, y: bottom }, { op: "Z" }], stroke: ink, crisp: true, cap: "square", join: "miter" });
   const ticks: PathOp[] = [];
   const tick = (x1: number, y1: number, x2: number, y2: number) => ticks.push({ op: "M", x: x1, y: y1 }, { op: "L", x: x2, y: y2 });
-  for (const value of xTicks.major) if (X(value) >= left - 0.5 && X(value) <= right + 0.5) tick(X(value), bottom - major, X(value), bottom + out);
-  for (const value of xTicks.minor) if (X(value) >= left - 0.5 && X(value) <= right + 0.5) tick(X(value), bottom - minor, X(value), bottom);
-  for (const value of [-reach, 0, reach]) tick(left + major, V(value), left - out, V(value));
+  const xTick = (value: number, length: number, mark: TickMark) => { const r = tickReach(mark, length); if (mark !== "none" && X(value) >= left - 0.5 && X(value) <= right + 0.5) tick(X(value), bottom - r.inside, X(value), bottom + r.outside); };
+  for (const value of xTicks.major) xTick(value, major, marks.x.major);
+  for (const value of xTicks.minor) xTick(value, minor, marks.x.minor);
+  const yr = tickReach(marks.y.major, major);
+  if (marks.y.major !== "none") for (const value of [-reach, 0, reach]) tick(left + yr.inside, V(value), left - yr.outside, V(value));
   items.push({ kind: "path", ops: ticks, stroke: ink, crisp: true, cap: "butt", join: "miter" });
   for (const value of [-reach, 0, reach]) items.push(text(tickLabel(value, reach), layout.yLabelsRight, V(value), size, "end"));
   if (layout.yTitle) {
@@ -663,8 +791,8 @@ function labelItems(series: PlotSeries, points: SeriesData, pen: Pen, measure: M
   const s = PLOT_STYLE, size = s.textPt * PT * textScale(pen.k), items: SceneItem[] = [];
   const offset = (hasSymbol(series.kind) ? (series.symbolSize * PT * pen.k) / 2 : 0) + s.tickGapPt * PT * pen.k;
   for (let i = 0; i < points.xs.length; i++) {
-    const label = (points.labels?.[i] ?? "").trim(), px = pen.X(points.xs[i]), py = pen.V(points.ys[i]);
-    if (!label || !Number.isFinite(px) || !Number.isFinite(py) || !pen.within(px, py)) continue;
+    const label = (points.labels?.[i] ?? "").trim(), px = pen.X(points.xs[i]) + (pen.bar?.offset ?? 0), py = pen.V(points.ys[i]);
+    if (!label || !Number.isFinite(px) || !Number.isFinite(py) || !pen.within(px, py) || (pen.shown && !pen.shown(points.xs[i], points.ys[i]))) continue;
     const fits = px + offset + measure(label, size / PT).width <= pen.area.x + pen.area.width;
     items.push(fits ? text(label, px + offset, py, size, "start") : text(label, px - offset, py, size, "end"));
   }
@@ -687,7 +815,7 @@ function calloutItems(series: PlotSeries, points: SeriesData, pen: Pen, sources:
   const reach = (hasSymbol(series.kind) ? (series.symbolSize * PT * pen.k) / 2 : 0) + s.tickGapPt * PT * pen.k + size / 2;
   for (let i = 0; i < points.xs.length; i++) {
     const kind = calloutAt(series, i), px = pen.X(points.xs[i]) + (pen.bar?.offset ?? 0), py = pen.V(points.ys[i]);
-    if (!kind || !Number.isFinite(px) || !Number.isFinite(py) || !pen.within(px, py)) continue;
+    if (!kind || !Number.isFinite(px) || !Number.isFinite(py) || !pen.within(px, py) || (pen.shown && !pen.shown(points.xs[i], points.ys[i]))) continue;
     const label = (points.labels?.[i] ?? "").trim();
     if (kind === "label" && label && points.labels) continue;
     const value = kind === "xy" ? `(${xText(i)}, ${yText(i)})` : kind === "label" && label ? label : `${yText(i)}${unit ? ` ${unit}` : ""}`;
@@ -701,8 +829,8 @@ function calloutItems(series: PlotSeries, points: SeriesData, pen: Pen, sources:
   return items;
 }
 
-/** A row of the legend: a series, or one of its fits drawn as its line. */
-interface LegendRow { name: string; series: PaintedSeries; fit?: SeriesFit }
+/** A row of the legend: a series, one of its fits drawn as its line, or a shaded area with a sample of it. */
+type LegendRow = { name: string; series: PaintedSeries; fit?: SeriesFit; shade?: undefined } | { name: string; shade: ShadedArea; plot: ProjectPlot }
 
 /**
  * The legend in the plot area's top-right corner, without a border: each series' sample and its name, on the paper's
@@ -715,7 +843,7 @@ function legendItems(rows: readonly LegendRow[], area: { x: number; y: number; w
   const s = PLOT_STYLE, pad = s.legendInsetPt * PT * k, sample = 16.5 * PT * k, gap = s.tickGapPt * PT * k;
   const inks = rows.map((row) => measure(row.name, s.textPt * textScale(k)));
   const shared: TextInk = { width: Math.max(...inks.map((ink) => ink.width)), ascent: Math.max(...inks.map((ink) => ink.ascent)), descent: Math.max(...inks.map((ink) => ink.descent)) };
-  const marker = Math.max(...rows.map(({ series, fit }) => (!fit && hasSymbol(series.kind) ? series.symbolSize * PT * k : 0)));
+  const marker = Math.max(...rows.map((row) => (!row.shade && !row.fit && hasSymbol(row.series.kind) ? row.series.symbolSize * PT * k : 0)));
   const rowInk = Math.max(inkHeight(shared), marker), pitch = rowInk + gap;
   const width = shared.width + gap + sample;
   // Placed by hand, `free` is its backing's top-left corner.
@@ -729,8 +857,14 @@ function legendItems(rows: readonly LegendRow[], area: { x: number; y: number; w
     kind: "rect", x: backLeft, y: backTop, fill: s.paper,
     width: Math.min(inside.right, right + gap) - backLeft, height: Math.min(inside.bottom, top + pitch * rows.length - gap + gap) - backTop,
   }];
-  rows.forEach(({ series, fit, name }, index) => {
-    const y = top + rowInk / 2 + pitch * index;
+  rows.forEach((row, index) => {
+    const { name } = row, y = top + rowInk / 2 + pitch * index;
+    if (row.shade) {
+      const height = inkHeight(shared);
+      items.push(...areaSample(row.shade, row.plot, { x: left, y: y - height / 2, width: sample, height }, k), text(name, left + sample + gap, y, s.textPt * PT * textScale(k), "start", 0, shared));
+      return;
+    }
+    const { series, fit } = row;
     if (fit) {
       items.push({ kind: "path", ops: [{ op: "M", x: left, y }, { op: "L", x: left + sample, y }], stroke: fitStroke(series, fit, k, line), cap: "butt", join: "round" });
       items.push(text(name, left + sample + gap, y, s.textPt * PT * textScale(k), "start", 0, shared));
@@ -749,6 +883,89 @@ function legendItems(rows: readonly LegendRow[], area: { x: number; y: number; w
 const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const n = (value: number) => String(Number(value.toFixed(3)));
 
+// MARK: axis breaks
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * How a line between two points is cut by hidden breaks of its X axis, where it has no values; undefined when it has
+ * none. A line that rises through a hidden break of its Y axis (a tall peak) is drawn, and the plot area's clip leaves
+ * the break's band out of it, so that both its foot and its top are seen.
+ */
+function cutBy(xs: AxisScale, _ys: AxisScale): Pen["cut"] {
+  if (!xs.pieces) return undefined;
+  return (x0, _y0, x1) => crossesHidden(xs, x0, x1);
+}
+
+/** The boxes of a plot area that show data, between the hidden breaks of its X and Y axes; null when none has one. */
+function breakParts(area: Box, xAxes: readonly (AxisScale | null)[], yAxes: readonly (AxisScale | null)[]): Box[] | null {
+  if (![...xAxes, ...yAxes].some((scale) => scale?.pieces?.some((item) => item.kind === "hidden"))) return null;
+  const meet = (axes: readonly (AxisScale | null)[]) => axes.reduce<[number, number][]>((spans, scale) => spans.flatMap(([a, b]) =>
+    shownSpans(scale).map(([c, d]): [number, number] => [Math.max(a, c), Math.min(b, d)]).filter(([c, d]) => d > c)), [[0, 1]]);
+  return meet(xAxes).flatMap(([x0, x1]) => meet(yAxes).map(([y0, y1]) => ({
+    x: area.x + x0 * area.width, y: area.y + (1 - y1) * area.height, width: (x1 - x0) * area.width, height: (y1 - y0) * area.height,
+  })));
+}
+
+/** The bands of a plot area across its axes' squeezed breaks, each with the colour its data is drawn in there. */
+function squeezedBands(area: Box, axes: readonly (readonly [AxisScale | null, "x" | "y"])[]): { box: Box; colour: string }[] {
+  return axes.flatMap(([scale, axis]) => (scale?.pieces ?? []).filter((item) => item.kind === "squeezed").map((item) => ({
+    colour: item.at?.colour ?? SQUEEZED_GREY,
+    box: axis === "x" ? { x: area.x + item.start * area.width, y: area.y, width: (item.end - item.start) * area.width, height: area.height }
+      : { x: area.x, y: area.y + (1 - item.end) * area.height, width: area.width, height: (item.end - item.start) * area.height },
+  })));
+}
+const SQUEEZED_GREY = "#9a9a9a";
+
+/** A scene item in one colour: its line and its fill. */
+function recoloured(item: SceneItem, colour: string): SceneItem {
+  if (item.kind === "clip") return { ...item, items: item.items.map((each) => recoloured(each, colour)) };
+  if (item.kind === "text") return { ...item, colour };
+  return { ...item, ...(item.fill && item.fill !== "none" ? { fill: colour } : {}), ...(item.stroke ? { stroke: { ...item.stroke, colour } } : {}) } as SceneItem;
+}
+
+/**
+ * A break mark's size in points and its slant: slashes stand `half` either side of the frame at `angle` degrees from it
+ * (the same on every side), `apart` from each other.
+ */
+export const BREAK_MARK_PT = { half: 2.5, apart: 3, angle: 65 } as const;
+
+/**
+ * The plot area's frame with its axes' breaks marked on both sides, each mark centred on its break and the same size on
+ * every axis whatever the break's gap, so that the X and Y axes' marks match: two parallel slashes at BREAK_MARK_PT.angle with the
+ * side open between them, a zigzag of strokes at that angle, or a short opening; null when no axis has a marked break, so that the
+ * frame is drawn as it always was.
+ */
+function breakFrame(area: Box, sides: Record<"bottom" | "top" | "left" | "right", AxisScale | null>, k: number, line: number): PathOp[] | null {
+  const marks = (scale: AxisScale | null) => (scale?.pieces ?? []).filter((item) => item.at && item.at.mark !== "none");
+  if (!Object.values(sides).some((scale) => marks(scale).length)) return null;
+  const ops: PathOp[] = [], h = BREAK_MARK_PT.half * PT * k, d = h / Math.tan((BREAK_MARK_PT.angle * Math.PI) / 180), apart = BREAK_MARK_PT.apart * PT * k;
+  const left = area.x, right = area.x + area.width, top = area.y, bottom = area.y + area.height;
+  // Each side as a run along u (in pixels, `sign` the way the axis rises), `off` across it; `at` turns (u, off) into a
+  // point, so that one walk marks all four sides, and the same (u, off) slant reads "/" on each of them.
+  const side = (scale: AxisScale | null, from: number, length: number, at: (u: number, off: number) => { x: number; y: number }) => {
+    const sign = Math.sign(length), to = (fraction: number) => from + fraction * length;
+    const move = (p: { x: number; y: number }) => ops.push({ op: "M", ...p }), draw = (p: { x: number; y: number }) => ops.push({ op: "L", ...p });
+    let u = from;
+    for (const item of marks(scale)) {
+      const middle = (to(item.start) + to(item.end)) / 2, mark = item.at!.mark;
+      // The opening: the slashes' distance apart, a zigzag's width, or the gap's.
+      const open = (mark === "zigzag" ? 4 * d : apart) / 2, a = middle - sign * open, b = middle + sign * open;
+      move(at(u, 0)); draw(at(a, 0));
+      if (mark === "slash") for (const p of [a, b]) { move(at(p - sign * d, h)); draw(at(p + sign * d, -h)); }
+      if (mark === "zigzag") { move(at(a, 0)); draw(at(a + sign * d, -h)); draw(at(a + sign * 3 * d, h)); draw(at(b, 0)); }
+      u = b;
+    }
+    move(at(u, 0)); draw(at(to(1), 0));
+  };
+  side(sides.bottom, left, area.width, (u, off) => ({ x: u, y: bottom + off }));
+  side(sides.top, left, area.width, (u, off) => ({ x: u, y: top + off }));
+  side(sides.left, bottom, -area.height, (u, off) => ({ x: left - off, y: u }));
+  side(sides.right, bottom, -area.height, (u, off) => ({ x: right - off, y: u }));
+  void line;
+  return ops;
+}
+
 function pathData(ops: readonly PathOp[]): string {
   return ops.map((op) => op.op === "Z" ? "Z" : op.op === "C" ? `C${n(op.x1)} ${n(op.y1)} ${n(op.x2)} ${n(op.y2)} ${n(op.x)} ${n(op.y)}` : op.op === "circle"
     ? `M${n(op.x - op.r)} ${n(op.y)}a${n(op.r)} ${n(op.r)} 0 1 0 ${n(op.r * 2)} 0a${n(op.r)} ${n(op.r)} 0 1 0 ${n(-op.r * 2)} 0Z`
@@ -763,7 +980,7 @@ function strokeAttributes(stroke: Stroke | undefined): string {
 function svgItems(items: readonly SceneItem[], clips: { count: number }): string[] {
   return items.flatMap((item): string[] => {
     if (item.kind === "rect") return [`<rect x="${n(item.x)}" y="${n(item.y)}" width="${n(item.width)}" height="${n(item.height)}" fill="${item.fill ?? "none"}"${strokeAttributes(item.stroke)}/>`];
-    if (item.kind === "path") return [`<path d="${pathData(item.ops)}" fill="${item.fill ?? "none"}"${strokeAttributes(item.stroke)} stroke-linecap="${item.cap}" stroke-linejoin="${item.join}"/>`];
+    if (item.kind === "path") return [`<path d="${pathData(item.ops)}" fill="${item.fill ?? "none"}"${strokeAttributes(item.stroke)} stroke-linecap="${item.cap}" stroke-linejoin="${item.join}"${item.opacity === undefined ? "" : ` opacity="${n(item.opacity)}"`}/>`];
     if (item.kind === "text") {
       const family = escapeXml(item.family.replace(/"/g, "'"));
       const turn = item.rotate ? ` rotate(${item.rotate})` : "";
@@ -774,8 +991,8 @@ function svgItems(items: readonly SceneItem[], clips: { count: number }): string
       }
       return [`<text transform="translate(${n(item.x)} ${n(item.y)})${turn}" y="${n(item.dy)}" font-family="${family}" font-size="${n(item.size)}" text-anchor="${item.anchor}" fill="${item.colour}">${escapeXml(item.text)}</text>`];
     }
-    const id = `clip${++clips.count}`;
-    return [`<clipPath id="${id}"><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(item.width)}" height="${n(item.height)}"/></clipPath>`, `<g clip-path="url(#${id})">`, ...svgItems(item.items, clips), "</g>"];
+    const id = `clip${++clips.count}`, boxes = item.parts ?? [item];
+    return [`<clipPath id="${id}">${boxes.map((box) => `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}"/>`).join("")}</clipPath>`, `<g clip-path="url(#${id})">`, ...svgItems(item.items, clips), "</g>"];
   });
 }
 

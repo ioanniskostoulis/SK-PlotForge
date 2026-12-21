@@ -18,7 +18,7 @@
 | Readers | `image-format`, `png`, `tiff`, `orientation`, `delimited`, `xlsx`, `data`, `table`, `number-format` |
 | Images | `raster`, `steps`, `filters`, `arithmetic`, `calculator`, `colour`, `threshold`, `phases`, `binary`, `crop`, `display`, `overlay` |
 | Measurement | `calibration`, `roi`, `coordinates`, `measure`, `density`, `profile` |
-| Plots | `plot`, `plot-parts`, `plot-text`, `plot-scene`, `plot-template`, `axis-link`, `fits`, `nonlinear`, `fit-expression`, `ranges` |
+| Plots | `plot`, `plot-parts`, `plot-text`, `plot-scene`, `plot-template`, `annotations`, `areas`, `axis-link`, `fits`, `nonlinear`, `fit-expression`, `ranges` |
 | Work surface and worksheets | `layout`, `sheet-layout`, `sheet-selection` |
 | Documents and export | `project`, `export`, `settings-layers`, `checksum`, `paths` |
 

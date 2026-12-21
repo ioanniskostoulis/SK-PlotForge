@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateRawSync, inflateSync } from "node:zlib";
 import test from "node:test";
-import { ownParts, partsProblems, type InspectorParts } from "forge-shell/app/parts";
+import { ownParts, partsProblems, type InspectorParts, type RowPart } from "forge-shell/app/parts";
 import {
-  columnSettings, DEFAULT_READ, decodeImage, describeData, describeImage, newPhase, FIT_KINDS, newFit, newPlot, newProjectData, newProjectImage, newStep, readData, STEP_TYPES, workingShape,
+  columnSettings, DEFAULT_READ, decodeImage, hasOrder, isSmoothing, newBreak, describeData, describeImage, newPhase, FIT_KINDS, newFit, newPlot, newProjectData, newProjectImage, newStep, readData, STEP_TYPES, workingShape,
   type AxisLink, type CellRange, type FitKind, type ProjectData, type StepType,
 } from "../../source/engine";
 import { Inspector, type InspectorHost } from "../../source/app/inspector";
@@ -142,6 +142,18 @@ test("a plot lists its parts, and each part chosen has no problem", async () => 
   assert.ok(cells.every((row) => row.part === "text" && row.spec.onFocus && row.spec.onBlur), "and report the focus they take and give up");
 });
 
+test("an axis' Properties keep its title, scale and range in view; how its labels read is open, its ticks and breaks folded", async () => {
+  const { doc, plotId } = await plotDocument(null);
+  doc.plotPart = { plotId, part: { kind: "axis", axis: "x" } };
+  const list = parts(doc), properties = list.sections.find((section) => section.properties)!;
+  const labelOf = (row: (typeof properties.rows)[number]) => (row.part === "value" || row.part === "dropdown" || row.part === "text" ? row.spec.label : row.part);
+  assert.deepEqual(properties.rows.map(labelOf).filter((label) => typeof label === "string" && /^[A-Z]/.test(label)), ["Title", "Scale", "Min", "Max", "Step"]);
+  const groups = properties.groups ?? [];
+  assert.deepEqual(groups.map((group) => [group.title, group.folded]), [["Labels", undefined], ["Ticks", true], ["Breaks", true]]);
+  assert.deepEqual(groups[1].rows.map(labelOf), ["Minor step", "Major ticks", "Minor ticks"]);
+  assert.ok(groups[0].rows.some((row) => labelOf(row) === "Format") && groups[0].rows.some((row) => labelOf(row) === "Label angle"));
+});
+
 test("a linked secondary axis of every kind, and one whose link does not hold, has parts without problems", async () => {
   const links: AxisLink[] = [{ kind: "power", factor: 1000, exponent: -2 }, { kind: "reciprocal", factor: 2 }, { kind: "factor-offset", factor: 2, offset: 1 },
     { kind: "composition", masses: [63.546, 26.982], to: "at" }, { kind: "formula", text: "1000/x^2" }, { kind: "formula", text: "x^2" }];
@@ -163,14 +175,87 @@ test("a linked secondary axis of every kind, and one whose link does not hold, h
   }
 });
 
-test("every kind of fit chosen has no problem, however many parameters it has", async () => {
+test("every kind of fit chosen opens two sections, Properties and Fit, with Start values and Look folded, however many parameters it has", async () => {
   for (const kind of FIT_KINDS) {
-    const { doc, plotId } = await plotDocument(kind);
-    doc.plotPart = { plotId, part: { kind: "fit", of: "s1", fit: "f1" } };
-    const list = parts(doc);
-    assert.deepEqual(partsProblems(list), [], kind);
-    assert.ok(list.sections.some((section) => section.key === "model"), kind);
+    for (const order of hasOrder(kind) && kind !== "savitzky-golay" ? [2, 6] : [null]) {
+      const { doc, plotId } = await plotDocument(kind);
+      if (order) doc.edit((project) => { project.plots[0].series[0].fits[0].order = order; });
+      doc.plotPart = { plotId, part: { kind: "fit", of: "s1", fit: "f1" } };
+      const list = parts(doc), name = `${kind} ${order ?? ""}`;
+      assert.deepEqual(partsProblems(list), [], name);
+      const shown = list.sections.filter((section) => section.place === "properties" && !section.folded);
+      assert.deepEqual(shown.map((section) => section.title), ["Properties", "Fit"], name);
+      const fit = shown[1], groups = (fit.groups ?? []).map((group) => [group.title, group.folded ?? false]);
+      // A sum of six Gaussians has 19 parameters: their start values are a folded section after Fit.
+      const apart = list.sections.find((section) => section.key === "fit-starts");
+      assert.equal(!!apart?.folded, kind === "gaussians" && order === 6, name);
+      assert.deepEqual(groups, isSmoothing(kind) || apart ? [["Look", true]] : [["Start values", true], ["Look", true]], name);
+      const look = fit.groups!.find((group) => group.title === "Look")!, labels = look.rows.map((row) => (row.part === "dropdown" || row.part === "check" ? row.spec.label : row.part === "dataColour" ? row.row.label : row.part));
+      for (const wanted of ["Colour", "Width", "Dash", "Show in legend", ...(isSmoothing(kind) ? [] : ["Show on plot", "Format", "Show R²", "Place", "Back"])]) assert.ok(labels.includes(wanted), `${name}: ${wanted} in Look`);
+    }
   }
+});
+
+test("a fit's parameters and statistics are one list, and each parameter's start and hold are in Start values", async () => {
+  const { doc, plotId } = await plotDocument("linear");
+  doc.plotPart = { plotId, part: { kind: "fit", of: "s1", fit: "f1" } };
+  const fit = parts(doc).sections.find((section) => section.key === "fit")!;
+  const results = fit.rows.filter((row) => row.part === "list");
+  assert.equal(results.length, 1, "one list");
+  const names = results[0].part === "list" ? results[0].spec.items.map((item) => item.name) : [];
+  assert.deepEqual(names.slice(-5), ["R²", "Adjusted R²", "SSE", "RMSE", "Points"]);
+  assert.equal(names.length, 7, "two parameters, then the statistics");
+  const starts = fit.groups!.find((group) => group.key === "fit-starts")!.rows.map((row) => (row.part === "check" ? row.spec.label : row.part === "value" || row.part === "text" ? row.spec.label : row.part));
+  assert.equal(starts.filter((label) => typeof label === "string" && label.startsWith("Hold ")).length, 2);
+});
+
+test("an axis' breaks are one folded Breaks group with Add break and each break's settings", async () => {
+  const { doc, plotId } = await plotDocument(null);
+  doc.plotPart = { plotId, part: { kind: "axis", axis: "y" } };
+  const breaks = () => {
+    const list = parts(doc);
+    assert.deepEqual(partsProblems(list), []);
+    const properties = list.sections.find((section) => section.properties)!;
+    assert.ok(!properties.rows.some((row) => row.part === "buttons" && row.buttons.some((button) => button.label === "Add break")), "Add break is not among the axis' rows");
+    return properties.groups!.find((group) => group.key === "axis-breaks")!;
+  };
+  const labelsOf = (rows: readonly RowPart[]) => rows.map((row) => (row.part === "buttons" ? row.buttons.map((button) => button.label).join(" ") : row.part === "dropdown" || row.part === "text" || row.part === "value" ? row.spec.label : row.part));
+  const none = breaks();
+  assert.deepEqual([none.title, none.folded, labelsOf(none.rows)], ["Breaks", true, ["Add break"]]);
+  doc.edit((project) => { project.plots[0].yAxis.breaks = [newBreak(3, 4)]; });
+  const one = labelsOf(breaks().rows);
+  for (const wanted of ["Add break", "From", "To", "Mark", "Gap", "Data inside", "Step after", "Up Down Remove"]) assert.ok(one.includes(wanted), wanted);
+  doc.edit((project) => { project.plots[0].yAxis.breaks = [newBreak(3, 4), newBreak(5, 6), newBreak(6.5, 7)]; });
+  const three = breaks();
+  assert.equal(labelsOf(three.rows).filter((label) => label === "Up Down Remove").length, 3, "every break has its rows");
+  const add = three.rows[0];
+  assert.ok(add.part === "buttons" && add.buttons[0].disabled, "three breaks are the most offered");
+});
+
+test("rarely changed rows are popover groups: the image's file details and the plot's template and batch", async () => {
+  const { doc } = await shownDocument("grey-5x3.png");
+  const image = parts(doc).sections.find((section) => section.key === "subject")!;
+  const file = image.groups!.find((group) => group.key === "file")!;
+  assert.ok(file.popover?.summary.includes("PNG"), file.popover?.summary);
+  const plotted = await plotDocument(null);
+  const plot = parts(plotted.doc).sections.find((section) => section.properties)!;
+  const batch = plot.groups!.find((group) => group.key === "batch")!;
+  assert.equal(batch.popover?.summary, "1 template");
+  assert.deepEqual(plot.groups!.filter((group) => !group.popover).map((group) => [group.title, group.folded]), [["Placement", undefined]]);
+});
+
+test("one fold rule: a part's rows and first group in place open, the rest folded, popovers apart", async () => {
+  const { doc, plotId } = await plotDocument("linear");
+  const chosen = [{ kind: "plot" }, { kind: "axis", axis: "x" }, { kind: "series", series: "s1" }, { kind: "fit", of: "s1", fit: "f1" }] as const;
+  for (const part of chosen) {
+    doc.plotPart = { plotId, part };
+    for (const section of parts(doc).sections) {
+      const inPlace = (section.groups ?? []).filter((group) => !group.popover && group.key !== "fit-look" && group.key !== "fit-starts");
+      assert.deepEqual(inPlace.map((group) => !!group.folded), inPlace.map((_, index) => index > 0), `${part.kind} ${section.title}`);
+    }
+  }
+  doc.plotPart = { plotId, part: { kind: "series", series: "s1" } };
+  assert.deepEqual(parts(doc).sections.find((section) => section.properties)!.groups!.map((group) => group.title), ["Data", "Look", "Fitting"]);
 });
 
 test("the key follows the document's edits and stays the same while nothing changes", () => {
@@ -225,7 +310,11 @@ test("a shown grey image has its Display group and its Threshold step with the h
     const { doc } = await shownDocument("grey-5x3.png", display);
     const list = parts(doc);
     assert.deepEqual(partsProblems(list), []);
-    assert.deepEqual(list.sections.find((section) => section.key === "subject")?.groups?.map((group) => group.title), ["Display", "Placement"]);
+    assert.deepEqual(list.sections.find((section) => section.key === "subject")?.groups?.map((group) => group.title), ["File details", "Display", "Placement"]);
+    const image = list.sections.find((section) => section.key === "subject")!;
+    assert.deepEqual(image.rows.map((row) => (row.part === "info" || row.part === "value" || row.part === "text" ? row.spec.label : row.part)).slice(-1), ["Pixels"], "the image's own rows end with its pixels");
+    assert.ok(image.groups?.[0].popover, "what was read from its file is a popover group");
+    assert.deepEqual(image.groups?.slice(1).map((group) => group.folded), [undefined, true], "Display open, Placement folded");
     assert.deepEqual(ownParts(list), []);
     const threshold = list.sections.flatMap((section) => section.rows).filter((row) => row.part === "graph" || row.part === "list").map((row) => row.part);
     assert.deepEqual(threshold.filter((part) => part === "graph"), ["graph"], "the histogram is a graph part");
@@ -241,4 +330,48 @@ test("a shown colour image has the colour phase's picker and pick size", async (
   const phase = list.sections.find((section) => section.key === "step")?.groups?.find((group) => group.key === "phase");
   assert.ok(phase?.rows.some((row) => row.part === "colour"));
   assert.ok(phase?.rows.some((row) => row.part === "dropdown" && row.row.label === "Pick size"));
+});
+
+test("annotations chosen show their settings, alone and together, and what is changed goes to all of them", async () => {
+  const { doc, plotId } = await plotDocument(null), at = { x: { data: 2 }, y: { frame: 0.5 } };
+  const style = { dash: "solid", width: 1, colour: null } as const;
+  doc.project.plots[0].annotations = [
+    { id: "a1", kind: "text", at, text: "one\ntwo", size: null, angle: 0, colour: null }, { id: "a2", kind: "text", at: { x: { data: 3 }, y: { frame: 0.5 } }, text: "three", size: 12, angle: 90, colour: "#3366CC" },
+    { id: "a3", kind: "arrow", from: at, to: { x: { data: 3 }, y: { data: 4 } }, style: { ...style, end: "filled" } }, { id: "a4", kind: "line", from: at, to: at, style: { ...style, dash: "dashed" } },
+  ];
+  const edits = new Inspector({ setAttribute() {}, addEventListener() {}, scrollTop: 0, querySelector: () => null } as unknown as HTMLElement,
+    new Proxy(host, { get: (target, name) => (name === "editPlot" ? (_id: string, change: (plot: unknown) => void) => change(doc.plot(plotId)) : Reflect.get(target, name)) }));
+  const shown = (...ids: string[]) => {
+    doc.plotPart = { plotId, part: { kind: "annotation", ids } };
+    const list = edits.parts(doc);
+    assert.deepEqual(partsProblems(list), [], ids.join());
+    assert.deepEqual(ownParts(list), []);
+    const section = list.sections.find((item) => item.properties)!;
+    return { section, rows: [...section.rows, ...(section.groups ?? []).flatMap((group) => group.rows)] };
+  };
+  const labels = (list: ReturnType<typeof shown>["rows"]) => list.map((row) => (row.part === "value" || row.part === "dropdown" ? row.spec.label : row.part));
+  assert.deepEqual(labels(shown("a1").rows), ["Kind", "Line 1", "Line 2", "Size", "Angle", "dataColour", "X held to", "X", "Y held to", "Y"]);
+  assert.deepEqual(shown("a3").section.groups?.map((group) => group.title), ["Look", "Start point", "End point"]);
+  assert.deepEqual(labels(shown("a1", "a3").rows), ["Kind", "dataColour"], "a text and an arrow share their colour");
+  const note = (id: string) => doc.project.plots[0].annotations!.find((item) => item.id === id)!;
+
+  const row = (ids: string[], label: string) => { const found = shown(...ids).rows.find((item) => (item.part === "value" || item.part === "dropdown") && item.spec.label === label)!; return found as any; };
+  const size = row(["a1", "a2"], "Size").spec;
+  assert.equal(size.shownText(size.value), "Mixed");
+  assert.equal(size.onCommit(14), true);
+  assert.equal(size.onCommit(500), false);
+  assert.deepEqual([(note("a1") as any).size, (note("a2") as any).size, (note("a2") as any).angle], [14, 14, 90]);
+  row(["a1"], "Line 2").spec.onCommit("zwei");
+  assert.equal((note("a1") as any).text, "one\nzwei");
+  row(["a1"], "X held to").spec.onChange("frame");
+  assert.ok("frame" in (note("a1") as any).at.x);
+  row(["a1"], "Y").spec.onCommit(25);
+  assert.deepEqual((note("a1") as any).at.y, { frame: 0.25 });
+
+  const line = shown("a3", "a4").rows.find((item) => item.part === "lineStyle")!;
+  assert.ok(line.part === "lineStyle");
+  line.spec.onChange({ ...line.spec.style, width: 3 });
+  assert.deepEqual([(note("a3") as any).style, (note("a4") as any).style], [{ ...style, width: 3, end: "filled" }, { ...style, width: 3, dash: "dashed" }]);
+  row(["a3", "a4"], "Kind").spec.onChange("arrow");
+  assert.deepEqual([note("a4").kind, (note("a4") as any).style.end], ["arrow", "filled"]);
 });

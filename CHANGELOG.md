@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.2.10
+
+- On forge-shell 2.8.6.
+- A second click on a menu's button, such as **Add step** or **Add fit**, closes the menu.
+- The inspector is lighter: a fit shows Properties and one **Fit** section with its results in one list, axis breaks are in a folded **Breaks** group, and an image's **File details** and a plot's **Template and batch** open beside the inspector.
+- Plots have no border, on the work surface or in exports. Their margin, title and axis titles are spaced as in the other Forge apps.
+- **File › Export with options…** (Option + Cmd + E) opens the export window: a preview of the file as it will be written, with its size and options. **File › Export…** writes at once with the options last used. The options are no longer in Settings › Export, which keeps what happens when a file already exists.
+- Plots can be exported without their title, with another margin and with a transparent background.
+- Texts and arrows can be put on images: pick **Arrow** (A) or **Text** (T) and drag or click on the image. They are chosen, moved, turned and styled as on a plot, stay on the same feature when the image is cropped, rotated or flipped, and are exported with Include overlays. Text labels in older documents open as texts and look the same. **Line** on an image still measures.
+- A right-click on a text, arrow or line changes its colour, line, arrowheads or size.
+- Areas of a plot can be shaded: **Shade area** in the inspector, or right-click a series and choose **Shade to**. An area lies between any two edges (a series, a fit, a value, a formula such as `e^x`, or the frame), solid or hatched, with an outline, a label and a legend row. Where the edges cross, the other side can have its own colour or none. In the Terminal: `plot area`.
+- An axis can have breaks: choose the axis and use **Add break**. Each break leaves a stretch of values out, or squeezes it into a short gap in grey or a colour, and is marked on both sides of the frame with slashes, a zigzag or a gap. The ticks after a break can count in their own step. Lines, fits and shaded areas stop at a hidden break of an X axis; a line rising through a hidden break of a Y axis, such as a tall peak, is drawn with a gap there, also when some of its points fall inside the break, and a shaded area under it is filled below and above the break. Points inside a hidden break have no marker or label. A break affects only the series on its own axis. In the Terminal: `plot break`.
+- Each axis' major and minor ticks can be drawn inside, outside, across the axis or not at all (**Major ticks** and **Minor ticks** in the axis' Properties). Major ticks are across and minor ticks inside by default. In the Terminal: `plot xmajorticks` and `plot xminorticks`.
+- Plots no longer freeze on a break with a very small step, keep their axis whole with many wide breaks, and draw series of hundreds of thousands of points. Labels of side-by-side columns sit on their own column. The top and right sides are marked only at their own axis' breaks, and the frame's corners are whole.
+- The legend on Auto also avoids lines that pass under it between two points.
+- Break marks are smaller and closer together, centred on the break, and drawn at the same steep angle on every axis, so the X and Y marks match.
+- A right-click on a part of a plot that was not chosen opens its menu again, which closed at once when the inspector scrolled.
+- PlotForge keeps its settings, state and drafts in the SK Forge folder, with the other Forge apps; an older folder is moved once. **Settings › General › App data** shows the folder, clears the cache and deletes the app's data, after asking.
+- Lists of choices follow one order: values by size, a fixed set with the most used first, names from A to Z.
+- A region has a style of its own, kept in the project, and a right-click menu with the shell's options: resize, turn, edit nodes, colour, fill, line style and width, rename and delete, with Crop to region, Convert to nodes and Simplify path among them.
+
 ## 2.2.9
 
 - Regions can be reshaped after they are drawn. Click a region to select it, then click it again, or right-click it and choose **Edit shape** or **Edit nodes**; Esc puts the handles away.

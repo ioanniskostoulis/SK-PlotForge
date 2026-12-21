@@ -15,6 +15,7 @@ import {
 } from "../engine";
 import type { PlotDocument } from "./plot-document";
 import { MEASURE_KEY, MEASURE_LABELS } from "./results-view";
+import type { ShapePlace } from "forge-shell/app/shape-style";
 import { regionItems, regionMenu, type RoiViewOptions } from "./roi-view";
 
 export interface MeasureHost {
@@ -30,6 +31,9 @@ export interface MeasureHost {
   selectRoi(roiId: string): void;
   removeRoi(roiId: string): void;
   renameRoi(roiId: string, name: string): void;
+  regionPlace(imageId: string, index: number): ShapePlace;
+  editRoiName(imageId: string, roiId: string): void;
+  roiMenuOpened(imageId: string, roiId: string): void;
   changeRoi(roiId: string, patch: Partial<Roi>): void;
   cropToRegion(roiId: string): void;
   simplifyRegion(roiId: string): void;
@@ -112,7 +116,7 @@ export class MeasurePane {
       ],
       subpanes: [{
         kind: "list", title: "Regions", note: NO_IMAGE, readout: this.count, items: [],
-        menu: (id) => (this.regions ? regionMenu(id, this.regions, () => this.lineBox(id)) : []), onSelect: (id) => this.host.selectRoi(id),
+        menu: (id) => (this.regions ? regionMenu(id, this.regions) : []), onSelect: (id) => this.host.selectRoi(id),
         actions: [
           { id: "remove", label: "Remove", tip: "Remove the selected region; the image is unchanged.", run: () => { if (this.current) this.host.removeRoi(this.current.id); } },
           { id: "crop", label: "Crop to region", tip: "Add a Crop step to the region's bounding box; the regions move with it.", run: () => { if (this.current) this.host.cropToRegion(this.current.id); } },
@@ -187,9 +191,9 @@ export class MeasurePane {
     view.set(regionItems(image), roi?.id ?? null);
   }
 
-  /** The menu of a region of the selected image, as its line here and the region on the work surface show it; `at` is where Rename… opens. */
-  menuOf(doc: PlotDocument, image: ProjectImage, id: string, at: { x: number; y: number }): MenuEntry[] {
-    return regionMenu(id, this.regionOptions(doc, image, image.rois.find((roi) => roi.id === id) ?? null), () => at);
+  /** The menu of a region of the selected image, as its line here and the region on the work surface show it. */
+  menuOf(doc: PlotDocument, image: ProjectImage, id: string): MenuEntry[] {
+    return regionMenu(id, this.regionOptions(doc, image, image.rois.find((roi) => roi.id === id) ?? null));
   }
 
   private regionOptions(doc: PlotDocument, image: ProjectImage, roi: Roi | null): RoiViewOptions {
@@ -197,19 +201,12 @@ export class MeasurePane {
     const result = doc.ready(image.id);
     return {
       image, current: roi, result: result ? result.working : null, scale: scaleAfterSteps(scaleOf(resolved), image.steps),
+      place: (index) => this.host.regionPlace(image.id, index), editName: (id) => this.host.editRoiName(image.id, id), menuOpened: (id) => this.host.roiMenuOpened(image.id, id),
       select: (id) => this.host.selectRoi(id), remove: (id) => this.host.removeRoi(id), rename: (id, name) => this.host.renameRoi(id, name),
       change: (id, patch) => this.host.changeRoi(id, patch), cropTo: (id) => this.host.cropToRegion(id), simplify: (id) => this.host.simplifyRegion(id), convert: (id) => this.host.convertRegion(id), editing: (id) => this.host.isEditing(id), edit: (id, on) => this.host.editRegion(id, on), report: (message) => this.host.report(message, "error"),
     };
   }
 
-  /** Where a region's line is, for the field its Rename… opens under it. */
-  private lineBox(id: string): { x: number; y: number } {
-    const view = this.pane?.subpanes[0];
-    const at = this.regions?.image.rois.findIndex((roi) => roi.id === id) ?? -1;
-    const line = view?.element.querySelectorAll<HTMLElement>(".part-line")[at] ?? view?.element;
-    const box = line?.getBoundingClientRect();
-    return { x: box?.left ?? 0, y: box?.bottom ?? 0 };
-  }
 
   /** The standard's fit stated (its equation, R² and the grey values it covers), the fit's choice and a field per point. */
   private drawDensity(standard: DensityStandard | undefined): void {

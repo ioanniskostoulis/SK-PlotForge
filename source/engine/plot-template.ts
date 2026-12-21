@@ -21,6 +21,9 @@ const lookOf = (series: PlotSeries): SeriesLook => {
 export function plotTemplate(plot: ProjectPlot, name: string): PlotTemplate {
   const copy = structuredClone(plot);
   copy.series = copy.series.map((series) => ({ ...series, x: series.x ? PLACEHOLDER : null, y: PLACEHOLDER, error: null, labels: null }));
+  // Annotations and shaded areas speak of the plot's own data, so a template has none.
+  delete copy.annotations;
+  delete copy.areas;
   return { name: name.trim(), plot: { ...copy, id: "template", name: name.trim(), x: 0, y: 0 } };
 }
 

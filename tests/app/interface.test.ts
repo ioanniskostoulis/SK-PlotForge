@@ -207,6 +207,9 @@ test("Export… is the export block's, before Close in File, on Shift+Cmd+E, ena
   assert.equal(EXPORT_KEY, "CmdOrCtrl+Shift+E");
   // With nothing to export, the block's Export… is greyed.
   assert.equal(file({ ...STATES[0], canExport: false }).find((node) => node.id === "file.export")!.enabled, false);
+  // Export with options… opens the export window; Export… writes with the options last used (OPEN-189).
+  assert.equal(ids.indexOf("file.exportOptions"), ids.indexOf("file.export") + 1);
+  assert.equal(file({ ...STATES[0], canExport: false }).find((node) => node.id === "file.exportOptions")!.enabled, false);
 });
 
 test("Settings… ends File, and Help has no Check for updates…: updates are in Settings › Updates", () => {
@@ -462,7 +465,7 @@ test("the Document menu's Tool submenu checks the current tool, and Remove regio
   const documentMenu = (state: MenuState) => plotMenus(state).find((menu) => menu.label === "Document")!.submenu!;
   const tools = documentMenu({ ...STATES[0], tool: "ellipse" }).find((node) => node.label === "Tool")!.submenu!;
   // The toolbar's order: the pointer, Crop and the region tools, then a plot tool per kind.
-  assert.deepEqual(tools.filter((node) => !node.separator).map((node) => node.label), ["Select", "Crop", "Rectangle", "Ellipse", "Polygon", "Freehand", "Line", "Scatter plot", "Line plot", "Line + symbol plot", "Column plot"]);
+  assert.deepEqual(tools.filter((node) => !node.separator).map((node) => node.label), ["Select", "Crop", "Rectangle", "Ellipse", "Polygon", "Freehand", "Line", "Arrow", "Text", "Scatter plot", "Line plot", "Line + symbol plot", "Column plot"]);
   const plotTools = documentMenu({ ...STATES[0], tool: "plot-column" }).find((node) => node.label === "Tool")!.submenu!;
   assert.deepEqual(plotTools.filter((node) => node.checked).map((node) => node.label), ["Column plot"]);
   assert.deepEqual(tools.filter((node) => node.checked).map((node) => node.label), ["Ellipse"]);
@@ -587,8 +590,7 @@ test("export takes a format for one export; the Export section's tooltips follow
   for (const tip of ["PNG keeps the image's own values and depth; JPEG is 8-bit RGB and lossy.", "The quality of JPEG images and plots, from 1 to 100; 90 keeps fine detail.",
     "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.",
     "What exporting into a folder does when a file is already there: ask, use a new name, or replace it. Originals stay.",
-    "SVG stays a sharp drawing in Word, PowerPoint or Illustrator; PNG and JPEG are pictures at the Resolution below.",
-    "Draw the mask and region outlines into the picture, which is then 8-bit RGB.", "What an export does when its file is already there; originals are never replaced.",
+        "Draw the phases, region outlines, texts and arrows into the picture; a picture with overlays is 8-bit RGB.", "What an export does when its file is already there; originals are never replaced.",
     "The result of the enabled steps; the original is never written."]) assert.deepEqual(checkTipWording(tip), [], tip);
 });
 

@@ -5,14 +5,16 @@
 // `stepAction`). Original images are only read.
 import config from "../../forge.config.json";
 import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
+import { arrangedPairs } from "forge-shell/app/select-control";
+import { appStorage } from "forge-shell/app/app-storage";
 import { createApp, frameStore, type DocumentDraft, type ForgeApp, type FrameSettings, type IncomingFile } from "forge-shell/app/create-app";
 import type { PaneAction } from "forge-shell/app/bottom-tabs";
 import { ABOUT_SECTIONS } from "./about";
 import { consoleTabCommand } from "forge-shell/app/console-tabs";
 import { createTextInputState } from "forge-shell/app/text-input";
 import { exportFiles, type ExportHost, type ExportWindow } from "forge-shell/app/export-files";
-import { existsRow, formatRow, qualityRow, resolutionRow } from "forge-shell/app/export-settings";
-import type { SettingRow } from "forge-shell/app/settings-dialog";
+import { effectiveBackground, existsRow, FIGURE_OPTION_DEFAULTS, figureOptionSections, readFigureOptions, type FigureOptions } from "forge-shell/app/export-settings";
+import type { SettingRow, SettingsSection } from "forge-shell/app/settings-dialog";
 import { numberText } from "forge-shell/app/formats";
 import { defineSettings, type SettingItemDefinition, type SettingsSectionDefinition } from "forge-shell/app/settings-block";
 import { askToSave, askToSaveAll } from "forge-shell/app/dialogs";
@@ -49,7 +51,7 @@ import type { PlotForgeBridge } from "../desktop/plotforge-bridge";
 import {
   basename, crc32, dirname, IMAGE_EXTENSIONS, isImagePath, maxValue, newProjectImage, newStep, parseProject, pixelAt, placeNew, PROJECT_EXTENSION, resultSize,
   serializeProject, stem, traceShapes, workingShape, type PixelValue, type ProjectImage, type Step,
-  addPieces, convertedRoi, turnRoi, type BoxRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, formatArea, formatLength, hullOf, isBox, maskCount, newRoiId, newRoiName, roiArea, roiMask, roiPerimeter, roiProblem, type Roi, type RoiType,
+  addPieces, convertedRoi, turnRoi, type BoxRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, formatArea, formatLength, hullOf, isBox, maskCount, newRoiId, newRoiName, isDefaultStyle, roiArea, roiMask, roiPerimeter, roiProblem, type Roi, type RoiType,
   thresholdProblem, type Threshold, type ThresholdMethod, measureRecord, newResultId, resultsCsv, xyCoordinatesCsv, xyProblem, strictNumber, cellValue, columnHeading, imagePixels, type MeasureKey, type ResultRow,
   BUILT_IN_EXPORT, BUILT_IN_IMAGE, cleanExportSettings, cleanImageSettings, effective, MASK_COLOURS, parseCalibration, resetOverride, setOverride, type ImageSettings,
   EXPORT_FORMATS, EXPORT_FORMAT_LIST, DEFAULT_EXPORT, type ExportOptions, type OverwriteChoice,
@@ -60,30 +62,35 @@ import {
   FILTER_DEFAULTS, FILTER_KINDS, FILTER_VALUES, filterProblem, type FilterKind, maskOperationProblem, type MaskOperationKind, MASK_OPERATION_KINDS, type MaskStep,
   insertIndex, rangeOnly, stepPhases, thresholdStep, type Raster,
   MASK_DISPLAYS, THRESHOLD_METHODS,
-  objectAt, newPhase, phaseNameProblem, type MaskDisplay, type Phase, rangesAround, sampleColour, newLabelId, labelProblem, roiBounds, measureRegion, labelledPeaks, dependencyCycle, CALCULATOR_OPERATIONS, COLOUR_MODELS, MODEL_LIMITS,
+  objectAt, newPhase, phaseNameProblem, type MaskDisplay, type Phase, rangesAround, sampleColour, roiBounds, measureRegion, labelledPeaks, dependencyCycle, CALCULATOR_OPERATIONS, COLOUR_MODELS, MODEL_LIMITS,
   newSheetSize, sheetAxes, SHEET, DATA_FORMAT_LABELS, DEFAULT_READ, DELIMITER_NAMES, describeData, isDataPath, newProjectData, parseRangeInput, readData, ROLE_NAMES, PLOTTED_ROLES, type ColumnRole, type DataReadOptions, type Delimiter, type ProjectData,
   PLOT_KINDS, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, selectionPlan, type RangeRole,
-  newPlot, nextPlotId, pointInfo, pointLines, resolvePlot, seriesName, rangeName, seriesReference, addSeries, namesFromFirstRow, nameProblem, newNamedRange, rangeLabel, sameCells, selectionRanges, cellAt, type SheetSelection, parseReference, applyTemplate, batchPlots, parseTemplate, plotSheet, plotTemplate, templateRecord, type PlotTemplate, newFit, refit, FIT_NAMES, FIT_KINDS, FIT_GROUPS, FIT_WEIGHTS, hasOrder, isSmoothing, fitParameterNames, type FitKind, type FitWeights, type SeriesFit, cellsKey, cellsText, snapValue, columnLetterOf, splitUnit, type CellRange, type DataTable, type NamedRange, PLOT_EXPORT_DEFAULT, PLOT_EXPORT_FORMATS, PLOT_EXPORT_NAMES, type PlotExportFormat, rowsText, selectionEmpty, selectionPairs, selectedColumns, selectionText, columnLetters, PLOT_KIND_NAMES, PLOT_SIZE, setDataPalette, currentDataPalette, AXIS_FORMAT_NAMES, type AxisFormat, axisNumbers, LABEL_ANGLES, type LabelAngle, axisTitle, tickLabel, scaleLabel, type AxisScale, type LineConnect, type LineDash, type PlotKind, type ProjectPlot, type SymbolShape,
-  densityProblem, describeFit, fitDensity, DENSITY_FITS, type DensityStandard, type TextLabel, type ColourModel3, type Range, type CalculatorOperation,
+  newPlot, nextPlotId, pointInfo, pointLines, resolvePlot, seriesName, rangeName, seriesReference, addSeries, namesFromFirstRow, nameProblem, newNamedRange, rangeLabel, sameCells, selectionRanges, cellAt, type SheetSelection, parseReference, applyTemplate, batchPlots, parseTemplate, plotSheet, plotTemplate, templateRecord, type PlotTemplate, newFit, refit, FIT_NAMES, FIT_KINDS, FIT_GROUPS, FIT_WEIGHTS, hasOrder, isSmoothing, fitParameterNames, type FitKind, type FitWeights, type SeriesFit, cellsKey, cellsText, snapValue, columnLetterOf, splitUnit, type CellRange, type DataTable, type NamedRange, PLOT_EXPORT_FORMATS, PLOT_EXPORT_NAMES, type PlotExportFormat, rowsText, selectionEmpty, selectionPairs, selectedColumns, selectionText, columnLetters, PLOT_KIND_NAMES, PLOT_SIZE, setDataPalette, currentDataPalette, AXIS_FORMAT_NAMES, type AxisFormat, axisNumbers, LABEL_ANGLES, type LabelAngle, axisTitle, tickLabel, scaleLabel, type AxisScale, type LineConnect, type LineDash, type PlotKind, type ProjectPlot, type SymbolShape,
+  densityProblem, describeFit, fitDensity, DENSITY_FITS, type DensityStandard, type ColourModel3, type Range, type CalculatorOperation,
   parentPart, parsePart, partName, type PlotPart, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type PlotSeries,
   LEGEND_PLACES, LEGEND_BACKS, type LegendPlace, type LegendBack,
-  BUILT_IN_PLOT_TEXT, cleanPlotText, PLOT_TEXT_SIZES, plotText, setPlotText, type PlotText,
+  BUILT_IN_PLOT_TEXT, cleanPlotText, plotText, setPlotText, type PlotText,
   CALLOUT_NAMES, CALLOUT_TEXTS, calloutAt, setCallout, type CalloutText, pointRow, chosenPoints, swapAxes, linkFromWords, linkProblem, tickListFromText,
   normalAngle, keepTurnedPlace,
+  BREAK_GAP, BREAK_MARK_NAMES, BREAK_MARKS, TICK_MARKS, tickMarks, type TickMark, breakProblem, newBreak, type AxisBreak, AREA_LIMITS, AREA_OPACITY, areaName, newArea, nextAreaId, type AreaEdge, type ShadedArea, annotationName, annotationPlace, annotationsThrough, nextAnnotationId, pictureFrame, picturePen, pictureTextSize, pixelPoint, type PlotAnnotation, type TextAnnotation,
 } from "../engine";
+import { annotationMenu } from "./annotation-view";
+import { edgeFromWord, shadeEntries } from "./area-view";
+import { breakable, nextBreak } from "./break-view";
 import { calibrationSummary, parseUnit, pixelSizeText } from "./calibration-view";
 import { ACTIONS, APP_DEFINED, BLOCKS, ENVIRONMENT, bindItems, WORKSPACE, CATALOG, COMMANDS, FRAME_COMMANDS, ITEM_VERBS, PROFILE, runItemVerb, STEP_ADD_FORMS, STEP_PARAMETERS, valueProblem } from "./commands";
 import { setObjectShadows } from "./crisp";
-import { decode, exportPicture, exportPng, loadImage, processed, shownPng, type ScaleBarDrawing } from "./images";
+import { decode, exportPicture, exportPng, loadImage, pictureMeasure, processed, shownPng, type ScaleBarDrawing } from "./images";
 import { ADD_STEP_ITEMS, conversionText, FILTER_LABELS, GREY_METHOD_LABELS, phaseNameIn, STEP_NAMES, stepName, stepSummary } from "./step-wording";
 import { addStepMenu, COLOUR_LABELS, fileSize, FORMAT_LABELS, Inspector } from "./inspector";
 import { nodeSubcommand } from "forge-shell/app/node-command";
 import { applyNodeOperation, type NodeOperationResult } from "forge-shell/app/node-menu";
 import { partMenu, workspaceMenu } from "forge-shell/app/properties";
 import { EXPORT_KEY, IMPORT_KEY, MENU_BAR, menuHookState, menuWord, type MenuState } from "./menu-bar";
-import { PlotDocument, followedLinks, type ImageState, type SurfaceObject } from "./plot-document";
+import { isImage, PlotDocument, followedLinks, type ImageState, type SurfaceObject } from "./plot-document";
 import { isPlotTool, Workspace, ZOOM_STEP, type CropEdit, type DrawnRoi, type Tool } from "./workspace";
-import { CROP_MODE_OBJECT, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_MODE_OBJECTS, ROI_TOOLS } from "./roi-view";
+import { newRegionStyles } from "./roi-view";
+import { ANNOTATION_TOOLS, CROP_MODE_OBJECT, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_MODE_OBJECTS, ROI_TOOLS } from "./roi-view";
 import { canvasToolForKey } from "forge-shell/app/canvas-tools";
 import { LUT_LABELS } from "./display-view";
 import { picker, startThreshold, thresholdSummary, type ThresholdChoice } from "./threshold-view";
@@ -93,10 +100,10 @@ import { MeasurePane } from "./measure-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
 import { plotExportBytes, plotMeasure } from "./plot-view";
-import { plotPreview, previewUrls } from "./export-preview";
+import { imagePreview, plotPreview, previewUrls } from "./export-preview";
 import { createHoverDetails } from "forge-shell/app/hover-details";
 import { PLOT_KIND_ICONS, PLOT_TOOL_KEYS, plotKindForKey } from "./plot-icons";
-import { calibrationSettings, FORMAT_LABELS as EXPORT_FORMAT_LABELS, newPlotStyleItem, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, scaleBarLengthChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
+import { calibrationSettings, DECIMALS, sizeChoices, FORMAT_LABELS as EXPORT_FORMAT_LABELS, newPlotStyleItem, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
 
 declare const __APP_LOGO__: string;
 declare const __FORGE_VERSION__: string;
@@ -127,26 +134,17 @@ interface PlotSettings {
   newPlotTemplate: string | null;
   /** Plots' text and size (Settings › Plots): sizes, whether a plot's look scales with it, and fonts a person changed; the rest are built in (plot-text.ts). */
   plotText: Partial<PlotText>;
-  /** How plots export (Settings › Export › Plots): format and resolution a person changed; the rest are PNG at 300 dpi. */
-  plotExport: Partial<PlotExport>;
+  /** How plots export, as the export window last set it: the shell's figure options (PNG at 300 dpi at first). */
+  plotExport: FigureOptions;
   /** Whether images, worksheets and plots cast shadows on the work surface (Settings › General › Object shadows); never in exports. */
   objectShadows: boolean;
   /** Whether the item under the pointer is described in a card beside it (shell hover details; Settings › General › Show hover card). */
   hoverCard: boolean;
 }
-interface PlotExport { format: PlotExportFormat; dpi: number }
-/** The plot export settings a person changed, keeping only values that can be used. */
-function cleanPlotExport(raw: unknown): Partial<PlotExport> {
-  const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
-  return {
-    ...(PLOT_EXPORT_FORMATS.includes(item.format as PlotExportFormat) ? { format: item.format as PlotExportFormat } : {}),
-    ...(typeof item.dpi === "number" && Number.isInteger(item.dpi) && item.dpi >= 72 && item.dpi <= 1200 ? { dpi: item.dpi } : {}),
-  };
-}
 /** The frame's settings and PlotForge's, as `app.store.settings` reads them. */
 type Settings = FrameSettings & PlotSettings;
 const APP_SETTINGS = {
-  defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, plotTemplates: [], newPlotTemplate: null, plotText: {}, plotExport: {}, objectShadows: true, hoverCard: true } as PlotSettings,
+  defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, plotTemplates: [], newPlotTemplate: null, plotText: {}, plotExport: FIGURE_OPTION_DEFAULTS, objectShadows: true, hoverCard: true } as PlotSettings,
   parse: (stored: Record<string, unknown>): PlotSettings => ({
     exportOptions: cleanExportSettings(stored.exportOptions),
     imageSettings: cleanImageSettings(stored.imageSettings),
@@ -154,7 +152,8 @@ const APP_SETTINGS = {
     plotTemplates: Array.isArray(stored.plotTemplates) ? stored.plotTemplates.filter((item: unknown) => parseTemplate(item) !== null) : [],
     newPlotTemplate: typeof stored.newPlotTemplate === "string" ? stored.newPlotTemplate : null,
     plotText: cleanPlotText(stored.plotText),
-    plotExport: cleanPlotExport(stored.plotExport),
+    // Until 2.2.9 plots took the images' JPEG quality.
+    plotExport: readFigureOptions({ quality: cleanExportSettings(stored.exportOptions).jpegQuality, ...(stored.plotExport as object | undefined) }, PLOT_EXPORT_FORMATS),
     objectShadows: stored.objectShadows !== false,
     // Before 4.12.0 the card was PlotForge's own point tip (pointTips); a tip turned off stays off.
     hoverCard: typeof stored.hoverCard === "boolean" ? stored.hoverCard : stored.pointTips !== false,
@@ -172,11 +171,11 @@ migrateBlockStorage(PROFILE);
 function storedSettings(): Settings {
   const key = settingsStorageKey(PROFILE);
   let stored: Record<string, unknown> = {};
-  try { stored = JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}; } catch { /* a damaged record reads as new */ }
+  try { stored = JSON.parse(appStorage().getItem(key) ?? "{}") ?? {}; } catch { /* a damaged record reads as new */ }
   const palette = typeof stored.dataPalette === "string" ? stored.dataPalette : typeof stored.plotPalette === "string" ? stored.plotPalette : undefined;
   if (palette !== undefined && dataPaletteOf(palette).id !== stored.dataPalette) {
     stored = { ...stored, dataPalette: dataPaletteOf(palette).id };
-    try { localStorage.setItem(key, JSON.stringify(stored)); } catch { /* storage full or closed */ }
+    try { appStorage().setItem(key, JSON.stringify(stored)); } catch { /* storage full or closed */ }
   }
   return frameStore(DATA_PALETTE_ROW, APP_SETTINGS).parse(stored);
 }
@@ -553,10 +552,10 @@ async function copyAsImage(): Promise<void> {
   const image = !plot && doc?.selection.size === 1 ? exportable(doc)[0] : undefined;
   if (!doc || (!plot && !image)) { report("Select one plot or one image to copy as an image.", "error"); return; }
   try {
-    const bytes = plot ? await plotExportBytes({ ...plot, exportFormat: "png", exportDpi: plotExportDefaults().dpi }, doc.plotSources(), exportOptionsOf(doc).jpegQuality) : await shownPng(doc.ready(image!.id)!.canvas);
+    const bytes = plot ? await plotExportBytes(plot, doc.plotSources(), { ...settings.plotExport, format: "png" }) : await shownPng(doc.ready(image!.id)!.canvas);
     if (files) await files.copyImage(bytes);
     else await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([bytes as BlobPart], { type: "image/png" }) })]);
-    report(plot ? `Copied ${plot.name} as a PNG image at ${plotExportDefaults().dpi} dpi.` : `Copied ${image!.name} as it is shown.`, "info");
+    report(plot ? `Copied ${plot.name} as a PNG image at ${settings.plotExport.dpi} dpi.` : `Copied ${image!.name} as it is shown.`, "info");
   } catch (error) { report(`Couldn't copy the image: ${reason(error)}`, "error"); }
 }
 
@@ -1044,6 +1043,7 @@ function arrangeEntries(): MenuEntry[] {
  * part's own actions, then editing, then arranging, then Properties…, which shows its section.
  */
 function plotPartMenu(plotId: string, part: PlotPart): MenuEntry[] {
+  if (part.kind === "annotation") return annotationMenuOf(plotId, part.ids);
   const doc = active, plot = doc?.plot(plotId);
   if (!doc || !plot) return [];
   const properties = () => { choosePart(plotId, part); app.revealInspector("subject"); };
@@ -1065,6 +1065,20 @@ function plotPartMenu(plotId: string, part: PlotPart): MenuEntry[] {
       properties,
     });
   }
+  if (part.kind === "shade") {
+    const area = plot.areas?.find((item) => item.id === part.area);
+    if (!area) return [];
+    const set = (patch: Partial<ShadedArea>) => editArea(plotId, area.id, (item) => ({ ...item, ...patch }));
+    return partMenu({
+      actions: [
+        { label: "Fill", items: (["solid", "hatched"] as const).map((fill) => ({ label: fill === "solid" ? "Solid" : "Hatched", checked: area.fill === fill, action: () => set({ fill, ...(area.opacity === AREA_OPACITY[area.fill] ? { opacity: AREA_OPACITY[fill] } : {}) }) })) },
+        { label: "Draw outline", checked: !!area.outline, action: () => set({ outline: area.outline ? null : { dash: "solid", width: 1, colour: null } }) },
+        { label: "Show in legend", checked: area.legend, action: () => set({ legend: !area.legend }) },
+      ],
+      edit: [{ label: "Delete", key: "Backspace", action: () => report(removeArea(plotId, area.id), "info") }],
+      properties,
+    });
+  }
   if (part.kind === "axis" || part.kind === "title") return partMenu({ properties });
   const last = doc.lastCells, table = last ? doc.table(last.id) : null;
   const can = !!last && !!table && selectionPairs(table, last.cells, last.id, doc.roleOf).length > 0;
@@ -1077,11 +1091,72 @@ function plotPartMenu(plotId: string, part: PlotPart): MenuEntry[] {
         ? { label: "Kind", items: PLOT_KINDS.map((kind) => ({ label: PLOT_KIND_NAMES[kind], checked: kinds.size === 1 && kinds.has(kind), action: () => editPlot(plotId, (target) => { for (const series of target.series) series.kind = kind; }) })) }
         : { label: "Kind", title: "The plot has no series yet." },
       { label: "Export…", action: () => run("file.export") },
+      { label: "Export with options…", action: () => run("file.exportOptions") },
     ],
     edit: [{ label: "Duplicate", key: "CmdOrCtrl+D", action: () => run("edit.duplicate") }, { label: "Delete", key: "Backspace", action: () => run("edit.delete") }],
     arrange: arrangeEntries(),
     properties,
   });
+}
+
+/** Delete: the annotations chosen on a plot or an image, else the objects selected. */
+function deleteChosen(doc: PlotDocument): void {
+  const chosen = doc.selectedAnnotations(), part = doc.selectedPart(), plot = doc.selectedPlot();
+  if (chosen) report(removeAnnotations(chosen.owner.id, chosen.ids), "info");
+  else if (plot && part?.kind === "shade") report(removeArea(plot.id, part.area), "info");
+  else removeSelection(doc);
+}
+
+/** The menu of annotations of a plot or an image, the same on the work surface and on their line in the inspector. */
+function annotationMenuOf(ownerId: string, ids: readonly string[]): MenuEntry[] {
+  const doc = active, owner = doc?.annotated(ownerId);
+  if (!doc || !owner) return [];
+  workspace.annotationMenuOpened(ownerId);
+  return annotationMenu({
+    items: (owner.annotations ?? []).filter((item) => ids.includes(item.id)), palette: chosenPalette(), ...(isImage(owner) ? { picture: { size: pictureTextSize(pictureSize(doc, owner)) } } : {}),
+    edit: (change) => editAnnotations(ownerId, ids, change), typeIn: (id) => workspace.typeIn(ownerId, id), remove: () => report(removeAnnotations(ownerId, ids), "info"),
+    properties: () => { choosePart(ownerId, { kind: "annotation", ids: [...ids] }); inspector.revealPart(doc); },
+  });
+}
+
+/** Take annotations off a plot or an image, as one undoable edit; it stays chosen. Says what was removed. */
+function removeAnnotations(plotId: string, ids: readonly string[]): string {
+  const plot = active?.annotated(plotId), all = plot?.annotations ?? [];
+  if (!plot) return "";
+  const name = partName({ kind: "annotation", ids: [...ids] }, [], all);
+  editActive((doc) => {
+    const target = doc.annotated(plotId)!;
+    target.annotations = (target.annotations ?? []).filter((item) => !ids.includes(item.id));
+    if (!target.annotations.length) delete target.annotations;
+  });
+  choosePart(plotId, { kind: "plot" });
+  return `Removed ${name.replace(/^[A-Z]/, (letter) => letter.toLowerCase())} from ${plot.name}.`;
+}
+
+/** Change a plot's shaded area as one undoable edit. */
+function editArea(plotId: string, id: string, change: (area: ShadedArea) => ShadedArea): void {
+  editPlot(plotId, (plot) => { plot.areas = plot.areas?.map((item) => (item.id === id ? change(item) : item)); });
+}
+
+/** Shade an area of a plot between two edges, and choose it; without them, from the series chosen or the first one to the X axis. */
+function addArea(plotId: string, upper?: AreaEdge, lower?: AreaEdge, range: Pick<ShadedArea, "from" | "to"> = { from: null, to: null }): string {
+  const plot = active?.plot(plotId), part = active?.selectedPart();
+  if (!plot) return "";
+  const series = plot.series.find((item) => part && "series" in part && item.id === part.series) ?? plot.series[0], id = nextAreaId(plot.areas ?? []);
+  const area = { ...newArea(id, upper ?? (series ? { kind: "series", series: series.id } : { kind: "formula", formula: "x" }), lower ?? { kind: "value", axis: "y", value: 0 }), ...range };
+  editPlot(plotId, (target) => { target.areas = [...(target.areas ?? []), area]; });
+  choosePart(plotId, { kind: "shade", area: id });
+  if (active) inspector.revealPart(active);
+  return `Shaded ${areaName(id, active?.plot(plotId)?.areas ?? []).replace(/^A/, "a")} of ${plot.name}.`;
+}
+
+/** Take a shaded area off its plot, which stays chosen. Says what was removed. */
+function removeArea(plotId: string, id: string): string {
+  const plot = active?.plot(plotId), name = areaName(id, plot?.areas ?? []);
+  if (!plot) return "";
+  editPlot(plotId, (target) => { target.areas = target.areas?.filter((item) => item.id !== id); if (!target.areas?.length) delete target.areas; });
+  choosePart(plotId, { kind: "plot" });
+  return `Removed ${name.replace(/^A/, "a")} from ${plot.name}.`;
 }
 
 /** An image's or a worksheet's context menu (selected by the right-click): its own actions, editing, arranging, Properties…. */
@@ -1092,6 +1167,7 @@ function objectMenu(id: string): MenuEntry[] {
       { label: "Add step", items: addStepMenu((step) => run(`document.step.add.${step}`)) },
       { label: "Measure", key: MEASURE_KEY, action: () => run("document.measure") },
       { label: "Export…", action: () => run("file.export") },
+      { label: "Export with options…", action: () => run("file.exportOptions") },
     ] : [],
     edit: [
       { label: "Cut", action: () => run("edit.cut") }, { label: "Copy", action: () => run("edit.copy") },
@@ -1116,12 +1192,13 @@ function surfaceMenu(): MenuEntry[] {
   });
 }
 
-/** Choose a part of a plot (from its line in the inspector, its path, Esc or its menu): the plot is selected with it. */
+/** Choose a part of a plot, or annotations of an image (from a line in the inspector, its path, Esc or its menu): the plot or image is selected with it. */
 function choosePart(plotId: string, part: PlotPart): void {
   const doc = active;
   if (!doc) return;
   doc.selection = new Set([plotId]);
   doc.plotPart = { plotId, part };
+  doc.selectedRoi = null;
   workspace.markPart(plotId, null);
   workspace.draw();
   refresh();
@@ -1160,6 +1237,7 @@ function seriesAxisEntries(plotId: string, part: PlotPart): MenuEntry[] {
     { label: "Y axis", items: SERIES_AXES.filter((axis) => axis === "y" || !plot.y2Axis.link).map((axis) => ({ label: SERIES_AXIS_NAMES[axis], checked: series.axis === axis, action: () => set((item) => { item.axis = axis; }) })) },
     { label: "X axis", items: SERIES_X_AXES.filter((axis) => axis === "x" || !plot.x2Axis.link).map((axis) => ({ label: SERIES_X_AXIS_NAMES[axis], checked: series.xAxis === axis, action: () => set((item) => { item.xAxis = axis; }) })) },
     { label: "Add fit", items: addFitMenu((kind) => addFit(plotId, series.id, kind)) },
+    { label: "Shade to", items: shadeEntries(plot, series, (item) => seriesName(item, rangeName(active!.project.ranges, item.y), seriesReference(item, active!.plotSources())), (lower) => addArea(plotId, { kind: "series", series: series.id }, lower)) },
   );
   return entries;
 }
@@ -1170,7 +1248,7 @@ function legendEntries(plotId: string): MenuEntry[] {
   if (!plot) return [];
   return [
     { label: "Legend", header: true },
-    { label: "Place", items: (Object.keys(LEGEND_PLACES) as LegendPlace[]).filter((place) => place !== "custom" || plot.legendPlace === "custom").map((place) => ({ label: LEGEND_PLACES[place], checked: plot.legendPlace === place, action: () => editPlot(plotId, (target) => { target.legendPlace = place; }) })) },
+    { label: "Place", items: arrangedPairs(Object.entries(LEGEND_PLACES).filter(([place]) => place !== "custom" || plot.legendPlace === "custom")).map(([key, label]) => { const place = key as LegendPlace; return ({ label, checked: plot.legendPlace === place, action: () => editPlot(plotId, (target) => { target.legendPlace = place; }) }); }) },
     { label: "Background", items: (Object.keys(LEGEND_BACKS) as LegendBack[]).map((back) => ({ label: LEGEND_BACKS[back], checked: plot.legendBack === back, action: () => editPlot(plotId, (target) => { target.legendBack = back; }) })) },
     { label: "Hide legend", action: () => editPlot(plotId, (target) => { target.legend = false; }) },
   ];
@@ -1530,13 +1608,22 @@ function editSteps(change: (steps: Step[], image: ProjectImage) => void): boolea
   const doc = active, image = stepImage();
   if (!doc || !image) return false;
   const before = doc.snapshot(), place = { x: image.x, y: image.y, width: image.width, height: image.height };
+  const steps = structuredClone(image.steps);
   change(image.steps, image);
+  keepAnnotations(doc, image, steps);
   Object.assign(image, resultSize(image));
   // A turned image keeps its top-left content where it was on the surface.
   keepTurnedPlace(image, place);
   if (before === doc.snapshot()) return false;
   edited(doc, before);
   return true;
+}
+
+/** After an image's steps changed from `before`: its annotations stay over the pixels they were put on. */
+function keepAnnotations(doc: PlotDocument, image: ProjectImage, before: readonly Step[]): void {
+  if (!image.annotations?.length) return;
+  const source = doc.ready(image.id)?.decoded.raster ?? workingShape(image.source), pen = picturePen(traceShapes(source, before).at(-1)!, pictureMeasure(new OffscreenCanvas(1, 1).getContext("2d")!));
+  image.annotations = annotationsThrough(image.annotations, source, before, image.steps, pen);
 }
 
 /** The shape the step at `index` receives, from the decoded image when it is ready. */
@@ -1667,7 +1754,8 @@ function reportStepProblems(doc: PlotDocument): void {
 /** Add a drawn or typed region to an image, named and numbered, as one undoable edit; it becomes the selected region. */
 function addRoi(imageId: string, drawn: DrawnRoi): string {
   const doc = active!, image = doc.image(imageId)!;
-  const roi = { ...drawn, id: newRoiId(image.rois), name: newRoiName(drawn.type, image.rois) } as Roi;
+  const style = newRegionStyles.of(drawn.type);
+  const roi = { ...drawn, id: newRoiId(image.rois), name: newRoiName(drawn.type, image.rois), ...(isDefaultStyle(style) ? {} : { style }) } as Roi;
   editActive((current) => { current.image(imageId)!.rois.push(roi); });
   doc.selection = new Set([imageId]);
   doc.selectedRoi = { imageId, roiId: roi.id };
@@ -1689,7 +1777,7 @@ function changeNodes(roi: Roi, result: NodeOperationResult): string | null {
   if (isBox(roi)) return `${roi.name} has no nodes to edit.`;
   const problem = roiProblem({ id: roi.id, name: roi.name, ...pathShape(result.path, roi.type) });
   if (problem) return problem;
-  editActive((doc) => { setRoiPath(doc.roi(image.id, roi.id) as PointsRoi, result.path); addPieces(doc.image(image.id)!.rois, result.pieces ?? []); });
+  editActive((doc) => { setRoiPath(doc.roi(image.id, roi.id) as PointsRoi, result.path); addPieces(doc.image(image.id)!.rois, result.pieces ?? [], roi); });
   return null;
 }
 
@@ -1779,7 +1867,7 @@ function calibrateFromLine(roiId: string, length?: number, unit?: LengthUnit, wr
 function selectRoi(imageId: string, roiId: string | null): void {
   if (!active) return;
   active.selectedRoi = roiId ? { imageId, roiId } : null;
-  if (roiId) active.selection = new Set([imageId]);
+  if (roiId) { active.selection = new Set([imageId]); active.plotPart = null; }
   refresh();
 }
 
@@ -2055,7 +2143,10 @@ function cropEdited(edit: CropEdit, before: string, start: CropBox, box: CropBox
   // The place before the drag: the preview kept the size in step with the box, so it is taken back from the start box.
   const kStart = target.width / Math.max(1, resultSize(target).width);
   const place = { x: target.x, y: target.y, width: start.width * kStart, height: start.height * kStart };
+  Object.assign(step, start);
+  const steps = structuredClone(target.steps);
   Object.assign(step, box);
+  keepAnnotations(doc, target, steps);
   // The preview kept the display size in step with the result, so this is the content pixels per result pixel.
   const k = target.width / Math.max(1, resultSize(target).width);
   target.x += (box.x - start.x) * k;
@@ -2116,35 +2207,29 @@ function surfaceScaleBar(image: ProjectImage): ScaleBarDrawing | null {
   return scaleBarOf(doc, image, ready.working.widthPx, options, options.scaleBar === "none" ? "lower-right" : options.scaleBar);
 }
 
-/** Add a label at the centre of the selected region, or of the image, as one edit. */
-function addLabel(text?: string, at?: [number, number]): string {
+/** Add a text to the selected image at the centre of its selected region, or of the image, or from a baseline's start; as one edit. */
+function addLabel(text?: string, start?: [number, number]): string {
   const doc = active, image = stepImage();
-  if (!doc || !image) return "Select one image to label.";
+  if (!doc || !image) return "Select one image to put a text on.";
+  const all = image.annotations ?? [], words = text ?? `Text ${all.filter((item) => item.kind === "text").length + 1}`;
+  if (!words.trim()) return "Give the text some words.";
   const roi = doc.currentRoi()?.image.id === image.id ? doc.currentRoi()!.roi : null;
-  const [W, H] = [image.width, image.height];
-  const bounds = roi ? roiBounds(roi) : null;
-  const [x, y] = at ?? (bounds ? [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2] : [W / 2, H / 2]).map((v) => Math.round(v * 100) / 100) as [number, number];
-  const labels = image.labels ?? [];
-  const label: TextLabel = { id: newLabelId(labels), x, y, text: text ?? `Label ${labels.length + 1}` };
-  const problem = labelProblem(label);
-  if (problem) return problem;
-  editActive((current) => { const target = current.image(image.id)!; target.labels = [...(target.labels ?? []), label]; });
-  return `Added the label "${label.text}" to ${image.name} at ${formatMeasure(x)}, ${formatMeasure(y)} px.`;
+  const { widthPx: W, heightPx: H } = pictureSize(doc, image), bounds = roi ? roiBounds(roi) : null;
+  const [x, y] = start ?? (bounds ? [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2] : [W / 2, H / 2]);
+  const item: PlotAnnotation = { id: nextAnnotationId(all), kind: "text", at: pixelPoint(x, y), ...(start ? { hold: "start" as const } : {}), text: words, size: null, angle: 0, colour: null };
+  editActive((current) => { const target = current.image(image.id)!; target.annotations = [...(target.annotations ?? []), item]; });
+  choosePart(image.id, { kind: "annotation", ids: [item.id] });
+  return `Added the text "${words}" to ${image.name} at ${formatMeasure(x)}, ${formatMeasure(y)} px.`;
 }
 
-function changeLabel(id: string, patch: Partial<TextLabel>): void {
-  const image = stepImage(), label = image?.labels?.find((item) => item.id === id);
-  if (!image || !label) return;
-  const problem = labelProblem({ ...label, ...patch });
-  if (problem) { report(problem, "error"); return; }
-  editActive((doc) => { const target = doc.image(image.id)!.labels!.find((item) => item.id === id)!; Object.assign(target, patch); });
+/** The size of an image's result in pixels. */
+function pictureSize(doc: PlotDocument, image: ProjectImage) {
+  return traceShapes(doc.ready(image.id)?.decoded.raster ?? workingShape(image.source), image.steps).at(-1)!;
 }
 
-function removeLabel(id: string): string {
-  const image = stepImage(), label = image?.labels?.find((item) => item.id === id);
-  if (!image || !label) return "There is no such label.";
-  editActive((doc) => { const target = doc.image(image.id)!; target.labels = target.labels!.filter((item) => item.id !== id); if (!target.labels.length) delete target.labels; });
-  return `Removed the label "${label.text}" from ${image.name}.`;
+/** Change annotations of a plot or an image as one undoable edit. */
+function editAnnotations(ownerId: string, ids: readonly string[], change: (item: PlotAnnotation) => PlotAnnotation): void {
+  editActive((doc) => { const owner = doc.annotated(ownerId); if (owner) owner.annotations = owner.annotations?.map((item) => (ids.includes(item.id) ? change(item) : item)); });
 }
 
 /** Set or remove the selected image's density standard, as one edit; the fit is stated. */
@@ -2209,6 +2294,8 @@ function setTool(tool: Tool): void {
   else if (isPlotTool(tool)) toolModes.activate(tool, "Place", `a ${PLOT_KIND_NAMES[tool.slice(5) as PlotKind].toLowerCase()} plot`);
   else if (tool === "crop") toolModes.activate(tool, "Draw", CROP_MODE_OBJECT);
   else if (tool === "pick") eyedropper.activate();
+  else if (tool === "arrow") toolModes.activate(toolbarId(tool), "Draw", "an arrow");
+  else if (tool === "text") toolModes.activate(toolbarId(tool), "Place", "a text");
   else toolModes.activate(toolbarId(tool), "Draw", ROI_MODE_OBJECTS[tool]);
 }
 
@@ -2226,6 +2313,9 @@ function exportable(doc: PlotDocument | null = active): ProjectImage[] {
   return doc ? doc.selectedImages().filter((image) => doc.ready(image.id)) : [];
 }
 
+/** Whether File › Export… has something to write: a shown image or a plot is selected. */
+const canExport = (doc: PlotDocument | null): boolean => exportable(doc).length > 0 || !!doc?.project.plots.some((plot) => doc.selection.has(plot.id));
+
 /**
  * The shell's export host for a document: PlotForge's formats, the overwrite choice, and the document's linked images,
  * which are never written. `exportFiles` uses the desktop bridge, or downloads in the browser preview.
@@ -2242,23 +2332,35 @@ function exportHost(doc: PlotDocument, overwrite: OverwriteChoice): ExportHost {
  * PNG without overlays is lossless at the image's own depth; JPEG, and any picture with overlays, is 8-bit RGB. The
  * shell's `exportFiles` takes it from there: one image through the export dialog (which asks before replacing a file),
  * several into a chosen folder, where the overwrite choice decides (IMAGE-ANALYSIS.md, Export). Originals are never
- * written. Returns the result sentence, or null when cancelled.
+ * written. `withWindow` (Export with options…) opens the shell's export window first, whose preview is the bytes that are written, its options
+ * read again at each preview and once it is accepted. Returns the result sentence, or null when cancelled.
  */
-async function exportSelection(options: ExportOptions = exportOptionsOf(active), plotFormat?: PlotExportFormat, withWindow = false): Promise<string | null> {
+async function exportSelection(options: ExportOptions = exportOptionsOf(active), plotChange: Partial<FigureOptions> = {}, withWindow = false): Promise<string | null> {
   const doc = active;
   const images = exportable(doc);
-  if (doc && !images.length && doc.project.plots.some((plot) => doc.selection.has(plot.id))) return exportPlots(doc, plotFormat, withWindow);
+  if (doc && !images.length && doc.project.plots.some((plot) => doc.selection.has(plot.id))) return exportPlots(doc, plotChange, withWindow);
   if (!doc || !images.length) return "Select images or plots to export.";
+  const optionsNow = () => (withWindow ? exportOptionsOf(doc) : options);
   const bytesOf = (image: ProjectImage) => {
-    const ready = doc.ready(image.id)!;
+    const options = optionsNow(), ready = doc.ready(image.id)!;
     if (options.format === "png" && !options.includeOverlays && options.scaleBar === "none") return exportPng(ready.working);
-    const overlays = options.includeOverlays ? { masks: doc.overlays(image.id), rois: image.rois, labels: image.labels ?? [] } : null;
+    const overlays = options.includeOverlays ? { masks: doc.overlays(image.id), rois: image.rois, annotations: image.annotations ?? [], palette: chosenPalette() } : null;
     const bar = options.scaleBar === "none" ? null : scaleBarOf(doc, image, ready.working.widthPx, options, options.scaleBar);
     return exportPicture(ready.working, options.format, options.jpegQuality, overlays, bar);
   };
-  const result = await exportFiles(exportHost(doc, options.overwrite), images.map((image) => ({ name: image.name, format: EXPORT_FORMATS[options.format], bytes: () => busy(async () => bytesOf(image)) })));
+  const exportWindow: ExportWindow = {
+    title: images.length === 1 ? "Export image" : "Export images",
+    sections: () => imageExportSections(doc),
+    subscribe: (listener) => store.onSettingsChange(listener),
+    preview: (index) => { const image = images[index], { working } = doc.ready(image.id)!; return imagePreview(() => bytesOf(image), optionsNow().format, working.widthPx, working.heightPx); },
+  };
+  const host: ExportHost = { ...exportHost(doc, options.overwrite), ...(withWindow ? { window: exportWindow } : {}) };
+  let result: Awaited<ReturnType<typeof exportFiles>>;
+  try {
+    result = await exportFiles(host, () => images.map((image) => ({ name: image.name, format: EXPORT_FORMATS[optionsNow().format], bytes: () => busy(async () => bytesOf(image)) })));
+  } finally { previewUrls.close(); }
   if (!result) return null;
-  if (options.format === "jpeg") report(`JPEG is lossy: the exported values differ from the image's, and 16 bits become 8. Use PNG for measurement.`, "warning", doc);
+  if (optionsNow().format === "jpeg") report(`JPEG is lossy: the exported values differ from the image's, and 16 bits become 8. Use PNG for measurement.`, "warning", doc);
   if (!desktop) return images.length === 1 ? `Downloaded ${result.written[0]}.` : `Downloaded ${images.length} files.`;
   return images.length === 1 ? `Exported ${images[0].name} to ${basename(result.written[0])}.` : `Exported ${images.length} images to ${basename(dirname(result.written[0]))}.`;
 }
@@ -2278,35 +2380,37 @@ async function copy(): Promise<void> {
 }
 
 /**
- * Export the selected plots, each in its own format (the inspector's Export section) or in `format` for this export
- * only: an SVG drawing, or a PNG or JPEG drawn at the plot's resolution, so a plot is never a scaled bitmap.
- * `withWindow` (File › Export, the inspector's Export) opens the shell's export window first, with a preview made by
- * the same maker the file is written with; the Terminal's `export` passes none and writes what it is told.
+ * Export the selected plots with the options the export window last set, `change` apart, for this export only: an SVG
+ * drawing, or a PNG or JPEG drawn at the resolution, so a plot is never a scaled bitmap. `withWindow` (Export with
+ * options…) opens the shell's export window first, with a preview made by the same maker the file is written with.
  */
-async function exportPlots(doc: PlotDocument, format?: PlotExportFormat, withWindow = false): Promise<string | null> {
-  const how = plotExportDefaults();
-  const plots = doc.project.plots.filter((plot) => doc.selection.has(plot.id)).map((plot) => ({ ...plot, exportFormat: format ?? how.format, exportDpi: how.dpi }));
-  const make = (plot: ProjectPlot) => () => plotExportBytes(plot, doc.plotSources(), exportOptionsOf(doc).jpegQuality);
+async function exportPlots(doc: PlotDocument, change: Partial<FigureOptions> = {}, withWindow = false): Promise<string | null> {
+  const plots = doc.project.plots.filter((plot) => doc.selection.has(plot.id));
+  // Read again at each preview and once the window is accepted, as its rows change them.
+  const how = () => ({ ...settings.plotExport, ...change }), format = () => how().format as PlotExportFormat;
+  const make = (plot: ProjectPlot) => () => plotExportBytes(plot, doc.plotSources(), how());
   // A plot's content pixels are 96 to the inch (plotExportBytes), so its figure size in mm is px ÷ 96 × 25.4.
   const mm = (px: number) => (px / 96) * 25.4;
   const exportWindow: ExportWindow = {
-    title: "Export plots",
-    sections: () => [],
-    preview: (index) => { const plot = plots[index]; return plotPreview(make(plot), plot.exportFormat, mm(plot.width), mm(plot.height), plot.exportDpi); },
+    title: plots.length === 1 ? "Export plot" : "Export plots",
+    sections: plotExportSections,
+    subscribe: (listener) => store.onSettingsChange(listener),
+    preview: (index) => plotPreview(make(plots[index]), format(), mm(plots[index].width), mm(plots[index].height), how().dpi, effectiveBackground(how().background, format()) === "transparent"),
   };
   const host: ExportHost = { ...exportHost(doc, exportOptionsOf(doc).overwrite), ...(withWindow ? { window: exportWindow } : {}) };
   let result: Awaited<ReturnType<typeof exportFiles>>;
   try {
-    result = await exportFiles(host, plots.map((plot) => ({ name: plot.name, format: EXPORT_FORMATS[plot.exportFormat], bytes: () => busy(make(plot)) })));
+    result = await exportFiles(host, () => plots.map((plot) => ({ name: plot.name, format: EXPORT_FORMATS[format()], bytes: () => busy(make(plot)) })));
   } finally { previewUrls.close(); }
   if (!result) return null;
-  const what = plots.length === 1 ? `${plots[0].name} as ${PLOT_EXPORT_NAMES[plots[0].exportFormat]}${plots[0].exportFormat === "svg" ? "" : ` at ${plots[0].exportDpi} dpi`}` : `${plots.length} plots`;
+  const what = plots.length === 1 ? `${plots[0].name} as ${PLOT_EXPORT_NAMES[format()]}${format() === "svg" ? "" : ` at ${how().dpi} dpi`}` : `${plots.length} plots`;
   if (!desktop) return plots.length === 1 ? `Downloaded ${what}: ${result.written[0]}.` : `Downloaded ${what}.`;
   return plots.length === 1 ? `Exported ${what} to ${basename(result.written[0])}.` : `Exported ${what} to ${basename(dirname(result.written[0]))}.`;
 }
 
-function runExport(): void {
-  void exportSelection(undefined, undefined, true).then((result) => { if (result) report(result, result.startsWith("Select") ? "error" : "info"); })
+/** File › Export… writes with the options last used; Export with options… (`withWindow`) chooses them first. */
+function runExport(withWindow = false): void {
+  void exportSelection(undefined, undefined, withWindow).then((result) => { if (result) report(result, result.startsWith("Select") ? "error" : "info"); })
     .catch((error) => report(`Couldn't export: ${reason(error)}`, "error"));
 }
 
@@ -2443,8 +2547,8 @@ function statusState() {
   const one = selected === 1 ? doc!.selectedObjects()[0] : undefined;
   const cells = one && doc!.selectedColumn?.id === one.id && !selectionEmpty(doc!.selectedColumn.cells) ? ` ${selectionText(doc!.selectedColumn.cells, columnLetters)}` : "";
   // A chosen part of the selected plot follows its name: "Plot 1 › Series 2".
-  const part = doc?.selectedPart(), plot = doc?.selectedPlot();
-  const partText = part && plot && part.kind !== "plot" ? ` › ${partName(part, plot.series)}` : "";
+  const part = doc?.selectedPart(), plot = doc?.selectedPlot(), notes = doc?.selectedAnnotations();
+  const partText = part && plot && part.kind !== "plot" ? ` › ${partName(part, plot.series, plot.annotations, plot.areas)}` : notes ? ` › ${partName({ kind: "annotation", ids: notes.ids }, [], notes.owner.annotations)}` : "";
   const detail = !doc ? "" : selected === 1 ? `${one?.name ?? doc.name}${cells}${partText}` : doc.name;
   return {
     summary: "", detail, hint,
@@ -2473,7 +2577,7 @@ function menuState(): MenuState {
     canPasteInto: !!doc?.currentRoi() && doc.currentRoi()!.roi.type !== "line" && !!doc.ready(doc.currentRoi()!.image.id),
     canMeasure: !!image && !!doc?.ready(image.id), hasResults: !!doc?.project.results.length,
     canPlot: !!doc,
-    canExport: exportable(doc).length > 0,
+    canExport: canExport(doc),
     step: image && step ? { enabled: step.enabled, first: image.steps[0] === step, last: image.steps.at(-1) === step } : null,
     showInspector: settings.showInspector, showBottomPanel: settings.showBottomPanel, appearance: settings.appearance, autosave: settings.autosave,
     nativeAppMenu, desktop: !!desktop, mac,
@@ -2491,6 +2595,7 @@ function run(picked: string): boolean {
   const id = TOOL_RUNS[picked] ?? picked;
   if (id === "file.import") void importImages();
   else if (id === "file.export") runExport();
+  else if (id === "file.exportOptions") runExport(true);
   else if (id === "file.export-results") runExportResults();
   else if (id === "file.export-xy") runExportCoordinates();
   else if (id === "document.measure") report(measureSelection(), "info");
@@ -2524,7 +2629,7 @@ function run(picked: string): boolean {
   else if (id === "edit.copy-image") void copyAsImage();
   else if (id === "edit.deselect") { if (active?.selection.size) { active.selection = new Set(); active.plotPart = null; refresh(); } }
   else if (id.startsWith("arrange.")) arrange(id.slice(8) as Arrangement);
-  else if (id === "edit.delete" && active?.selection.size) removeSelection(active);
+  else if (id === "edit.delete" && active?.selection.size) deleteChosen(active);
   else if (id === "edit.selectAll") selectAll();
   else if (id === "view.zoomIn") workspace.zoomBy(ZOOM_STEP);
   else if (id === "view.zoomOut") workspace.zoomBy(1 / ZOOM_STEP);
@@ -2543,10 +2648,10 @@ const ownTool = (id: string, label: string, icon: string, shortcut: string | nul
   ({ id, label, icon, iconWidth: null, shortcut, disabled: false, use, active: false });
 const rotateItem = ADD_STEP_ITEMS.find((item) => item.id === "rotate-cw")!;
 /** The toolbar's id of a work-surface tool: Select and Crop are the shell's, a region or plot tool is in its family. */
-const toolbarId = (tool: Tool): string => (tool === "select" ? "pointer" : tool === "pick" ? EYEDROPPER_ID : tool === "crop" || isPlotTool(tool) ? tool : `roi-${tool}`);
+const toolbarId = (tool: Tool): string => (tool === "select" ? "pointer" : tool === "pick" ? EYEDROPPER_ID : tool === "crop" || isPlotTool(tool) ? tool : tool === "arrow" || tool === "text" ? `annotation-${tool}` : `roi-${tool}`);
 /** The work-surface tool a toolbar id stands for; null for an action. */
 const toolOf = (id: string | null): Tool | null =>
-  (id === null || id === "pointer" ? "select" : id === EYEDROPPER_ID ? "pick" : id === "crop" || isPlotTool(id) ? id as Tool : id.startsWith("roi-") ? id.slice(4) as RoiType : null);
+  (id === null || id === "pointer" ? "select" : id === EYEDROPPER_ID ? "pick" : id === "crop" || isPlotTool(id) ? id as Tool : id.startsWith("roi-") ? id.slice(4) as RoiType : id.startsWith("annotation-") ? id.slice(11) as Tool : null);
 /** The shell's default tools, as the menu actions they run (its view tools send theirs, `TOOL_ACTIONS`). */
 const TOOL_RUNS: Record<string, string> = { undo: "edit.undo", redo: "edit.redo", cut: "edit.cut", copy: "edit.copy", paste: "edit.paste", duplicate: "edit.duplicate", delete: "edit.delete" };
 /**
@@ -2560,6 +2665,7 @@ const TOOLBAR: Partial<Pick<ToolbarOptions, "groups" | "search" | "onToolChange"
   groups: [
     [
       { type: "group", id: "document.tool.region", label: "Region", tools: ROI_TOOLS.map((tool) => ownTool(`roi-${tool.type}`, ROI_LABELS[tool.type], tool.icon, tool.key, "mode")) },
+      { type: "group", id: "document.tool.annotation", label: "Annotation", tools: ANNOTATION_TOOLS.map((tool) => ownTool(`annotation-${tool.type}`, tool.label, tool.icon, tool.key, "mode")) },
       { type: "group", id: "document.tool.plot", label: "Plot", tools: PLOT_KINDS.map((kind) => ownTool(`plot-${kind}`, PLOT_KIND_NAMES[kind], PLOT_KIND_ICONS[kind], PLOT_TOOL_KEYS[kind], "mode")) },
     ],
     [{ type: "tool", ...ownTool("document.step.add.rotate-cw", rotateItem.label, UI_ICONS.rotate, null) }],
@@ -2937,15 +3043,20 @@ function measureOptionCommand(rest: string[]): ConsoleResult {
   return { lines: [`The Results pane shows ${next === null ? "four significant digits" : `${next} decimal places`}.`] };
 }
 
+/** The texts on the selected image, which the Terminal's text verb numbers. */
+const imageTexts = (): TextAnnotation[] => (stepImage()?.annotations ?? []).filter((item): item is TextAnnotation => item.kind === "text");
+
 function labelCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const image = stepImage(doc);
   if (!image) return { lines: ["Select one image first."] };
-  const [sub, ...values] = rest, labels = image.labels ?? [];
+  const [sub, ...values] = rest, labels = imageTexts();
   if (sub === "add") return { lines: [addLabel(values.slice(2).join(" "), [Number(values[0]), Number(values[1])])] };
-  let label: TextLabel;
-  try { label = numberedItem(labels, values[0], "label"); } catch (error) { return { lines: [reason(error)] }; }
-  changeLabel(label.id, { text: values.slice(1).join(" ") });
-  return { lines: [`Label ${values[0]}: "${values.slice(1).join(" ")}".`] };
+  let label: TextAnnotation;
+  try { label = numberedItem(labels, values[0], "text"); } catch (error) { return { lines: [reason(error)] }; }
+  const text = values.slice(1).join(" ");
+  if (!text.trim()) return { lines: ["Give the text some words."] };
+  editAnnotations(image.id, [label.id], (item) => ({ ...item, text }) as PlotAnnotation);
+  return { lines: [`Text ${values[0]}: "${text}".`] };
 }
 
 function densityCommand(rest: string[]): ConsoleResult {
@@ -3372,6 +3483,72 @@ function parseAxisValue(text: string): number | null {
   return !trimmed || /^auto$/i.test(trimmed) ? null : strictNumber(trimmed) ?? NaN;
 }
 
+/** `plot break <axis>`: add a break to an axis, change one, or take it off. Numbers are typed with a decimal point. */
+function breakCommand(plot: ProjectPlot, words: string[]): string {
+  const keys = { x: "xAxis", y: "yAxis", y2: "y2Axis", x2: "x2Axis" } as const, [which, first, ...rest] = words, key = keys[which as keyof typeof keys];
+  if (!key) return "Give the axis: x, y, y2 or x2.";
+  const doc = active!, scales = resolvePlot(plot, doc.plotSources()), drawn = scales[which as keyof typeof keys];
+  if (!drawn || !breakable(plot[key], drawn)) return `The ${which.toUpperCase()} axis takes no breaks: only a linear axis of numbers, not linked, does.`;
+  const { pieces: _, ...scale } = drawn, breaks = plot[key].breaks ?? [], name = `the ${which.toUpperCase()} axis of ${plot.name}`;
+  const put = (next: AxisBreak[], said: string) => { editPlot(plot.id, (target) => { if (next.length) target[key].breaks = next; else delete target[key].breaks; }); return said; };
+  if (first === "add") {
+    const [from, to] = rest.map(Number), item = rest.length >= 2 ? newBreak(from, to) : nextBreak(scale, breaks);
+    if (!item) return `There is no room for another break on ${name}.`;
+    const why = breakProblem(item, scale, breaks);
+    return why ? `The break cannot be added. ${why}` : put([...breaks, item], `Added break ${breaks.length + 1} to ${name}: ${item.from} to ${item.to}.`);
+  }
+  if (first === undefined || first === "list") return breaks.length ? breaks.map((item, index) => `[${index + 1}] ${item.from} to ${item.to}, ${BREAK_MARK_NAMES[item.mark].toLowerCase()}, gap ${item.gap} %, ${item.data}${item.step !== null ? `, step after ${item.step}` : ""}`).join("\n") : `${name[0].toUpperCase()}${name.slice(1)} has no breaks.`;
+  const remove = first === "remove", number = remove ? rest[0] : first, index = Number(number) - 1, item = breaks[index];
+  if (!item) return breaks.length ? `${name[0].toUpperCase()}${name.slice(1)} has no break ${number}. It has ${breaks.length}.` : `${name[0].toUpperCase()}${name.slice(1)} has no breaks.`;
+  if (remove) return put(breaks.filter((_, at) => at !== index), `Removed break ${number} from ${name}.`);
+  const [property, value = ""] = rest, set = (patch: Partial<AxisBreak>) => {
+    const next = { ...item, ...patch }, why = breakProblem(next, scale, breaks.filter((_, at) => at !== index));
+    return why ? `Break ${number} cannot be changed. ${why}` : put(breaks.map((each, at) => (at === index ? next : each)), `Break ${number} of ${name}: ${property} ${value}.`);
+  };
+  const amount = Number(value);
+  switch (property) {
+    case "from": case "to": return Number.isFinite(amount) && value ? set({ [property]: amount }) : "Give a number.";
+    case "mark": return (BREAK_MARKS as readonly string[]).includes(value) ? set({ mark: value as AxisBreak["mark"] }) : `Give ${BREAK_MARKS.join(", ")}.`;
+    case "gap": return amount >= BREAK_GAP.least && amount <= BREAK_GAP.most ? set({ gap: amount }) : `Give a gap from ${BREAK_GAP.least} to ${BREAK_GAP.most} per cent.`;
+    case "data": return value === "hidden" || value === "squeezed" ? set({ data: value }) : "Give hidden or squeezed.";
+    case "colour": { if (value === "grey" || value === "auto") return set({ colour: null }); const colour = dataColourFromWord(value, currentDataPalette(), 1); return colour ? set({ colour }) : `Unknown colour ${value}.`; }
+    case "step": return value === "auto" || value === "same" ? set({ step: null }) : amount > 0 ? set({ step: amount }) : "Give a step above 0, or same.";
+    default: return "Give from, to, mark, gap, data, colour or step.";
+  }
+}
+
+/** `plot area`: shade an area between two edges, change one, or take it off. */
+function areaCommand(plot: ProjectPlot, words: string[]): string {
+  const [first, ...rest] = words;
+  const place = (word: string | undefined) => (word === undefined ? null : parseAxisValue(word));
+  if (first === "add") {
+    const [upper, lower] = [rest[0], rest[1]].map((word) => edgeFromWord(word, plot)), [from, to] = [place(rest[2]), place(rest[3])];
+    if (typeof upper === "string") return upper;
+    if (typeof lower === "string") return lower;
+    if (Number.isNaN(from) || Number.isNaN(to)) return "Give the X range as two numbers, or auto.";
+    return addArea(plot.id, upper, lower, { from, to });
+  }
+  const remove = first === "remove", number = remove ? rest[0] : first, area = plot.areas?.[Number(number) - 1];
+  if (!area) return plot.areas?.length ? `${plot.name} has no area ${number}. It has ${plot.areas.length}.` : `${plot.name} has no shaded areas.`;
+  if (remove) return removeArea(plot.id, area.id);
+  const [property, ...value] = rest, text = value.join(" ").trim(), set = (patch: Partial<ShadedArea>) => { editArea(plot.id, area.id, (item) => ({ ...item, ...patch })); return `Area ${number} of ${plot.name}: ${property} ${text}.`; };
+  const amount = (low: number, high: number, apply: (value: number) => Partial<ShadedArea>) => { const given = text ? Number(text) : NaN; return given >= low && given <= high ? set(apply(given)) : `Give a number from ${low} to ${high}.`; };
+  const colour = () => dataColourFromWord(text, currentDataPalette(), 1);
+  switch (property) {
+    case "upper": case "lower": { const edge = edgeFromWord(text, plot); return typeof edge === "string" ? edge : set({ [property]: edge }); }
+    case "from": case "to": { const at = place(text); return Number.isNaN(at) ? "Give an X value, or auto." : set({ [property]: at }); }
+    case "fill": return text === "solid" || text === "hatched" ? set({ fill: text, ...(area.opacity === AREA_OPACITY[area.fill] ? { opacity: AREA_OPACITY[text] } : {}) }) : "Give solid or hatched.";
+    case "angle": return amount(-360, 360, (angle) => ({ angle }));
+    case "spacing": return amount(...AREA_LIMITS.spacing, (spacing) => ({ spacing }));
+    case "opacity": return amount(0, 100, (percent) => ({ opacity: percent / 100 }));
+    case "colour": { const next = colour(); return next === undefined ? `Unknown colour ${text}. Use ${dataColourWords(currentDataPalette(), 1)}.` : set({ colour: next }); }
+    case "crossed": { const next = text === "same" || text === "none" ? text : colour(); return next ? set({ crossed: next }) : "Give same, none or a colour."; }
+    case "outline": return set({ outline: text === "on" ? { dash: "solid", width: 1, colour: null } : null });
+    case "legend": return set({ legend: text === "on" });
+    default: return set({ label: text === "none" ? "" : text.replace(/^"(.*)"$/, "$1"), ...(text === "none" ? { labelAt: null } : {}) });
+  }
+}
+
 /** `plot`: list, make, select and place plots, and set a plot's title, axes, legend and series. */
 function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const [sub, ...words] = rest;
@@ -3406,14 +3583,16 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   if (sub === "part") {
     const ids = plot.series.map((series) => series.id);
     let part: PlotPart;
-    try { part = parsePart(text, plot.series); } catch (error) { return { lines: [reason(error)] }; }
+    try { part = parsePart(text, plot.series, plot.annotations, plot.areas); } catch (error) { return { lines: [reason(error)] }; }
     doc.selection = new Set([id]);
     doc.plotPart = { plotId: id, part };
     refresh();
     workspace.reveal();
     inspector.revealPart(doc);
-    return { lines: [`Chose ${partName(part, plot.series).replace(/^[A-Z]/, (letter) => letter.toLowerCase())} of ${name}.`] };
+    return { lines: [`Chose ${partName(part, plot.series, plot.annotations, plot.areas).replace(/^[A-Z]/, (letter) => letter.toLowerCase())} of ${name}.`] };
   }
+  if (sub === "area") return { lines: [areaCommand(plot, words)] };
+  if (sub === "break") return { lines: [breakCommand(plot, words)] };
   const sources = doc.plotSources();
   const { x, y, y2, x2, columns } = resolvePlot(plot, sources);
   if (sub === "info") {
@@ -3507,6 +3686,14 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
     if (!LABEL_ANGLES.includes(angle)) return { lines: [`Invalid ${label} label angle. Give 0, 45 or 90.`] };
     editPlot(id, (target) => { if (angle) target[axisKey].angle = angle; else delete target[axisKey].angle; });
     return { lines: [angle ? `The ${label} axis' tick labels are turned ${angle}°.` : `The ${label} axis' tick labels are level.`] };
+  }
+  if (setting === "majorticks" || setting === "minorticks") {
+    const field = setting === "majorticks" ? "majorTicks" : "minorTicks", kind = setting === "majorticks" ? "major" : "minor";
+    const mark = text.toLowerCase() as TickMark | "auto";
+    if (mark !== "auto" && !TICK_MARKS.includes(mark)) return { lines: [`Invalid ${label} ${kind} ticks. Give in, out, cross, none or auto.`] };
+    editPlot(id, (target) => { if (mark === "auto" || mark === tickMarks(null)[kind]) delete target[axisKey][field]; else target[axisKey][field] = mark; });
+    const drawn = mark === "auto" ? tickMarks(null)[kind] : mark;
+    return { lines: [drawn === "none" ? `The ${label} axis has no ${kind} ticks.` : `The ${label} axis' ${kind} ticks are drawn ${({ in: "inside the plot area", out: "outside the plot area", cross: "across the axis" } as const)[drawn]}.`] };
   }
   if (setting === "scale") { editPlot(id, (target) => { target[axisKey].log = text === "log"; }); return { lines: [`The ${label} axis is ${text === "log" ? "logarithmic" : "linear"}.`] }; }
   if (setting === "minor") {
@@ -3758,11 +3945,11 @@ bindItems<Phase>("phase", {
   run: (words) => phaseCommand(needDoc(), words),
 });
 
-bindItems<TextLabel>("text", {
-  blocked: selectOneImage, items: () => stepImage()?.labels ?? [], name: (label) => label.text,
-  detail: (label) => `${formatMeasure(label.x)}, ${formatMeasure(label.y)} px`,
-  move: (label, x, y) => changeLabel(label.id, { x, y }),
-  remove: (label) => removeLabel(label.id),
+bindItems<TextAnnotation>("text", {
+  blocked: selectOneImage, items: imageTexts, name: (label) => label.text.replace(/\s+/g, " "),
+  detail: (label) => { const at = annotationPlace(label.at, pictureFrame(pictureSize(needDoc(), stepImage()!)))!; return `${formatMeasure(at.x)}, ${formatMeasure(at.y)} px`; },
+  move: (label, x, y) => editAnnotations(stepImage()!.id, [label.id], (item) => ({ ...item, at: pixelPoint(x, y) }) as PlotAnnotation),
+  remove: (label) => removeAnnotations(stepImage()!.id, [label.id]),
   run: (words) => labelCommand(needDoc(), words),
 });
 
@@ -3801,7 +3988,7 @@ async function appCommand(command: string, arg: string, signal?: AbortSignal): P
     if (format === "svg" && !doc.project.plots.some((plot) => doc.selection.has(plot.id))) return { lines: ["Only plots export as SVG. Select a plot."] };
     const options: ExportOptions = format && format !== "svg" ? { ...exportOptionsOf(doc), format: format === "jpeg" ? "jpeg" : "png", ...(quality ? { jpegQuality: Number(quality) } : {}) } : exportOptionsOf(doc);
     if (!(options.jpegQuality >= 1 && options.jpegQuality <= 100)) return { lines: ["The quality is a whole number from 1 to 100."] };
-    try { return { lines: [await exportSelection(options, format as PlotExportFormat | undefined) ?? "Export cancelled."] }; } catch (error) { return { lines: [`Couldn't export: ${reason(error)}`] }; }
+    try { return { lines: [await exportSelection(options, format ? { format, ...(quality ? { quality: Number(quality) } : {}) } : {}) ?? "Export cancelled."] }; } catch (error) { return { lines: [`Couldn't export: ${reason(error)}`] }; }
   }
   if (doc && OBJECT_COMMANDS.has(command)) return objectCommand(doc, command, arg);
   if (doc && command === "snap") {
@@ -3868,7 +4055,7 @@ function refreshTools(): void {
   const enabled: Record<string, boolean> = {
     undo: !!doc?.canUndo, redo: !!doc?.canRedo, cut: !!doc?.selection.size, copy: !!doc?.selection.size || cellsChosen(), paste: true,
     duplicate: !!doc?.selection.size, "document.step.add.rotate-cw": !!image && !!doc?.ready(image.id), delete: !!doc?.selection.size || !!doc?.selectedData(),
-    fit: !!doc, zoomIn: !!doc, zoomOut: !!doc, "file.import": !!doc, "file.export": exportable(doc).length > 0,
+    fit: !!doc, zoomIn: !!doc, zoomOut: !!doc, "file.import": !!doc, "file.export": canExport(doc),
   };
   for (const [id, on] of Object.entries(enabled)) app.toolbar.setEnabled(id, on);
 }
@@ -3905,20 +4092,30 @@ function applyObjectShadows(): void {
   workspace.draw();
 }
 
-/** Backspace or Delete on the work surface: removes the selected region, else the selected images. True when used. */
+/** Backspace or Delete on the work surface: removes the selected region, else the annotations chosen on a plot or an image, else the selected objects. True when used. */
 function deleteKey(doc: PlotDocument, event: KeyboardEvent): boolean {
   if (event.key !== "Backspace" && event.key !== "Delete" || event.metaKey || event.ctrlKey) return false;
   const current = event.altKey ? null : doc.currentRoi();
   if (current) { report(removeRoi(current.image.id, current.roi.id), "info"); return true; }
   if (!doc.selection.size) return false;
-  removeSelection(doc);
+  deleteChosen(doc);
   return true;
 }
 
-/** Esc on a chosen part of a plot goes a level up: a point to its series, a part to the plot; on the plot itself, the shell's Esc clears the selection. */
+/**
+ * Esc on a chosen part of a plot goes a level up: a point to its series, a part to the plot; on the plot itself, the
+ * shell's Esc clears the selection. With a tool in use Esc leaves the tool first; an annotation just drawn stays chosen,
+ * ready to be changed.
+ */
 function partUp(): boolean {
+  if (workspace.currentTool !== "select") {
+    if (!active?.selectedAnnotations()) return false;
+    setTool("select");
+    return true;
+  }
   const plot = active?.selectedPlot(), part = active?.selectedPart();
-  const up = part ? parentPart(part) : null;
+  const up = part ? parentPart(part) : null, notes = plot ? null : active?.selectedAnnotations();
+  if (notes) { choosePart(notes.owner.id, { kind: "plot" }); return true; }
   if (!active || !plot || !up) return false;
   choosePart(plot.id, up);
   return true;
@@ -3939,7 +4136,7 @@ installWorkspaceKeys({
     if (!active || event.target instanceof HTMLElement && event.target.closest("#terminal-pane")) return false;
     // A polygon being drawn takes Return, Backspace and Delete before the region and image keys.
     if (workspace.drawingKeyDown(event) || deleteKey(active, event)) return true;
-    // The shell's canvas tool keys: V selects, C crops, R, E, P, F and L draw regions; S, N, M and B place plots.
+    // The shell's canvas tool keys: V selects, C crops, R, E, P, F and L draw regions (L a line on a plot), A and T put an arrow or a text on a plot; S, N, M and B place plots.
     const tool = canvasToolForKey(event, PLOT_CANVAS_TOOLS);
     if (tool) { setTool(tool); return true; }
     const kind = plotKindForKey(event);
@@ -3961,11 +4158,7 @@ const setImageDefault = <K extends keyof ImageSettings>(key: K, next: ImageSetti
 const exportDefaults = () => effective(BUILT_IN_EXPORT, settings.exportOptions, {});
 const setExportDefault = (change: Partial<ExportOptions>) => store.updateSettings({ exportOptions: cleanExportSettings({ ...settings.exportOptions, ...change }) });
 const labelled = <T extends string>(labels: Record<T, string>) => Object.entries(labels) as [T, string][];
-const plotExportDefaults = (): PlotExport => ({ format: PLOT_EXPORT_DEFAULT.format, dpi: PLOT_EXPORT_DEFAULT.dpi, ...settings.plotExport });
-const setPlotExportDefault = (change: Partial<PlotExport>) => store.updateSettings({ plotExport: cleanPlotExport({ ...settings.plotExport, ...change }) });
 const setPlotTextDefault = (change: Partial<PlotText>) => store.updateSettings({ plotText: cleanPlotText({ ...settings.plotText, ...change }) });
-/** Point sizes to choose from, with the one set when it is not among them. */
-const sizeChoices = (current: number) => [...new Set([...PLOT_TEXT_SIZES, current])].sort((a, b) => a - b).map((size) => [String(size), `${size} pt`] as const);
 
 const DEFAULT_SETTINGS: DefaultSetting[] = [
   { word: "grey", section: "Images › New work", label: "Grey conversion", tip: "The method a new Convert to grey step starts with.", choices: () => labelled(GREY_METHOD_LABELS),
@@ -3974,18 +4167,6 @@ const DEFAULT_SETTINGS: DefaultSetting[] = [
     value: () => imageDefaults().thresholdMode, set: (next) => setImageDefault("thresholdMode", next as ImageSettings["thresholdMode"]), fallback: BUILT_IN_IMAGE.thresholdMode },
   { word: "phase-colour", section: "Images › New work", label: "First phase colour", tip: "The colour of an image's first phase; later phases take the next free colour.", choices: () => labelled(MASK_COLOUR_LABELS),
     value: () => imageDefaults().maskColour, set: (next) => setImageDefault("maskColour", next as ImageSettings["maskColour"]), fallback: BUILT_IN_IMAGE.maskColour },
-  { word: "bar", section: "Export › Calibration bar", label: "Place", tip: "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.", choices: () => labelled(SCALE_BAR_LABELS),
-    value: () => exportDefaults().scaleBar, set: (next) => setExportDefault({ scaleBar: next as ExportOptions["scaleBar"] }), fallback: BUILT_IN_EXPORT.scaleBar },
-  { word: "bar-style", section: "Export › Calibration bar", label: "Style", tip: SCALE_BAR_TIPS.style, choices: () => labelled(SCALE_BAR_STYLE_LABELS),
-    value: () => exportDefaults().scaleBarStyle, set: (next) => setExportDefault({ scaleBarStyle: next as ExportOptions["scaleBarStyle"] }), fallback: BUILT_IN_EXPORT.scaleBarStyle },
-  { word: "bar-length", section: "Export › Calibration bar", label: "Length", tip: SCALE_BAR_TIPS.length, choices: () => scaleBarLengthChoices(exportDefaults().scaleBarLength),
-    value: () => { const length = exportDefaults().scaleBarLength; return length === null ? "auto" : scaleBarNumber(length); },
-    set: (next) => setExportDefault({ scaleBarLength: next === "auto" ? null : Number(next) }), fallback: "auto",
-    accepts: (next) => next === "auto" || isScaleBarLength(Number(next)), acceptsText: "auto or a positive number in the image's unit" },
-  { word: "bar-blocks", section: "Export › Calibration bar", label: "Blocks", tip: SCALE_BAR_TIPS.blocks, choices: scaleBarBlockChoices,
-    value: () => String(exportDefaults().scaleBarBlocks), set: (next) => setExportDefault({ scaleBarBlocks: Number(next) }), fallback: String(BUILT_IN_EXPORT.scaleBarBlocks) },
-  { word: "bar-size", section: "Export › Calibration bar", label: "Size", tip: SCALE_BAR_TIPS.size, choices: () => labelled(SCALE_BAR_SIZE_LABELS),
-    value: () => exportDefaults().scaleBarSize, set: (next) => setExportDefault({ scaleBarSize: next as ExportOptions["scaleBarSize"] }), fallback: BUILT_IN_EXPORT.scaleBarSize },
   { word: "plot-title", section: "Plots › Text", label: "Title size", tip: "The plot title's size in points.", choices: () => sizeChoices(plotText().titlePt),
     value: () => String(plotText().titlePt), set: (next) => setPlotTextDefault({ titlePt: Number(next) }), fallback: String(BUILT_IN_PLOT_TEXT.titlePt),
     accepts: (next) => Number(next) >= 5 && Number(next) <= 36, acceptsText: "a size in points from 5 to 36" },
@@ -3994,8 +4175,6 @@ const DEFAULT_SETTINGS: DefaultSetting[] = [
     accepts: (next) => Number(next) >= 5 && Number(next) <= 36, acceptsText: "a size in points from 5 to 36" },
   { word: "plot-scale", section: "Plots › Size", label: "Scale with plot size", tip: "Grow and shrink a plot's text, lines, markers, error bar caps and spacing together with the plot, from its default 480 × 320. Off, they keep their sizes in points at every plot size, as a journal figure's, and only the plot area grows.",
     choices: () => [["on", "On"], ["off", "Off"]], value: () => (plotText().sizing === "scaled" ? "on" : "off"), set: (next) => setPlotTextDefault({ sizing: next === "on" ? "scaled" : "fixed" }), fallback: BUILT_IN_PLOT_TEXT.sizing === "scaled" ? "on" : "off" },
-  { word: "overlays", section: "Export › Images", label: "Include overlays", tip: "Draw the phases, region outlines and labels into the picture; a picture with overlays is 8-bit RGB.", choices: () => [["on", "On"], ["off", "Off"]],
-    value: () => (exportDefaults().includeOverlays ? "on" : "off"), set: (next) => setExportDefault({ includeOverlays: next === "on" }), fallback: BUILT_IN_EXPORT.includeOverlays ? "on" : "off" },
   { word: "shadows", section: "General › Work surface", label: "Object shadows", tip: "Images, worksheets and plots cast a soft shadow on the work surface, as a menu does. Never drawn into an export.", choices: () => [["on", "On"], ["off", "Off"]],
     value: () => (settings.objectShadows ? "on" : "off"), set: (next) => store.updateSettings({ objectShadows: next === "on" }), fallback: APP_SETTINGS.defaults.objectShadows ? "on" : "off" },
 ];
@@ -4004,11 +4183,11 @@ const defaultSetting = (word: string) => DEFAULT_SETTINGS.find((item) => item.wo
 
 /**
  * A Settings item for a default, keyed by its word, so that the shell's `settings <key> [value]` shows and sets it: a
- * toggle, a choice, or, for a value beyond a list (10.5 pt, a bar of 7 µm), a number or a text field.
+ * toggle, a choice, or, for a value beyond a list (10.5 pt), a number or a text field.
  */
 function defaultItem(word: string): SettingItemDefinition {
   const item = defaultSetting(word);
-  if (word === "overlays" || word === "shadows") return { type: "toggle", id: word, name: item.label, tip: item.tip, default: item.fallback === "on", command: null, value: () => item.value() === "on", set: (on) => item.set(on ? "on" : "off") };
+  if (word === "shadows") return { type: "toggle", id: word, name: item.label, tip: item.tip, default: item.fallback === "on", command: null, value: () => item.value() === "on", set: (on) => item.set(on ? "on" : "off") };
   if (word === "plot-title" || word === "plot-text") {
     return { type: "number", id: word, name: item.label, tip: item.tip, default: Number(item.fallback), min: 5, max: 36, command: null, value: () => Number(item.value()), set: (size) => item.set(String(size)) };
   }
@@ -4023,7 +4202,6 @@ function defaultItem(word: string): SettingItemDefinition {
 const shellItem = (row: SettingRow): SettingItemDefinition => ({ type: "shell", row });
 
 /** Images: the defaults new work starts from in every document (the app layer of the image settings), and the default calibration. */
-const DECIMALS: { id: string; name: string }[] = [{ id: "auto", name: "Automatic" }, ...Array.from({ length: 10 }, (_, n) => ({ id: String(n), name: String(n) }))];
 function imagesSections(): SettingsSectionDefinition[] {
   return [
     { name: "New work", items: ["grey", "threshold", "phase-colour"].map(defaultItem) },
@@ -4067,28 +4245,60 @@ function plotsSections(): SettingsSectionDefinition[] {
   ];
 }
 
-/**
- * Export: how Export… writes images and plots (the app layer). What both share comes first (If the file exists, JPEG
- * quality); then each kind's Format and what follows from it, in the same order and words.
- */
-function exportSections(): SettingsSectionDefinition[] {
+/** The export window's options for plots, the shell's for every figure: a plot has its title in the document, at the size set in Settings › Plots, and its axes are its frame, so it has no border. */
+const plotExportSections = (): SettingsSection[] => figureOptionSections({
+  key: "plot", formats: PLOT_EXPORT_FORMATS, without: ["title", "titleSize", "border"],
+  value: () => settings.plotExport, set: (change) => { store.updateSettings({ plotExport: { ...settings.plotExport, ...change } }); },
+});
+
+/** Change an export option where it is in effect: a document's own value when it has one, else the app's. */
+function changeExportOption<K extends keyof ExportOptions>(doc: PlotDocument | null, key: K, value: ExportOptions[K]): void {
+  if (doc && doc.exportOverride[key] !== undefined) doc.exportOverride = { ...doc.exportOverride, [key]: value };
+  else setExportDefault({ [key]: value });
+}
+
+/** The export window's options for images: the shell's for a picture at its own pixels, then PlotForge's overlays and calibration bar, whose rows are there while one is drawn. */
+function imageExportSections(doc: PlotDocument): SettingsSection[] {
+  const now = () => exportOptionsOf(doc);
+  const choice = <K extends keyof ExportOptions>(option: K, key: string, label: string, tip: string, choices: readonly (readonly [string, string])[]): SettingRow => ({
+    kind: "select", key, label, tip, choices, value: () => String(now()[option]), default: String(BUILT_IN_EXPORT[option]),
+    set: (next) => changeExportOption(doc, option, (typeof BUILT_IN_EXPORT[option] === "number" ? Number(next) : next) as ExportOptions[K]),
+  });
+  const length: SettingRow = {
+    kind: "text", key: "bar-length", label: "Length", tip: SCALE_BAR_TIPS.length, placeholder: "auto", default: "auto",
+    value: () => { const { scaleBarLength } = now(); return scaleBarLength === null ? "auto" : scaleBarNumber(scaleBarLength); },
+    set: (typed) => {
+      const next = typed.trim();
+      if (next === "auto" || next === "" || isScaleBarLength(Number(next))) changeExportOption(doc, "scaleBarLength", next === "auto" || next === "" ? null : Number(next));
+      else report("The length is auto or a positive number in the image's unit.", "error");
+    },
+  };
   return [
-    { name: "General", items: [
-      shellItem(existsRow({ key: "exists", value: () => exportDefaults().overwrite, set: (next) => setExportDefault({ overwrite: next }), default: BUILT_IN_EXPORT.overwrite, note: "Originals stay." })),
-      shellItem(qualityRow({ key: "quality", value: () => exportDefaults().jpegQuality, set: (next) => setExportDefault({ jpegQuality: next }), default: BUILT_IN_EXPORT.jpegQuality, note: "It applies to images and plots." })),
-    ] },
-    { name: "Images", items: [
-      shellItem(formatRow({ key: "format", formats: Object.keys(EXPORT_FORMAT_LABELS), value: () => exportDefaults().format, set: (next) => setExportDefault({ format: next as ExportOptions["format"] }),
-        default: BUILT_IN_EXPORT.format, note: "PNG keeps the image's own values and depth; JPEG is 8-bit RGB and lossy." })),
-      defaultItem("overlays"),
-    ] },
-    { name: "Calibration bar", items: ["bar", "bar-style", "bar-length", "bar-blocks", "bar-size"].map(defaultItem) },
-    { name: "Plots", items: [
-      shellItem(formatRow({ key: "plot-format", formats: PLOT_EXPORT_FORMATS, value: () => plotExportDefaults().format, set: (next) => setPlotExportDefault({ format: next as PlotExportFormat }),
-        default: PLOT_EXPORT_DEFAULT.format, note: "SVG stays a sharp drawing in Word, PowerPoint or Illustrator; PNG and JPEG are pictures at the Resolution below." })),
-      shellItem(resolutionRow({ key: "plot-dpi", value: () => plotExportDefaults().dpi, set: (next) => setPlotExportDefault({ dpi: next }), default: PLOT_EXPORT_DEFAULT.dpi, note: "An SVG has none." })),
+    ...figureOptionSections({
+      key: "image", picture: true, formats: Object.keys(EXPORT_FORMAT_LABELS), value: () => ({ ...FIGURE_OPTION_DEFAULTS, format: now().format, quality: now().jpegQuality }),
+      set: ({ format, quality }) => {
+        if (format !== undefined) changeExportOption(doc, "format", format as ExportOptions["format"]);
+        if (quality !== undefined) changeExportOption(doc, "jpegQuality", quality);
+      },
+    }),
+    { title: "Picture", rows: [{ kind: "check", key: "overlays", label: "Show overlays", tip: "Draw the phases, region outlines, texts and arrows into the picture; a picture with overlays is 8-bit RGB.",
+      value: () => now().includeOverlays, set: (on) => changeExportOption(doc, "includeOverlays", on), default: BUILT_IN_EXPORT.includeOverlays }] },
+    { title: "Calibration bar", rows: [
+      choice("scaleBar", "bar", "Position", "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.", labelled(SCALE_BAR_LABELS)),
+      ...(now().scaleBar === "none" ? [] : [
+        choice("scaleBarStyle", "bar-style", "Style", SCALE_BAR_TIPS.style, labelled(SCALE_BAR_STYLE_LABELS)), length,
+        ...(now().scaleBarStyle === "checkered" ? [choice("scaleBarBlocks", "bar-blocks", "Blocks", SCALE_BAR_TIPS.blocks, scaleBarBlockChoices())] : []),
+        choice("scaleBarSize", "bar-size", "Size", SCALE_BAR_TIPS.size, labelled(SCALE_BAR_SIZE_LABELS)),
+      ]),
     ] },
   ];
+}
+
+/** Export: what holds for every export; how a file looks is chosen in the export window alone. */
+function exportSections(): SettingsSectionDefinition[] {
+  return [{ name: "General", items: [
+    shellItem(existsRow({ key: "exists", value: () => exportDefaults().overwrite, set: (next) => setExportDefault({ overwrite: next }), default: BUILT_IN_EXPORT.overwrite, note: "Originals stay." })),
+  ] }];
 }
 
 /**
@@ -4126,7 +4336,11 @@ const measurePane = new MeasurePane({
   setImageSetting: (key, value) => setImageSetting(key, value),
   selectRoi: (roiId) => { const image = stepImage(); if (image) selectRoi(image.id, roiId); },
   removeRoi: (roiId) => { const image = stepImage(); if (image) report(removeRoi(image.id, roiId), "info"); },
-  renameRoi: (roiId, name) => changeRoi(roiId, { name }),
+  // An emptied name, typed on the picture, hides it.
+  renameRoi: (roiId, name) => changeRoi(roiId, name ? { name, showName: undefined } : { showName: false }),
+  regionPlace: (imageId, index) => workspace.placeOf(active!.image(imageId)!, index),
+  editRoiName: (imageId, roiId) => workspace.editName(imageId, roiId),
+  roiMenuOpened: (imageId, roiId) => workspace.menuOpened(imageId, roiId),
   changeRoi,
   cropToRegion: (roiId) => report(cropToRegion(roiId, numberText), "info"),
   // A shape made into nodes shows them at once.
@@ -4160,7 +4374,8 @@ app = createApp<PlotDocument, PlotSettings>(PROFILE, {
   // The work surface; the welcome screen covers it while no document is open.
   stage: (host) => { host.append(Object.assign(document.createElement("div"), { id: "work-surface", className: "work-surface" })); },
   // The inspector as parts (forge-shell parts): the shell draws them and draws them again when the key changes.
-  inspector: { parts: () => (ready ? inspector.parts(active) : { key: "none", sections: [] }) },
+  // It asks for them before `documents.show` sets `active`, so they are made for the frame's own document (DEF-164).
+  inspector: { parts: () => (ready ? inspector.parts(app.active()) : { key: "none", sections: [] }) },
   consolePanes: [
     // The selected image's regions and what Measure takes (forge-shell 9.0.0: they left the inspector, which holds the image's own rows).
     { name: "measure", mode: "menu", menu: measurePane.spec, ready: (pane) => measurePane.ready(pane), onSelect: () => measurePane.render(true) },
@@ -4224,14 +4439,19 @@ const workspace = new Workspace($("work-surface"), {
   reloadData: (id) => void reloadData(id),
   contextMenu: (target, x, y) => {
     const entries = target.kind === "cells" ? cellsMenu(target.dataId, target.column, x, y)
-      : target.kind === "region" ? (active && stepImage() ? measurePane.menuOf(active, stepImage()!, target.roiId, { x, y }) : [])
+      : target.kind === "region" ? (active && stepImage() ? measurePane.menuOf(active, stepImage()!, target.roiId) : [])
+      : target.kind === "annotation" ? annotationMenuOf(target.imageId, target.ids)
       : target.kind === "workspace" ? surfaceMenu() : target.kind === "object" ? objectMenu(target.id)
       : plotPartMenu(target.plotId, active?.selectedPart() ?? { kind: "plot" });
-    if (entries.length) showContextMenu(x, y, entries);
+    // What the right-click chose is drawn in the inspector first: its scroll would close a menu opened before it.
+    if (entries.length) requestAnimationFrame(() => showContextMenu(x, y, entries));
   },
   edited: (before) => { if (active) edited(active, before); },
   viewChanged: refreshStatus,
   roiDrawn: (imageId, roi) => report(addRoi(imageId, roi), "info"),
+  dataPalette: chosenPalette,
+  report: (message) => report(message, "error"),
+  renameRoi: (imageId, roiId, name) => { selectRoi(imageId, roiId); changeRoi(roiId, name ? { name, showName: undefined } : { showName: false }); },
   cropDrawn: (imageId, box) => report(addCrop(imageId, box), "info"),
   cropEdit,
   previewCrop: (edit, box) => { Object.assign(edit.step, box); Object.assign(edit.image, resultSize(edit.image)); refreshStatus(); },
@@ -4241,6 +4461,15 @@ const workspace = new Workspace($("work-surface"), {
   nodeMenu: (entries, x, y) => showContextMenu(x, y, partMenu({ actions: entries })),
   leaveTool: () => setTool("select"),
   placePlot: (kind, x, y) => { const result = insertPlot(kind, { x, y }); report(result.text, result.ok ? "info" : "error"); setTool("select"); },
+  annotate: (plotId, item) => {
+    editActive((doc) => { const owner = doc.annotated(plotId); if (owner) owner.annotations = [...(owner.annotations ?? []), item]; });
+    choosePart(plotId, { kind: "annotation", ids: [item.id] });
+    report(`Added ${item.kind === "arrow" ? "an arrow" : item.kind === "line" ? "a line" : "a text"} to ${active?.annotated(plotId)?.name ?? "the plot"}.`, "info");
+  },
+  retypeAnnotation: (plotId, id, text) => {
+    if (!text.trim()) { report(removeAnnotations(plotId, [id]), "info"); return; }
+    editAnnotations(plotId, [id], (item) => (item.kind === "text" ? { ...item, text } : item));
+  },
   hint: (text) => { hint = text; refreshStatus(); },
   showMask: () => showMask,
   pointHovered: (lines, pointer) => { pointHovering = !!lines; pointDetails.show(lines ?? chosenPointLines(), lines ? pointer : undefined); },
@@ -4305,6 +4534,7 @@ const inspector = new Inspector($("inspector"), {
   changePhase: (id, patch) => { const result = changePhase(id, patch); if (result) report(result, "info"); },
   setMaskDisplay,
   addFit: (plotId, seriesId, kind) => { addFit(plotId, seriesId, kind); },
+  addArea: (plotId) => { addArea(plotId); },
   choosePart, markPart: (plotId, part) => workspace.markPart(plotId, part), partMenu: plotPartMenu,
   copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
   editCrop: () => setTool("crop"),
@@ -4318,8 +4548,8 @@ const inspector = new Inspector($("inspector"), {
   reveal: (section) => app.revealInspector(section),
   part: (id) => app.inspectorPart(id),
   addLabel: () => report(addLabel(), "info"),
-  changeLabel,
-  removeLabel: (id) => report(removeLabel(id), "info"),
+  editAnnotations,
+  removeAnnotations: (ownerId, ids) => report(removeAnnotations(ownerId, ids), "info"),
 });
 ready = true;
 

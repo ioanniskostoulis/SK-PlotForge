@@ -1,10 +1,9 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// The wording of the app's settings and export options, which Settings (Images and Export pages, main.ts) shows as
+// The wording of the app's settings and export options, which Settings and the export window (main.ts) show as
 // the shell's rows, and the items of the default calibration and of a new plot's style.
-import { interfaceTextProblems } from "forge-shell/app/command-help";
 import type { SettingItemDefinition } from "forge-shell/app/settings-block";
 import { convertQuantity } from "forge-shell/app/quantity";
-import { LENGTH_UNITS, MASK_COLOURS, MAX_SCALE_BAR_BLOCKS, scaleBarNumber, type Calibration, type ExportOptions, type ImageSettings, type LengthUnit } from "../engine";
+import { LENGTH_UNITS, MASK_COLOURS, MAX_SCALE_BAR_BLOCKS, PLOT_TEXT_SIZES, type Calibration, type ExportOptions, type ImageSettings, type LengthUnit } from "../engine";
 import { startCalibration, typedLength } from "./calibration-view";
 import { GREY_METHOD_LABELS, THRESHOLD_METHOD_LABELS } from "./step-wording";
 
@@ -22,12 +21,12 @@ export const SCALE_BAR_TIPS = {
   blocks: "How many blocks a checkered bar has: the right half is one block and the rest is halved again, so 4 blocks of a 20 nm bar read 0, 2.5, 5, 10, 20.",
   size: "The bar's thickness and text, relative to the picture's shorter side, so pictures of one size get the same bar.",
 };
-/** Bar lengths offered in a list, Automatic first; a typed length that is not among them is added. */
-export function scaleBarLengthChoices(current: number | null): [string, string][] {
-  const values = [...new Set([1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, ...(current === null ? [] : [current])])].sort((a, b) => a - b);
-  return [["auto", "Automatic"], ...values.map((value): [string, string] => [scaleBarNumber(value), scaleBarNumber(value)])];
-}
 export const scaleBarBlockChoices = (): [string, string][] => Array.from({ length: MAX_SCALE_BAR_BLOCKS }, (_, i) => [String(i + 1), String(i + 1)]);
+
+/** Decimal places of the Results pane: smallest first; Automatic is placed after them by the shell. */
+export const DECIMALS: { id: string; name: string }[] = [{ id: "auto", name: "Automatic" }, ...Array.from({ length: 10 }, (_, n) => ({ id: String(n), name: String(n) }))];
+/** Point sizes to choose from, with the one set when it is not among them. */
+export const sizeChoices = (current: number) => [...new Set([...PLOT_TEXT_SIZES, current])].sort((a, b) => a - b).map((size) => [String(size), `${size} pt`] as const);
 
 // MARK: the default calibration
 
@@ -81,21 +80,12 @@ export interface PlotStyleHost {
   choose(name: string | null): unknown;
 }
 
-/**
- * A template's name as the Style row lists it. The shell checks a choice's names as interface text and the person names a
- * template freely, so a name it refuses (`splash`) is listed in quotation marks, and one refused even so by its place in
- * the list. The setting itself always holds the template's own name.
- */
-function templateLabel(name: string, index: number): string {
-  return [name, `“${name}”`].find((text) => !interfaceTextProblems(text, "label", "").length) ?? `Template ${index + 1}`;
-}
-
 /** Settings › Plots › New plots › Style: the look a new plot takes, the default or a saved template, read at each draw. */
 export function newPlotStyleItem(host: PlotStyleHost): SettingItemDefinition {
   const quoted = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
   return {
     type: "choice", id: "new-plot-style", name: "Style", tip: "The look a new plot takes: the default, or a template saved from a plot (its size, axes, legend and series styles).",
-    default: "", options: () => [{ id: "", name: "Default" }, ...host.templates().map((name, index) => ({ id: name, name: templateLabel(name, index) }))],
+    default: "", ownNames: true, options: () => [...host.templates().map((name) => ({ id: name, name })), { id: "", name: "Default" }],
     value: () => { const name = host.chosen(); return name && host.templates().includes(name) ? name : ""; },
     set: (next) => { host.choose(next || null); }, command: (next) => `plot template default ${next ? quoted(next) : "none"}`,
   };

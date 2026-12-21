@@ -12,9 +12,12 @@ import type { DataTable } from "./table";
 import { axisLinkRecord, linkMap, parseAxisLink, type AxisLink } from "./axis-link";
 import { DEFAULT_DATA_PALETTE, dataColour } from "forge-shell/app/colour-palettes";
 import { fitRecord, parseFits, parseFreePlace, type FreePlace, type SeriesFit } from "./fits";
+import { FIGURE_MM, FIGURE_STYLE, layoutGraph } from "forge-shell/app/figure-style";
 import { fontFamily } from "forge-shell/app/font-choice";
 import type { MeasureText, TextInk } from "forge-shell/app/text-math";
 import { formatNumber, NOTATIONS, DECIMALS_MAX, type NumberFormat } from "forge-shell/app/number-format";
+import { annotationRecord, parseAnnotations, type PlotAnnotation } from "./annotations";
+import { areaRecord, parseAreas, type ShadedArea } from "./areas";
 import { plotText, textScale } from "./plot-text";
 import { cellsRecord, parseCells, rangeName, rangeTexts, rangeTitle, rangeValues, sameCells, type CellRange, type NamedRange } from "./ranges";
 
@@ -48,10 +51,11 @@ export const PLOT_STYLE = {
   /** The title's and all other text's sizes (Settings › Plots › Text): 11 pt and 10 pt by default, at every plot size. */
   get titlePt(): number { return plotText().titlePt; },
   get textPt(): number { return plotText().textPt; },
-  /** The chart area's border, the plot area's frame and the axes. */
-  linePt: 0.75,
-  majorTick: "cross" as const,
-  minorTick: "in" as const,
+  /** The plot area's frame and the axes: the shell's figure line. */
+  linePt: FIGURE_STYLE.linePt,
+  /** The ticks' sides of the axis when an axis has not chosen its own (PlotAxis.majorTicks, minorTicks). */
+  majorTick: "cross" as TickMark,
+  minorTick: "in" as TickMark,
   /** How far a tick reaches from the axis, on each side it is drawn. */
   majorTickPt: 3.5,
   minorTickPt: 2.25,
@@ -61,10 +65,9 @@ export const PLOT_STYLE = {
   symbolPt: 3,
   /**
    * Spacing by how closely things belong together: a tick label right by its tick, an axis title a little further
-   * from its labels, the plot's title further from the plot, and the outer margin, the same on all four sides, framing
-   * the figure. The legend stands in from the frame and its rows are as close as a label to its tick.
+   * from its labels. The outer margin, the same on all four sides, and the title's room are the shell's (figure-style);
+   * headGapPt is the title's from a top X axis' title or numbers. The legend stands in from the frame and its rows are as close as a label to its tick.
    */
-  padPt: 8,
   tickGapPt: 3,
   titleGapPt: 4.5,
   headGapPt: 6,
@@ -188,7 +191,53 @@ export interface PlotAxis {
   link?: AxisLink;
   /** The major ticks of a linked axis, as values on it; absent: automatic. */
   ticks?: number[];
+  /** Which side of the axis its major and minor ticks are drawn on (absent: the plot style's, major across and minor inside). */
+  majorTicks?: TickMark;
+  minorTicks?: TickMark;
+  /** Stretches of a linear axis left out or squeezed (OPEN-157), in the order they were added; absent: none. */
+  breaks?: AxisBreak[];
 }
+
+/** How a break is marked on both sides of the frame: two slashes, a zigzag, an open gap, or nothing. */
+export type BreakMark = "slash" | "zigzag" | "gap" | "none";
+export const BREAK_MARKS: readonly BreakMark[] = ["slash", "zigzag", "gap", "none"];
+export const BREAK_MARK_NAMES: Record<BreakMark, string> = { slash: "Slashes", zigzag: "Zigzag", gap: "Gap", none: "None" };
+
+/**
+ * A break of an axis: the values from `from` to `to` take a short stretch of the axis, `gap` per cent of its length. Data
+ * there is left out (`hidden`), or drawn squeezed into the stretch in grey or `colour`. The ticks after it count in their
+ * own `step` (null: the axis' step).
+ */
+export interface AxisBreak {
+  from: number;
+  to: number;
+  mark: BreakMark;
+  gap: number;
+  data: "hidden" | "squeezed";
+  colour: string | null;
+  step: number | null;
+}
+export const BREAK_GAP = { least: 0.5, most: 30, default: 3 } as const;
+
+/** A break of `from` to `to` as first added: marked with slashes, data inside left out. */
+export const newBreak = (from: number, to: number): AxisBreak => ({ from, to, mark: "slash", gap: BREAK_GAP.default, data: "hidden", colour: null, step: null });
+
+/**
+ * A stretch of a broken axis as drawn: values `from` to `to` at fractions `start` to `end` of its length. A `shown` one
+ * has ticks counted in `step`; a break's is `hidden` (no value inside has a place) or `squeezed`.
+ */
+export interface AxisPiece { from: number; to: number; start: number; end: number; kind: "shown" | "hidden" | "squeezed"; step: number; at?: AxisBreak }
+
+/** Which side of the axis a tick is drawn on: into the plot area, out of it, across the axis, or not at all. */
+export type TickMark = "in" | "out" | "cross" | "none";
+export const TICK_MARKS: readonly TickMark[] = ["in", "out", "cross", "none"];
+export const TICK_MARK_NAMES: Record<TickMark, string> = { in: "Inside", out: "Outside", cross: "Across", none: "None" };
+/** An axis' major and minor tick marks: its own, else the plot style's (major across, minor inside). */
+export const tickMarks = (axis: Pick<PlotAxis, "majorTicks" | "minorTicks"> | null | undefined): { major: TickMark; minor: TickMark } =>
+  ({ major: axis?.majorTicks ?? PLOT_STYLE.majorTick, minor: axis?.minorTicks ?? PLOT_STYLE.minorTick });
+/** How far a tick reaches into the plot area and out of it, in the plot's pixels for one tick length. */
+export const tickReach = (mark: TickMark, length: number): { inside: number; outside: number } =>
+  ({ inside: mark === "in" || mark === "cross" ? length : 0, outside: mark === "out" || mark === "cross" ? length : 0 });
 
 /** The turns a tick label can take: level, slanted, or upright. */
 export type LabelAngle = 0 | 45 | 90;
@@ -216,7 +265,80 @@ export interface AxisScale {
    * `problem` says why it cannot be drawn (it then has no ticks).
    */
   linked?: { main: AxisScale; inverse: (value: number) => number; ticks: readonly number[]; problem: string | null };
+  /** A broken axis' stretches from its start to its end; absent when it has no break that applies. */
+  pieces?: readonly AxisPiece[];
 }
+
+/** Why a break cannot be drawn on this scale (it is not inside it, or it overlaps one before it), or null. */
+export function breakProblem(item: AxisBreak, scale: AxisScale, before: readonly AxisBreak[] = []): string | null {
+  if (scale.log || scale.categories || scale.linked || scale.format === "date") return "Breaks are drawn on linear axes of numbers only.";
+  if (!(item.to > item.from)) return "Its end is not above its start.";
+  if (item.from <= scale.min || item.to >= scale.max) return "It is not inside the axis' range.";
+  if (before.some((other) => item.from < other.to && other.from < item.to)) return "It overlaps another break.";
+  return null;
+}
+
+/**
+ * The stretches of an axis with these breaks: each break takes its gap; the stretches between share the rest of the
+ * axis by their spans of values, so each keeps one scale. A break that cannot be drawn is left out (`breakProblem`).
+ */
+export function axisPieces(scale: AxisScale, breaks: readonly AxisBreak[] | undefined, typedStep = true): AxisPiece[] | undefined {
+  const kept: AxisBreak[] = [];
+  for (const item of breaks ?? []) if (!breakProblem(item, scale, kept)) kept.push(item);
+  if (!kept.length) return undefined;
+  kept.sort((a, b) => a.from - b.from);
+  // Each gap's share of the axis; together at most 90 % of it, so that the shown stretches always fit in what is left.
+  const asked = kept.map((item) => Math.min(BREAK_GAP.most, Math.max(BREAK_GAP.least, item.gap)) / 100), total = asked.reduce((sum, gap) => sum + gap, 0);
+  const gaps = total > 0.9 ? asked.map((gap) => (gap * 0.9) / total) : asked;
+  const room = 1 - gaps.reduce((sum, gap) => sum + gap, 0);
+  const shown = (scale.max - scale.min) - kept.reduce((sum, item) => sum + item.to - item.from, 0);
+  const pieces: AxisPiece[] = [];
+  // Without a typed step, each stretch counts in a round step of its own, as many ticks as its length allows.
+  const own = (from: number, to: number, length: number) => (typedStep ? scale.step : niceStep(to - from, Math.max(2, Math.round(8 * length))));
+  let at = 0, value = scale.min, step: number | null = null;
+  kept.forEach((item, index) => {
+    const length = ((item.from - value) / shown) * room;
+    pieces.push({ from: value, to: item.from, start: at, end: at + length, kind: "shown", step: step ?? own(value, item.from, length) });
+    at += length;
+    pieces.push({ from: item.from, to: item.to, start: at, end: at + gaps[index], kind: item.data, step: 0, at: item });
+    at += gaps[index];
+    value = item.to;
+    // A typed step counts the next stretch, unless it would give it more than 200 ticks (as an axis' own step).
+    const next = kept[index + 1]?.from ?? scale.max;
+    step = item.step !== null && item.step > 0 && (next - item.to) / item.step <= 200 ? item.step : null;
+  });
+  pieces.push({ from: value, to: scale.max, start: at, end: 1, kind: "shown", step: step ?? own(value, scale.max, 1 - at) });
+  return pieces;
+}
+
+/** The value at a fraction of an axis (`axisFraction` back); NaN in a hidden break and, on a log axis, never at or below 0. */
+export function axisValue(scale: AxisScale, fraction: number): number {
+  if (scale.log) return scale.min * (scale.max / scale.min) ** fraction;
+  const piece = scale.pieces?.find((item, index, all) => fraction < item.end || index === all.length - 1);
+  if (piece) {
+    if (piece.kind === "hidden" && fraction > piece.start && fraction < piece.end) return NaN;
+    if (fraction <= piece.start && piece.kind === "hidden") return piece.from;
+    return piece.from + ((fraction - piece.start) / (piece.end - piece.start)) * (piece.to - piece.from);
+  }
+  return scale.min + fraction * (scale.max - scale.min);
+}
+
+/** Whether a line from value a to value b passes over a hidden break, where it is not drawn. */
+export const crossesHidden = (scale: AxisScale, a: number, b: number): boolean =>
+  !!scale.pieces?.some((item) => item.kind === "hidden" && Math.min(a, b) <= item.from && Math.max(a, b) >= item.to);
+
+/** The spans of an axis, as fractions of its length, that show data: all of it but its hidden breaks. */
+export function shownSpans(scale: AxisScale | null): [number, number][] {
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const item of scale?.pieces ?? []) if (item.kind === "hidden") { if (item.start > at) out.push([at, item.start]); at = item.end; }
+  if (at < 1) out.push([at, 1]);
+  return out;
+}
+
+/** The break of a broken axis that hides a value (strictly inside it), or null. */
+export const hiddenBy = (scale: AxisScale, value: number): AxisPiece | null =>
+  scale.pieces?.find((item) => item.kind === "hidden" && value > item.from && value < item.to) ?? null;
 
 /** A category axis for these names: each at its place from 1, the axis half a place beyond the ends. */
 export function categoryScale(categories: readonly string[]): AxisScale {
@@ -247,6 +369,10 @@ export interface ProjectPlot {
   /** The legend's backing: the paper's white, so it reads over the data, or none. */
   legendBack: LegendBack;
   series: PlotSeries[];
+  /** Text, arrows and lines put on the plot, drawn over it in this order; absent: none. */
+  annotations?: PlotAnnotation[];
+  /** Areas shaded between two edges (areas.ts), drawn under the series in this order; absent: none. */
+  areas?: ShadedArea[];
   /** How the plot is exported: SVG, or PNG or JPEG rasterised at `exportDpi`. */
   exportFormat: PlotExportFormat;
   exportDpi: number;
@@ -285,7 +411,8 @@ export function drawScale(box: { width: number; height: number }): number {
 
 export class PlotError extends Error {}
 
-const defaultAxis = (): PlotAxis => ({ title: null, min: null, max: null, step: null, minorStep: null, log: false });
+/** An axis with everything automatic. */
+export const defaultAxis = (): PlotAxis => ({ title: null, min: null, max: null, step: null, minorStep: null, log: false });
 
 /** The look of the n-th series of a plot: black square markers first, then the next colour and shape. */
 export function seriesStyle(index: number, kind: PlotKind): Omit<PlotSeries, "id" | "x" | "y" | "error" | "labels" | "name"> {
@@ -447,8 +574,13 @@ export function axisScale(axis: PlotAxis, data: [number, number] | null, dates =
   if (axis.log) return { ...logScale(axis, data), ...numbers };
   const format = axis.format && axis.format !== "auto" ? axis.format : dates ? "date" : "number";
   if (format === "date") return dateScale(axis, data);
-  if (format === "percent") return { ...numberScale(axis, data), format: "percent", ...numbers };
-  return { ...numberScale(axis, data), ...numbers };
+  return broken({ ...numberScale(axis, data), ...(format === "percent" ? { format: "percent" as const } : {}), ...numbers }, axis.breaks, axis.step !== null);
+}
+
+/** A linear scale with the stretches of its breaks, laid out again for its ends (after headroom too). */
+export function broken(scale: AxisScale, breaks: readonly AxisBreak[] | undefined, typedStep = true): AxisScale {
+  const { pieces: _, ...plain } = scale, pieces = axisPieces(plain, breaks, typedStep);
+  return pieces ? { ...plain, pieces } : plain;
 }
 
 function numberScale(axis: PlotAxis, data: [number, number] | null): AxisScale {
@@ -565,7 +697,36 @@ function dateLabel(scale: AxisScale, value: number): string {
 export function axisFraction(scale: AxisScale, value: number): number {
   if (scale.linked) return axisFraction(scale.linked.main, scale.linked.inverse(value));
   if (scale.log) return value > 0 ? (Math.log10(value) - Math.log10(scale.min)) / (Math.log10(scale.max) - Math.log10(scale.min)) : NaN;
+  if (scale.pieces) {
+    if (Number.isNaN(value)) return NaN;
+    const { pieces } = scale, last = pieces[pieces.length - 1];
+    // Before the start and after the end, the end stretches go on as they are.
+    const piece = value <= pieces[0].from ? pieces[0] : value >= last.to ? last : pieces.find((item) => value <= item.to)!;
+    if (piece.kind === "hidden" && value > piece.from && value < piece.to) return NaN;
+    return piece.start + ((value - piece.from) / (piece.to - piece.from)) * (piece.end - piece.start);
+  }
   return (value - scale.min) / (scale.max - scale.min);
+}
+
+/** The hidden break a value falls strictly inside, on an axis or the one it is linked to; undefined when it has a place. */
+function hiddenAround(scale: AxisScale, value: number): AxisPiece | undefined {
+  if (scale.linked) return hiddenAround(scale.linked.main, scale.linked.inverse(value));
+  return scale.pieces?.find((item) => item.kind === "hidden" && value > item.from && value < item.to);
+}
+
+/** Whether a value falls inside a hidden axis break, where it has no place (axisFraction is NaN there). */
+export const inHiddenBreak = (scale: AxisScale, value: number): boolean => !!hiddenAround(scale, value);
+
+/**
+ * Where data is drawn along an axis: as axisFraction, but a value inside a hidden break is placed across the break's gap
+ * in proportion, so that a line, an area's edge, a column or an error bar running to it reaches the break's edge, where
+ * the plot area's clip (plot-scene breakParts) stops it. A tall peak is then seen below the break and above it. Markers,
+ * labels and anchors keep axisFraction: a point in a hidden break is not shown.
+ */
+export function plotFraction(scale: AxisScale, value: number): number {
+  if (scale.linked) return plotFraction(scale.linked.main, scale.linked.inverse(value));
+  const gap = scale.pieces ? hiddenAround(scale, value) : undefined;
+  return gap ? gap.start + ((value - gap.from) / (gap.to - gap.from)) * (gap.end - gap.start) : axisFraction(scale, value);
 }
 
 /** A mantissa of 1, 2 or 5: a step a reader counts in. */
@@ -600,6 +761,11 @@ export function scaleTicks(scale: AxisScale, minorStep: number | null): { major:
   if (scale.categories) return { major: scale.categories.map((_, index) => index + 1), minor: [] };
   // A date axis' steps are time units, which minor ticks would split into odd parts.
   if (scale.format === "date") return axisTicks(scale.min, scale.max, scale.step, 0);
+  // A broken axis is ticked stretch by stretch, each in its own step; a break has none.
+  if (scale.pieces) {
+    const parts = scale.pieces.filter((piece) => piece.kind === "shown").map((piece) => axisTicks(piece.from, piece.to, piece.step, minorParts(piece.step, minorStep) - 1));
+    return { major: parts.flatMap((part) => part.major), minor: parts.flatMap((part) => part.minor) };
+  }
   if (!scale.log) return axisTicks(scale.min, scale.max, scale.step, minorParts(scale.step, minorStep) - 1);
   const minor = minorStep === 0 ? 0 : 1;
   const major: number[] = [], minors: number[] = [];
@@ -649,7 +815,8 @@ export function axisTicks(min: number, max: number, step: number, minor: number)
   const first = Math.ceil(min / step - 1e-9), last = Math.floor(max / step + 1e-9);
   for (let k = first; k <= last && major.length <= 200; k++) major.push(clean(k * step, step));
   const parts = Math.max(0, Math.round(minor)) + 1, sub = step / parts;
-  if (parts > 1) for (let k = first - 1; k <= last; k++) for (let j = 1; j < parts; j++) {
+  // Minor ticks only while the major ones are few enough to draw (as the 200 major ticks are capped).
+  if (parts > 1 && last - first <= 200) for (let k = first - 1; k <= last; k++) for (let j = 1; j < parts; j++) {
     const value = k * step + j * sub;
     if (value > min + sub * 1e-6 && value < max - sub * 1e-6) minors.push(Number(value.toPrecision(12)));
   }
@@ -694,8 +861,8 @@ export interface PlotLayout {
   scale: number;
   /** The plot area, where the data is drawn, in content pixels. */
   area: { x: number; y: number; width: number; height: number };
-  /** The centres of the titles' ink; the plot's title and the axis titles are centred on the plot area. */
-  title: { x: number; y: number } | null;
+  /** The centres of the titles' ink, centred on the plot area; `scale` is how much a plot title too long for the figure is scaled down. */
+  title: { x: number; y: number; scale: number } | null;
   xTitle: { x: number; y: number } | null;
   yTitle: { x: number; y: number } | null;
   y2Title: { x: number; y: number } | null;
@@ -743,6 +910,8 @@ export interface PlotParts {
   xLabels?: readonly string[];
   /** The tick labels' turns (absent: level). */
   angles?: Partial<Record<"x" | "y" | "y2" | "x2", LabelAngle>>;
+  /** How far each axis' ticks reach out of the plot area, in points at the plot's scale (absent: the plot style's major ticks). */
+  tickOut?: Partial<Record<"x" | "y" | "y2" | "x2", number>>;
 }
 
 /**
@@ -759,16 +928,17 @@ export function labelPlacement(axis: "x" | "y" | "y2" | "x2", angle: LabelAngle 
 }
 
 /**
- * Where the parts of a plot go inside its box, at its scale. The figure is framed by one outer margin (padPt) on all
- * four sides, from the border to the nearest letters or line; inside it, parts are spaced by how closely they belong
- * together (tickGapPt < titleGapPt < headGapPt), so each axis reads as one group with its labels and title. The plot
- * area takes all the room the parts leave, and the title and X axis title are centred on it; the title sits halfway
- * between the top edge and the top axis. Text is placed by its ink
+ * Where the parts of a plot go inside its box, at its scale. The figure has one outer margin (`margin` millimetres on
+ * paper, the shell's 3 mm when not given) on all four sides, to the nearest letters or line; inside it, parts are spaced
+ * by how closely they belong together (tickGapPt < titleGapPt), so each axis reads as one group with its labels and
+ * title. The shell's `layoutGraph` places the axes and the title in the room those leave, as in every figure of the
+ * applications: the title halfway between the top edge and the top axis. Text is placed by its ink
  * (TextInk), so the spaces are the ones seen. The plot area is never smaller than a quarter of the box.
  */
-export function layoutPlot(box: { x: number; y: number; width: number; height: number }, parts: PlotParts, measure: MeasureText, nudge: PlotNudge = {}): PlotLayout {
-  const s = PLOT_STYLE, k = drawScale(box), u = PT * k, pad = s.padPt * u, tickGap = s.tickGapPt * u, titleGap = s.titleGapPt * u, headGap = s.headGapPt * u;
-  const tickOut = s.majorTick === "cross" ? s.majorTickPt * u : 0;
+export function layoutPlot(box: { x: number; y: number; width: number; height: number }, parts: PlotParts, measure: MeasureText, nudge: PlotNudge = {}, margin: number = FIGURE_STYLE.marginMm): PlotLayout {
+  const s = PLOT_STYLE, k = drawScale(box), u = PT * k, pad = margin * FIGURE_MM, tickGap = s.tickGapPt * u, titleGap = s.titleGapPt * u, headGap = s.headGapPt * u;
+  const styleOut = tickReach(s.majorTick, s.majorTickPt).outside, outOf = (axis: "x" | "y" | "y2" | "x2") => (parts.tickOut?.[axis] ?? styleOut) * u;
+  const out = { x: outOf("x"), y: outOf("y"), y2: outOf("y2"), x2: outOf("x2") };
   const none: TextInk = { width: 0, ascent: 0, descent: 0 };
   // Text is at its own size whatever the plot's (unless set to scale with it); lines, ticks, markers and gaps follow the plot's scale.
   const ink = (text: string, pt: number) => (text ? measure(text, pt * textScale(k)) : none);
@@ -809,46 +979,54 @@ export function layoutPlot(box: { x: number; y: number; width: number; height: n
   // (along X: less half the numbers' height). With numbers on both sides, both axes stand in equally from their edges,
   // as far as the side that needs more (its title, gaps and numbers), so the plot area sits balanced between them. A
   // plot title above needs its own room, and adds it at the top.
-  const side = (titleInk: TextInk, width: number) => pad + (titleInk.width ? inkHeight(titleInk) + titleGap : 0) + (width ? width + tickGap : 0) + tickOut;
+  const side = (titleInk: TextInk, width: number, tickOut: number) => pad + (titleInk.width ? inkHeight(titleInk) + titleGap : 0) + (width ? width + tickGap : 0) + tickOut;
   const leftWidest = yColumn(angles.y, yLabels), rightWidest = yColumn(angles.y2, y2Labels);
-  const leftOwn = side(yTitle, leftWidest);
-  const leftSide = parts.y2Labels ? Math.max(leftOwn, side(y2Title, rightWidest)) : leftOwn;
+  const leftOwn = side(yTitle, leftWidest, out.y);
+  const leftSide = parts.y2Labels ? Math.max(leftOwn, side(y2Title, rightWidest, out.y2)) : leftOwn;
   const rightSide = parts.y2Labels ? leftSide : leftOwn - leftWidest / 2;
   const left = Math.min(Math.max(leftSide, pad + reachLeft), box.width * 0.375);
   const right = Math.min(Math.max(rightSide, pad + reachRight), box.width * 0.375);
   const head = pad + (title.width ? inkHeight(title) + headGap : 0);
-  const along = (titleInk: TextInk, row: number) => (titleInk.width ? inkHeight(titleInk) + titleGap : 0) + row + tickGap + tickOut;
-  const deeper = top2 ? Math.max(along(xTitle, xDeep), along(x2Title, x2Deep)) : along(xTitle, xDeep);
+  const along = (titleInk: TextInk, row: number, tickOut: number) => (titleInk.width ? inkHeight(titleInk) + titleGap : 0) + row + tickGap + tickOut;
+  const deeper = top2 ? Math.max(along(xTitle, xDeep, out.x), along(x2Title, x2Deep, out.x2)) : along(xTitle, xDeep, out.x);
   const bottom = pad + deeper;
   const top = top2 ? head + deeper : Math.max(bottom - xDeep + half, head + up);
   const move = (offset: { dx: number; dy: number } | undefined) => ({ dx: (offset?.dx ?? 0) * u, dy: (offset?.dy ?? 0) * u });
-  let x = box.x + left + (nudge.left ?? 0) * u, y = box.y + top + (nudge.top ?? 0) * u;
-  let areaRight = box.x + box.width - right + (nudge.right ?? 0) * u;
-  let areaBottom = box.y + box.height - bottom + (nudge.bottom ?? 0) * u;
+  // The shell lays the axes and the title out at the size the plot's scale is set for. Under a title it adds its own room
+  // for the title to `top`, so what the title took is taken off it here. With a top X axis under a title, `top` is that
+  // axis' own numbers and name (`topAxis`), and the shell centres the title between the edge and them (OPEN-244).
+  const unscaled = (ink: TextInk): TextInk => ({ width: ink.width / k, ascent: ink.ascent / k, descent: ink.descent / k });
+  const titledTop = !!top2 && !!title.width;
+  const options = { title: title.width ? unscaled(title) : null, topAxis: titledTop, width: box.width / k / FIGURE_MM, aspect: box.width / box.height, margin: margin / k };
+  const room = { left: (left - pad) / k, right: (right - pad) / k, bottom: (bottom - pad) / k };
+  const taken = options.title && !titledTop ? layoutGraph({ ...room, top: 100 }, options).axes.y - 100 : 0;
+  const graph = layoutGraph({ ...room, top: titledTop ? along(x2Title, x2Deep, out.x2) / k : Math.max(0, (top - pad) / k - taken) }, options);
+  let x = box.x + graph.axes.x * k + (nudge.left ?? 0) * u, y = box.y + graph.axes.y * k + (nudge.top ?? 0) * u;
+  let areaRight = box.x + (graph.axes.x + graph.axes.width) * k + (nudge.right ?? 0) * u;
+  let areaBottom = box.y + (graph.axes.y + graph.axes.height) * k + (nudge.bottom ?? 0) * u;
   if (areaRight - x < box.width / 4) { const middle = (x + areaRight) / 2; x = middle - box.width / 8; areaRight = middle + box.width / 8; }
   if (areaBottom - y < box.height / 4) areaBottom = y + box.height / 4;
   const area = { x, y, width: areaRight - x, height: areaBottom - y };
   const centre = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
   const at = (point: { x: number; y: number }, offset: { dx: number; dy: number } | undefined) => { const shift = move(offset); return { x: point.x + shift.dx, y: point.y + shift.dy }; };
-  // The plot's title is centred between the top edge and the top axis (the owner's rule, 2026-11-19): its letters' middle
-  // halfway down, so its baseline is half its letters' height below that. With a top X axis, between the edge and that
-  // axis' title or numbers.
-  const under = !top2 ? y : x2Title.width ? box.y + head : y - tickOut - tickGap - x2Deep;
+  // The plot's title is where the shell puts it: centred between the top edge and the top axis (the owner's rule,
+  // 2026-11-19), or with a top X axis between the edge and that axis' name or numbers.
+  const heading = graph.title ? { y: box.y + graph.title.y * k, scale: graph.title.scale } : { y: box.y + pad, scale: 1 };
   return {
     scale: k, area,
-    title: title.width ? at({ x: centre.x, y: (box.y + under) / 2 }, nudge.title) : null,
+    title: title.width ? { ...at({ x: centre.x, y: heading.y }, nudge.title), scale: heading.scale } : null,
     xTitle: xTitle.width ? at({ x: centre.x, y: box.y + box.height - pad - inkHeight(xTitle) / 2 }, nudge.xTitle) : null,
-    yTitle: yTitle.width ? at({ x: area.x - tickOut - (yLabels.length ? leftWidest + tickGap : 0) - titleGap - inkHeight(yTitle) / 2, y: centre.y }, nudge.yTitle) : null,
-    x2Title: x2Title.width ? at({ x: centre.x, y: box.y + head + inkHeight(x2Title) / 2 }, nudge.x2Title) : null,
-    y2Title: y2Title.width ? at({ x: areaRight + tickOut + (y2Labels.length ? rightWidest + tickGap : 0) + titleGap + inkHeight(y2Title) / 2, y: centre.y }, nudge.y2Title) : null,
+    yTitle: yTitle.width ? at({ x: area.x - out.y - (yLabels.length ? leftWidest + tickGap : 0) - titleGap - inkHeight(yTitle) / 2, y: centre.y }, nudge.yTitle) : null,
+    x2Title: x2Title.width ? at({ x: centre.x, y: y - out.x2 - tickGap - x2Deep - titleGap - inkHeight(x2Title) / 2 }, nudge.x2Title) : null,
+    y2Title: y2Title.width ? at({ x: areaRight + out.y2 + (y2Labels.length ? rightWidest + tickGap : 0) + titleGap + inkHeight(y2Title) / 2, y: centre.y }, nudge.y2Title) : null,
     legendShift: move(nudge.legend),
-    xLabelsMiddle: areaBottom + tickOut + tickGap + xDeep / 2,
-    yLabelsRight: area.x - tickOut - tickGap,
-    y2LabelsLeft: areaRight + tickOut + tickGap,
-    x2LabelsMiddle: y - tickOut - tickGap - x2Deep / 2,
+    xLabelsMiddle: areaBottom + out.x + tickGap + xDeep / 2,
+    yLabelsRight: area.x - out.y - tickGap,
+    y2LabelsLeft: areaRight + out.y2 + tickGap,
+    x2LabelsMiddle: y - out.x2 - tickGap - x2Deep / 2,
     labelAnchors: {
-      x: areaBottom + tickOut + tickGap + xAnchor(angles.x), y: area.x - tickOut - tickGap - yAnchor(angles.y),
-      y2: areaRight + tickOut + tickGap + yAnchor(angles.y2), x2: y - tickOut - tickGap - xAnchor(angles.x2),
+      x: areaBottom + out.x + tickGap + xAnchor(angles.x), y: area.x - out.y - tickGap - yAnchor(angles.y),
+      y2: areaRight + out.y2 + tickGap + yAnchor(angles.y2), x2: y - out.x2 - tickGap - xAnchor(angles.x2),
     },
   };
 }
@@ -881,9 +1059,12 @@ function parseAxis(raw: any, what: string, linkable = false): PlotAxis {
     if (typeof read === "string") throw new PlotError(`The document has a plot with an invalid ${what} link.`);
     link = read;
   }
+  const breaks = raw.breaks === undefined ? undefined : parseBreaks(raw.breaks, what);
+  for (const field of ["majorTicks", "minorTicks"]) if (raw[field] !== undefined && !TICK_MARKS.includes(raw[field])) throw new PlotError(`The document has a plot with invalid ${what} ticks.`);
   return { title: raw.title ?? null, min: end(raw.min), max: end(raw.max), step, minorStep, log: raw.log === true,
     ...(AXIS_FORMATS.includes(raw.format) && raw.format !== "auto" ? { format: raw.format as AxisFormat } : {}),
-    ...(numbers ? { numbers } : {}), ...(raw.angle ? { angle: raw.angle as LabelAngle } : {}), ...(link ? { link } : {}), ...(ticks ? { ticks } : {}) };
+    ...(numbers ? { numbers } : {}), ...(raw.angle ? { angle: raw.angle as LabelAngle } : {}), ...(link ? { link } : {}), ...(ticks ? { ticks } : {}), ...(breaks?.length ? { breaks } : {}),
+    ...(raw.majorTicks ? { majorTicks: raw.majorTicks as TickMark } : {}), ...(raw.minorTicks ? { minorTicks: raw.minorTicks as TickMark } : {}) };
 }
 
 /** An axis' number format as the document keeps it: a notation and decimals (null: automatic). */
@@ -902,7 +1083,28 @@ function axisRecord(axis: PlotAxis): Record<string, unknown> {
     ...(axis.log ? { log: true } : {}), ...(axis.format && axis.format !== "auto" ? { format: axis.format } : {}),
     ...(axis.numbers ? { numbers: { notation: axis.numbers.notation, decimals: axis.numbers.decimals } } : {}), ...(axis.angle ? { angle: axis.angle } : {}),
     ...(axis.link ? { link: axisLinkRecord(axis.link) } : {}), ...(axis.ticks?.length ? { ticks: [...axis.ticks] } : {}),
+    ...(axis.breaks?.length ? { breaks: axis.breaks.map(breakRecord) } : {}),
+    ...(axis.majorTicks ? { majorTicks: axis.majorTicks } : {}), ...(axis.minorTicks ? { minorTicks: axis.minorTicks } : {}),
   };
+}
+
+/** A break as the document stores it: what is not the default only, past its range and mark. */
+export function breakRecord(item: AxisBreak): Record<string, unknown> {
+  return { from: item.from, to: item.to, mark: item.mark, ...(item.gap !== BREAK_GAP.default ? { gap: item.gap } : {}), ...(item.data !== "hidden" ? { data: item.data } : {}),
+    ...(item.colour ? { colour: item.colour } : {}), ...(item.step !== null ? { step: item.step } : {}) };
+}
+
+function parseBreaks(raw: unknown, what: string): AxisBreak[] {
+  const bad = () => new PlotError(`The document has a plot with an invalid ${what} break.`);
+  if (!Array.isArray(raw) || raw.length > 20) throw bad();
+  return raw.map((item: any): AxisBreak => {
+    if (!item || typeof item !== "object" || !isNumber(item.from) || !isNumber(item.to) || !(item.to > item.from) || !BREAK_MARKS.includes(item.mark)) throw bad();
+    if (item.gap !== undefined && !(isNumber(item.gap) && item.gap >= BREAK_GAP.least && item.gap <= BREAK_GAP.most)) throw bad();
+    if (item.data !== undefined && item.data !== "hidden" && item.data !== "squeezed") throw bad();
+    if (item.colour !== undefined && !(typeof item.colour === "string" && /^#[0-9a-f]{6}$/i.test(item.colour))) throw bad();
+    if (item.step !== undefined && !(isNumber(item.step) && item.step > 0)) throw bad();
+    return { from: item.from, to: item.to, mark: item.mark, gap: item.gap ?? BREAK_GAP.default, data: item.data ?? "hidden", colour: item.colour ?? null, step: item.step ?? null };
+  });
 }
 
 /** A plot as the document stores it, keys in a fixed order. */
@@ -920,6 +1122,8 @@ export function plotRecord(plot: ProjectPlot): Record<string, unknown> {
       ...(series.axis !== "y" ? { axis: series.axis } : {}), ...(series.xAxis !== "x" ? { xAxis: series.xAxis } : {}), ...(series.inLegend === false ? { inLegend: false } : {}),
       ...(series.callouts.all || series.callouts.points.length ? { callouts: { ...(series.callouts.all ? { all: series.callouts.all } : {}), ...(series.callouts.points.length ? { points: series.callouts.points.map((point) => ({ ...point })) } : {}) } } : {}), ...(series.fits.length ? { fits: series.fits.map(fitRecord) } : {}),
     })),
+    ...(plot.annotations?.length ? { annotations: plot.annotations.map(annotationRecord) } : {}),
+    ...(plot.areas?.length ? { areas: plot.areas.map(areaRecord) } : {}),
     ...(plot.exportFormat !== PLOT_EXPORT_DEFAULT.format ? { exportFormat: plot.exportFormat } : {}),
     ...(plot.exportDpi !== PLOT_EXPORT_DEFAULT.dpi ? { exportDpi: plot.exportDpi } : {}),
   };
@@ -988,12 +1192,14 @@ export function parsePlots(raw: unknown): ProjectPlot[] {
     if (item.exportFormat !== undefined && !PLOT_EXPORT_FORMATS.includes(item.exportFormat)) throw new PlotError(`The plot ${item.name} has an invalid export format.`);
     if (item.exportDpi !== undefined && !(Number.isInteger(item.exportDpi) && item.exportDpi >= 72 && item.exportDpi <= 1200)) throw new PlotError(`The plot ${item.name} has an invalid export resolution.`);
     if (new Set(series.map((entry: PlotSeries) => entry.id)).size !== series.length) throw new PlotError(`The plot ${item.name} has two series with the same id.`);
+    const annotations = parseAnnotations(item.annotations, (what) => new PlotError(`The plot ${item.name} has an annotation with an invalid ${what}.`));
+    const areas = parseAreas(item.areas, (what) => new PlotError(`The plot ${item.name} has a shaded area with an invalid ${what}.`));
     // A custom place without its point is read as Auto.
     const legendAt = parseFreePlace(item.legendAt), legendPlace: LegendPlace = item.legendPlace in LEGEND_PLACES && (item.legendPlace !== "custom" || legendAt) ? item.legendPlace : "auto";
     return {
       id: item.id, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, title: item.title ?? "",
       xAxis: parseAxis(item.xAxis, "X axis"), yAxis: parseAxis(item.yAxis, "Y axis"), y2Axis: parseAxis(item.y2Axis, "right Y axis", true), x2Axis: parseAxis(item.x2Axis, "top X axis", true), legend: item.legend !== false,
-      legendPlace, ...(legendPlace === "custom" && legendAt ? { legendAt } : {}), legendBack: item.legendBack === "none" ? "none" : "white", series,
+      legendPlace, ...(legendPlace === "custom" && legendAt ? { legendAt } : {}), legendBack: item.legendBack === "none" ? "none" : "white", series, ...(annotations.length ? { annotations } : {}), ...(areas.length ? { areas } : {}),
       exportFormat: item.exportFormat ?? PLOT_EXPORT_DEFAULT.format, exportDpi: item.exportDpi ?? PLOT_EXPORT_DEFAULT.dpi,
     };
   });

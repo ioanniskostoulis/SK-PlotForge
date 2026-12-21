@@ -37,6 +37,8 @@ export * from "./data";
 export * from "./sheet-layout";
 export * from "./plot";
 export * from "./plot-scene";
+export * from "./annotations";
+export * from "./areas";
 export * from "./plot-parts";
 export * from "./plot-text";
 export * from "forge-shell/app/text-math";

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dataPaletteOf, DEFAULT_DATA_PALETTE } from "forge-shell/app/colour-palettes";
+import { FIGURE_MM, FIGURE_STYLE } from "forge-shell/app/figure-style";
 import {
   addSeries, axisScale, axisTicks, axisTitle, buildTable, describeData, emptyProject, layoutPlot, newPlot, newProjectData, DEFAULT_READ,
   niceStep, parseProject, parseRowsInput, plotScale, rowsText, PLOT_SIZE, PLOT_STYLE, PT, seriesData, seriesName, serializeProject, setSeriesRows, tickLabel,
@@ -129,44 +130,45 @@ test("the layout: title on top, Y title and labels at the left, X labels and tit
 
 test("spacing by belonging: one outer margin, labels close to ticks, titles a step further, the plot area using the room", () => {
   const box = { x: 0, y: 0, width: 480, height: 320 };
-  const u = PT, s = PLOT_STYLE, text = s.textPt * u, title = s.titlePt * u, ink = 0.9, near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
-  assert.ok(s.tickGapPt < s.titleGapPt && s.titleGapPt < s.headGapPt && s.headGapPt <= s.padPt, "closer for parts that belong together");
+  const u = PT, s = PLOT_STYLE, text = s.textPt * u, title = s.titlePt * u, ink = 0.9, near = (a: number, b: number) => Math.abs(a - b) < 1e-9, pad = FIGURE_STYLE.marginMm * FIGURE_MM;
+  assert.ok(s.tickGapPt < s.titleGapPt && s.titleGapPt < s.headGapPt && s.headGapPt * u <= pad, "closer for parts that belong together");
   const parts = { title: "Hardness", xTitle: "Distance (mm)", yTitle: "Hardness (HRC)", y2Title: "", yLabels: ["0", "80"], y2Labels: null, firstXLabel: "0", lastXLabel: "30" };
   const one = layoutPlot(box, parts, measure);
   const tickOut = s.majorTickPt * u, lastHalf = measure("30", s.textPt).width / 2;
-  assert.ok(near(one.yTitle!.x - (text * ink) / 2, s.padPt * u), "the Y title keeps the outer margin from the left border");
+  assert.ok(near(one.yTitle!.x - (text * ink) / 2, pad), "the Y title keeps the outer margin from the left border");
   assert.ok(near(one.title!.y, one.area.y / 2), "the title's letters centred between the top edge and the top axis");
-  assert.ok(near(box.height - (one.xTitle!.y + (text * ink) / 2), s.padPt * u), "and the X title from the bottom");
+  assert.ok(near(box.height - (one.xTitle!.y + (text * ink) / 2), pad), "and the X title from the bottom");
   const widest = measure("80", s.textPt).width;
   assert.ok(near(box.width - (one.area.x + one.area.width), one.area.x - widest / 2), "without right numbers, the right axis stands in as far as the left, less half the left's widest number");
   assert.ok(lastHalf > 0);
   assert.ok(near(one.area.x - tickOut - one.yLabelsRight, s.tickGapPt * u), "labels one tick gap past the ticks");
   const labelsLeft = one.yLabelsRight - measure("80", s.textPt).width, yTitleRight = one.yTitle!.x + (text * ink) / 2;
   assert.ok(near(labelsLeft - yTitleRight, s.titleGapPt * u), "the Y title a title gap from its labels");
-  // Top and bottom by the Y axes' rule turned: the top as far in as the bottom, less half the X numbers' height, and
-  // at least a head gap below the title.
-  const labelHeight = text * ink, bottomIn = box.height - (one.area.y + one.area.height);
-  assert.ok(near(one.area.y, Math.max(bottomIn - labelHeight / 2, s.padPt * u + title * ink + s.headGapPt * u + labelHeight / 2)), "the top by the bottom, less half the numbers' height");
-  assert.ok(one.title!.y - (title * ink) / 2 >= s.padPt * u / 2, "the title clear of the top edge");
+  // Top and bottom by the Y axes' rule turned: the top as far in as the bottom, less half the X numbers' height; under
+  // a title, the shell's room for one.
+  const labelHeight = text * ink;
+  assert.ok(near(one.area.y, title * ink + 2 * FIGURE_STYLE.titleGapPt * u), "a title's letters with the shell's gap on both sides");
   const untitled = layoutPlot(box, { ...parts, title: "" }, measure);
   assert.ok(near(untitled.area.y, box.height - (untitled.area.y + untitled.area.height) - labelHeight / 2), "without a title, exactly the bottom's distance less half the numbers' height");
   assert.ok(near(one.title!.x, one.area.x + one.area.width / 2) && near(one.xTitle!.x, one.title!.x), "titles centred on the plot area");
   const two = layoutPlot(box, { ...parts, y2Title: "Temperature (°C)", y2Labels: ["0", "500"] }, measure);
-  assert.ok(two.y2Title && near(box.width - (two.y2Title.x + (text * ink) / 2), s.padPt * u), "the right Y title keeps the outer margin from the right border");
+  assert.ok(two.y2Title && near(box.width - (two.y2Title.x + (text * ink) / 2), pad), "the right Y title keeps the outer margin from the right border");
   assert.ok(near(two.y2LabelsLeft - (two.area.x + two.area.width), two.area.x - two.yLabelsRight), "both label columns sit a tick gap past the ticks");
   // With numbers on both sides, both axes stand in equally from their edges, as far as the side that needs more.
   const narrow = layoutPlot(box, { ...parts, yTitle: "", yLabels: ["0", "8"], y2Title: "", y2Labels: ["0", "50000"] }, measure);
   const wide = measure("50000", s.textPt).width;
-  assert.ok(near(box.width - (narrow.area.x + narrow.area.width), s.padPt * u + wide + s.tickGapPt * u + tickOut), "the wide side by its own numbers");
+  assert.ok(near(box.width - (narrow.area.x + narrow.area.width), pad + wide + s.tickGapPt * u + tickOut), "the wide side by its own numbers");
   assert.ok(near(narrow.area.x, box.width - (narrow.area.x + narrow.area.width)), "the narrow side as far in as the wide one");
   const titled = layoutPlot(box, { ...parts, yTitle: "Hardness (HRC)", y2Title: "", y2Labels: ["0", "80"] }, measure);
   assert.ok(near(titled.area.x, box.width - (titled.area.x + titled.area.width)), "a side without a title as far in as the side with one");
   // The same along X with a top axis: the top axis as far from the top edge as the bottom one from the bottom, its
-  // missing title's room kept; a plot title adds its own room above.
+  // missing title's room kept. Under a plot title the shell centres the title between the edge and that axis' numbers
+  // (`topAxis`, OPEN-244): as much space under the title as above it.
   const topped = layoutPlot(box, { ...parts, title: "", x2Labels: { first: "0", last: "30" }, x2Title: "" }, measure);
   assert.ok(near(topped.area.y, box.height - (topped.area.y + topped.area.height)), "the top X axis as far from the top as the bottom one from the bottom");
   const headed = layoutPlot(box, { ...parts, x2Labels: { first: "0", last: "30" }, x2Title: "" }, measure);
-  assert.ok(near(headed.area.y - topped.area.y, title * ink + s.headGapPt * u), "a plot title adds its room above");
+  const above = headed.title!.y - (title * ink) / 2, below = headed.area.y - tickOut - s.tickGapPt * u - labelHeight - (headed.title!.y + (title * ink) / 2);
+  assert.ok(above > 0 && near(above, below), "as much space under the title as above it");
   assert.ok(near(headed.title!.y, (headed.area.y - tickOut - s.tickGapPt * u - labelHeight) / 2), "above a top axis, centred between the edge and that axis' numbers");
 });
 
