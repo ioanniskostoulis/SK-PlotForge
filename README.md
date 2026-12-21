@@ -5,6 +5,8 @@
 
 # SK PlotForge
 
+By Ioannis Kostoulis
+
 From raw data to publishable figures in one workspace.
 
 ## What it does
@@ -16,7 +18,7 @@ From raw data to publishable figures in one workspace.
 - **Measurements:** calibrate an image, draw regions, and collect areas, area fractions, grey values and shapes in one results table.
 - **Figures and data out:** export plots as PNG, JPEG or SVG, images as PNG or JPEG, and results as CSV.
 
-## Get it
+## Installation
 
 Download the installer from the [latest release](https://github.com/ioanniskostoulis/SK-PlotForge/releases/latest). No other program is needed.
 
@@ -25,7 +27,7 @@ Download the installer from the [latest release](https://github.com/ioanniskosto
 | macOS | macOS 13 or later, Apple silicon | `SK-PlotForge-v<version>.dmg` | The application is not signed: right click it and choose **Open**. |
 | Windows | Windows 10 or later, 64-bit | `SK-PlotForge-v<version>.exe` | The setup is not signed: SmartScreen may ask for **More info**, then **Run anyway**. It installs for all users and asks for administrator rights. |
 
-## First five minutes
+## Getting started
 
 1. Start PlotForge and drop a CSV or Excel file on the window.
 2. Drag across the cells to plot: the first column chosen is X, the next is Y.
@@ -33,7 +35,7 @@ Download the installer from the [latest release](https://github.com/ioanniskosto
 4. Click a point of the plot, and under **Fitting** in the inspector choose **Add fit**.
 5. Select the plot and choose **File › Export…** to save the figure.
 
-## Learn more
+## Documentation
 
 - [User guide](documentation/user/USER-GUIDE.md)
 - [Document format (.pfg)](documentation/user/FILE-FORMAT.md)
@@ -42,7 +44,7 @@ Download the installer from the [latest release](https://github.com/ioanniskosto
 
 ## Credits and licence
 
-PlotForge is designed and directed by Ioannis Kostoulis and builds on these works, detailed in [NOTICE.md](NOTICE.md):
+PlotForge builds on these works, detailed in [NOTICE.md](NOTICE.md):
 
 - [forge-shell](https://github.com/ioanniskostoulis/SK-forge-shell) provides the frame: menus, tabs, panels, Terminal, dialogs and Settings.
 - [Electron](https://www.electronjs.org/) and [Chromium](https://www.chromium.org/) run the desktop application.

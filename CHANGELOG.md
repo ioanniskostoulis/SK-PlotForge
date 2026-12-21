@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+- On forge-shell 2.8.8. Text sizes in the export window follow the selected options.
+- The plot and image inspector is lighter, with fewer controls shown at once.
+
+
 ## 2.2.10
 
 - On forge-shell 2.8.6.
