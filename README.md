@@ -40,14 +40,14 @@ Download the installer from the [latest release](https://github.com/ioanniskosto
 - [Keyboard shortcuts](documentation/user/SHORTCUTS.md)
 - [Changelog](CHANGELOG.md)
 
-## Credits and license
+## Credits and licence
 
 PlotForge is designed and directed by Ioannis Kostoulis and builds on these works, detailed in [NOTICE.md](NOTICE.md):
 
 - [forge-shell](https://github.com/ioanniskostoulis/SK-forge-shell) provides the frame: menus, tabs, panels, Terminal, dialogs and Settings.
 - [Electron](https://www.electronjs.org/) and [Chromium](https://www.chromium.org/) run the desktop application.
 - The [Libertinus fonts](https://github.com/alerque/libertinus) set the text and mathematics of plots.
-- [GFS Artemisia](https://ctan.org/pkg/gfsartemisia) gives the letter of the icon.
+- The shell draws the icons from [GFS Artemisia](https://ctan.org/pkg/gfsartemisia) and Libertinus Sans.
 - The Roman font of [FIGlet](https://github.com/ankushbhagats/figlet-fonts) letters the Terminal's wordmark.
 
 PlotForge is licensed under the GNU General Public License, version 2 or later ([LICENSE](LICENSE)). The PlotForge and SK PlotForge names, logo and icon are not granted by it.

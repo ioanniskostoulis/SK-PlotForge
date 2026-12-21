@@ -1,8 +1,6 @@
-# Notice
+# PlotForge (SK PlotForge)
 
-PlotForge (SK PlotForge)
-
-PlotForge is part of the SK Forge family of apps designed and directed by Ioannis Kostoulis. It is licensed under the GNU General Public License, version 2 or, at the option of the user, any later version (`LICENSE`, `GPL-2.0-or-later` in `package.json`). The licence does not cover the PlotForge and SK PlotForge names, logo or icon, and the SK Forge name and branding of the shell are likewise excluded.
+PlotForge is part of the SK Forge family of apps designed and directed by Ioannis Kostoulis. Its source is licensed under the GNU General Public License, version 2 or any later version (`LICENSE`). The PlotForge and SK PlotForge names, logo and icon are not licensed by the software licence, and the SK Forge name and branding of the shell are likewise excluded.
 
 ## Borrowed and adapted work
 
