@@ -54,12 +54,12 @@
     "splash": {
       "tiles": [
         {
-          "image": "assets/splash/plot.png",
+          "image": "assets/splash/plot.svg",
           "alt": "A PlotForge plot of calculated X-ray diffraction patterns of iron on heating, temperature against 2θ, in shades of grey, with the peaks moving as ferrite turns to austenite",
           "frame": "none"
         },
         {
-          "image": "assets/splash/micrograph.png",
+          "image": "assets/splash/micrograph.svg",
           "alt": "An optical micrograph of grains and their dark boundaries in black and white, sharpened, with a 20 µm calibration bar",
           "frame": "none"
         }

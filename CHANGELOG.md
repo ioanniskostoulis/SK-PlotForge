@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The splash's two pictures are SVG, so they stay sharp on every screen: the X-ray diffraction plot is drawn in vector, and the micrograph is shown at three times its size with its calibration bar in vector.
+
 ## 2.3.0
 
 - On forge-shell 2.8.8. Text sizes in the export window follow the selected options.
