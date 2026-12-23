@@ -30,7 +30,9 @@ export interface TiffOptions {
   inflate?: (data: Uint8Array) => Promise<Uint8Array>;
 }
 
-// MARK: decompression
+// =====================================================================================================================
+// DECOMPRESSION                                                                              @anchor tiff.decompression
+// =====================================================================================================================
 
 /** PackBits: a signed count n; 0 to 127 copies n + 1 bytes, −1 to −127 repeats the next byte 1 − n times. */
 export function unpackBits(input: Uint8Array, expected: number): Uint8Array {
@@ -83,7 +85,9 @@ export function lzwDecode(input: Uint8Array, expected: number): Uint8Array {
   return out.length === o ? out : out.slice(0, o);
 }
 
-// MARK: decoding
+// =====================================================================================================================
+// DECODING                                                                                        @anchor tiff.decoding
+// =====================================================================================================================
 
 /** Decode the first page of a TIFF file. The input is read, never changed. */
 export async function decodeTiff(bytes: Uint8Array, options: TiffOptions = {}): Promise<DecodedTiff> {
@@ -166,7 +170,9 @@ export async function decodeTiff(bytes: Uint8Array, options: TiffOptions = {}): 
   return { widthPx, heightPx, bitsPerSample: bps, samplesPerPixel: spp, photometric, samples, colorMap, alpha, pages };
 }
 
-// MARK: display
+// =====================================================================================================================
+// DISPLAY                                                                                          @anchor tiff.display
+// =====================================================================================================================
 
 /** Eight-bit RGBA for display, row by row; the decoded samples keep their full depth for measurement. */
 export function tiffToRgba(image: DecodedTiff): Uint8ClampedArray {

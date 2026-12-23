@@ -223,7 +223,9 @@ function savitzkyGolay(x: readonly number[], y: readonly number[], window: numbe
   });
 }
 
-// MARK: models
+// =====================================================================================================================
+// MODELS                                                                                            @anchor fits.models
+// =====================================================================================================================
 
 /** A model fitted by least squares: its parameters' names, its value, its starting values from the data, and its equation. */
 interface NonlinearModel {
@@ -523,7 +525,9 @@ export function fitSeries(xs: ArrayLike<number>, ys: ArrayLike<number>, fit: Ser
   return result;
 }
 
-// MARK: the label
+// =====================================================================================================================
+// THE LABEL                                                                                      @anchor fits.the-label
+// =====================================================================================================================
 
 const SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const plainSuper = (text: string) => text.replace(/⁻/g, "-").replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (d) => String(SUPERSCRIPTS.indexOf(d)));
@@ -580,7 +584,9 @@ export function fitLabelText(fit: SeriesFit, result: FitResult): string | null {
   return `$${latexBody(result.equation)}${r2 === null ? "" : `,\\quad R^{2} = ${r2}`}$`;
 }
 
-// MARK: the document's records
+// =====================================================================================================================
+// THE DOCUMENT'S RECORDS                                                            @anchor fits.the-document-s-records
+// =====================================================================================================================
 
 const numbersRecord = (values: Record<string, number> | undefined) => (values && Object.keys(values).length ? { ...values } : undefined);
 

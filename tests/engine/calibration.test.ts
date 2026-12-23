@@ -15,7 +15,9 @@ import {
 const inflate = async (data: Uint8Array) => new Uint8Array(inflateSync(data));
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b)), `${a} ≠ ${b}`);
 
-// MARK: the scale
+// =====================================================================================================================
+// THE SCALE                                                                          @anchor calibration-test.the-scale
+// =====================================================================================================================
 
 test("a known length sets the scale: 200 px spanning 50 µm is 0.25 µm per pixel", () => {
   const scale = scaleOf(knownLength(200, 50, "µm"));
@@ -48,7 +50,9 @@ test("lengths, areas and positions follow the scale", () => {
   assert.equal(areaOf(120, PIXELS), 120);
 });
 
-// MARK: limits
+// =====================================================================================================================
+// LIMITS                                                                                @anchor calibration-test.limits
+// =====================================================================================================================
 
 test("every length and the aspect ratio must be above 0: 0 is refused, the smallest positive value is not", () => {
   const ok = knownLength(200, 50, "µm");
@@ -65,7 +69,9 @@ test("every length and the aspect ratio must be above 0: 0 is refused, the small
   assert.match(calibrationProblem({ ...ok, unit: "furlong" as never })!, /unit is one of/);
 });
 
-// MARK: which calibration applies
+// =====================================================================================================================
+// WHICH CALIBRATION APPLIES                                          @anchor calibration-test.which-calibration-applies
+// =====================================================================================================================
 
 test("an image's own calibration comes first, then the document's default, then pixels", () => {
   const own = directScale(2, "mm"), document = directScale(5, "µm");
@@ -76,7 +82,9 @@ test("an image's own calibration comes first, then the document's default, then 
   assert.deepEqual(resolveCalibration("pixels", document), { calibration: null, from: "none" });
 });
 
-// MARK: steps
+// =====================================================================================================================
+// STEPS                                                                                  @anchor calibration-test.steps
+// =====================================================================================================================
 
 test("an odd number of quarter turns swaps a pixel's width and height; an even number does not", () => {
   const scale = scaleOf(directScale(1, "µm", 3)); // 1 × 3 µm
@@ -123,7 +131,9 @@ test("changing the calibration changes measurements and nothing else", async () 
   assert.deepEqual(results.map((result) => [result.length, result.area, result.unit]), [[28, 490, "nm"], [1, 0.625, "µm"], [24, 180, "mm"], [4, 10, "px"]]);
 });
 
-// MARK: in the document
+// =====================================================================================================================
+// IN THE DOCUMENT                                                              @anchor calibration-test.in-the-document
+// =====================================================================================================================
 
 test("calibrations are saved with the document: the default, an image's own, pixels and following", () => {
   const source = describeImage(new Uint8Array(readFileSync("tests/fixtures/rgb-6x4.png"))).source;
@@ -150,7 +160,9 @@ test("a document without calibrations opens in pixels; a damaged calibration is 
   assert.equal(parseProject(JSON.stringify({ ...base, calibration: { mode: "known", pixelLength: 2, realLength: 1, unit: "mm" } }), null).calibration!.aspect, 1);
 });
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                              @anchor calibration-test.wording
+// =====================================================================================================================
 
 test("measured values keep four significant digits and their unit after a space", () => {
   assert.equal(formatMeasure(0.25), "0.25");
@@ -167,7 +179,9 @@ test("measured values keep four significant digits and their unit after a space"
   assert.equal(formatArea(40, "µm"), "40 µm²");
 });
 
-// MARK: from a drawn line
+// =====================================================================================================================
+// FROM A DRAWN LINE                                                          @anchor calibration-test.from-a-drawn-line
+// =====================================================================================================================
 
 test("a line's pixel length is its length along the original x; the scale then gives the entered length back", () => {
   // The micrograph scale bar: 169 px spans 20 µm.

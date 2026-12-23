@@ -61,7 +61,9 @@ export function nextAnnotationId(existing: readonly PlotAnnotation[]): string {
   return `a${n}`;
 }
 
-// MARK: places
+// =====================================================================================================================
+// PLACES                                                                                     @anchor annotations.places
+// =====================================================================================================================
 
 /** Where an anchor falls along its axis, from 0 at its start to 1 at its end; NaN for a value a log axis does not have. */
 export const anchorFraction = (anchor: Anchor, scale: AxisScale): number => ("data" in anchor ? axisFraction(scale, anchor.data) : anchor.frame);
@@ -139,7 +141,9 @@ export function holdPoint(point: AnnotationPoint, axis: "x" | "y", hold: "data" 
   return holdOf(point[axis]) === hold || !Number.isFinite(fraction) ? point : { ...point, [axis]: anchored(fraction, pen[axis], hold) };
 }
 
-// MARK: drawing
+// =====================================================================================================================
+// DRAWING                                                                                   @anchor annotations.drawing
+// =====================================================================================================================
 
 /** What annotations are drawn with: the plot area, the bottom X and left Y scales, the plot's drawing scale and its text. */
 export interface AnnotationPen {
@@ -285,7 +289,9 @@ export function annotationTargets(annotations: readonly PlotAnnotation[], pen: A
   }).reverse();
 }
 
-// MARK: the document
+// =====================================================================================================================
+// THE DOCUMENT                                                                         @anchor annotations.the-document
+// =====================================================================================================================
 
 const anchorRecord = (anchor: Anchor) => ("data" in anchor ? { data: anchor.data } : { frame: anchor.frame });
 const pointRecord = (point: AnnotationPoint) => ({ x: anchorRecord(point.x), y: anchorRecord(point.y) });

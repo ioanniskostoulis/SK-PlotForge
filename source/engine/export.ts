@@ -16,7 +16,9 @@ export const EXPORT_FORMATS = {
 } as const satisfies Record<string, ShellExportFormat>;
 export const EXPORT_FORMAT_LIST: readonly ShellExportFormat[] = Object.values(EXPORT_FORMATS);
 
-// MARK: export options and the overwrite rule (IMAGE-ANALYSIS.md, Export and Settings layers)
+// =====================================================================================================================
+// EXPORT OPTIONS AND THE OVERWRITE RULE (IMAGE-ANALYSIS.MD, EXPORT AND SETTINGS LAYERS) @anchor export.export-options-and-the
+// =====================================================================================================================
 
 export type ExportFormat = "png" | "jpeg";
 export interface ExportOptions {

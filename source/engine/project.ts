@@ -110,12 +110,20 @@ export interface Project {
   plots: ProjectPlot[];
   /** Named ranges of the worksheets' cells (ranges.ts); written only when there are some. */
   ranges: NamedRange[];
+  /**
+   * The export options changed in this document's export windows, by window (plots, images), over Settings › Export
+   * (forge-shell `documentFigureOptions`, which reads them); a document option, outside Undo. Written only when there are some.
+   */
+  exportOptions: ExportWindowOptions;
 }
+
+/** The options changed in each export window, as stored: read back by forge-shell's `documentFigureOptions`. */
+export interface ExportWindowOptions { plot: Record<string, unknown>; image: Record<string, unknown> }
 
 export class ProjectError extends Error {}
 
 export function emptyProject(): Project {
-  return { grid: { snap: true, spacing: GRID_SPACING }, calibration: null, images: [], data: [], plots: [], ranges: [], results: [] };
+  return { grid: { snap: true, spacing: GRID_SPACING }, calibration: null, images: [], data: [], plots: [], ranges: [], results: [], exportOptions: { plot: {}, image: {} } };
 }
 
 /** Only a document path may be written: a path that does not end in .pfg is refused, an image above all. */
@@ -123,7 +131,9 @@ export function isWritableProjectPath(path: string): boolean {
   return new RegExp(`\\.${PROJECT_EXTENSION}$`, "i").test(path);
 }
 
-// MARK: importing an image
+// =====================================================================================================================
+// IMPORTING AN IMAGE                                                                 @anchor project.importing-an-image
+// =====================================================================================================================
 
 export interface ImportedImage { info: ImageInfo; source: ImageSource }
 
@@ -163,7 +173,9 @@ export function followCalibrationLine(image: ProjectImage): boolean {
   return true;
 }
 
-// MARK: the working image's shape
+// =====================================================================================================================
+// THE WORKING IMAGE'S SHAPE                                                         @anchor project.the-working-image-s
+// =====================================================================================================================
 
 /**
  * The shape of the working image from what the document records, without decoding it: grey stays grey, colour and
@@ -180,7 +192,9 @@ export function resultSize(image: Pick<ProjectImage, "source" | "steps">): { wid
   return { width: result.widthPx, height: result.heightPx };
 }
 
-// MARK: reading and writing
+// =====================================================================================================================
+// READING AND WRITING                                                               @anchor project.reading-and-writing
+// =====================================================================================================================
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -247,6 +261,7 @@ export function serializeProject(project: Project, projectPath: string | null): 
     })) } : {}),
     ...(project.ranges.length ? { ranges: project.ranges.map(rangeRecord) } : {}),
     ...(project.plots.length ? { plots: project.plots.map(plotRecord) } : {}),
+    ...exportOptionsRecord(project.exportOptions),
     results: project.results.map(resultRecord),
   };
   return `${JSON.stringify(document, null, 2)}\n`;
@@ -325,7 +340,21 @@ export function parseProject(text: string, projectPath: string | null): Project 
   let ranges: NamedRange[];
   try { ranges = parseRanges(data.ranges); }
   catch (error) { throw error instanceof NamedRangeError ? new ProjectError(error.message) : error; }
-  return { grid: { snap: grid.snap !== false, spacing: typeof grid.spacing === "number" && grid.spacing > 0 ? grid.spacing : GRID_SPACING }, calibration, images, data: linked, plots, ranges, results };
+  return { grid: { snap: grid.snap !== false, spacing: typeof grid.spacing === "number" && grid.spacing > 0 ? grid.spacing : GRID_SPACING }, calibration, images, data: linked, plots, ranges, results, exportOptions: parseExportOptions(data.exportOptions) };
+}
+
+const plainObject = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : {});
+
+/** The export windows' options as written: each window's only when it has some, and none at all when neither has. */
+function exportOptionsRecord(options: ExportWindowOptions): { exportOptions?: Partial<ExportWindowOptions> } {
+  const record = { ...(Object.keys(options.plot).length ? { plot: options.plot } : {}), ...(Object.keys(options.image).length ? { image: options.image } : {}) };
+  return Object.keys(record).length ? { exportOptions: record } : {};
+}
+
+/** The export windows' options read back; each value is checked when the window reads it, so anything not an object is none. */
+function parseExportOptions(raw: unknown): ExportWindowOptions {
+  const record = plainObject(raw);
+  return { plot: plainObject(record.plot), image: plainObject(record.image) };
 }
 
 /** An image's annotations; a document from before them has text labels instead. */
@@ -422,7 +451,9 @@ function orientationOf(value: unknown): number {
   return value as number;
 }
 
-// MARK: measurements and results
+// =====================================================================================================================
+// MEASUREMENTS AND RESULTS                                                     @anchor project.measurements-and-results
+// =====================================================================================================================
 
 /** An image's overrides, in a fixed key order; keys it does not set are left out. */
 function settingsRecord(settings: Partial<ImageSettings>): Record<string, unknown> {

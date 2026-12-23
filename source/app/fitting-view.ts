@@ -18,7 +18,9 @@ import {
 } from "../engine";
 import { buttonRow, checkRow, readRow, selectRow, textValueRow } from "./fields";
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                                  @anchor fitting-view.wording
+// =====================================================================================================================
 
 /** One fit of the document: its plot, its series (and the series' number on the plot), the fit, its number among the series' fits, and the fit as computed now. */
 export interface FitEntry { plot: ProjectPlot; series: PlotSeries; number: number; fit: SeriesFit; fitNumber: number; result: FitResult | string }
@@ -98,7 +100,9 @@ export function addFitMenu(add: (kind: FitKind) => void): MenuEntry[] {
   return FIT_GROUPS.map(([group, kinds]) => ({ label: group, items: kinds.map((kind) => ({ label: FIT_NAMES[kind], action: () => add(kind) })) }));
 }
 
-// MARK: the current fit
+// =====================================================================================================================
+// THE CURRENT FIT                                                                  @anchor fitting-view.the-current-fit
+// =====================================================================================================================
 
 // The fit each series shows in full, by series id, for the session: the one last chosen, added, or else the first.
 const current = new Map<string, string>();
@@ -107,7 +111,9 @@ export function currentFit(series: PlotSeries): SeriesFit | null {
   return series.fits.find((fit) => fit.id === current.get(series.id)) ?? series.fits[0] ?? null;
 }
 
-// MARK: the inspector
+// =====================================================================================================================
+// THE INSPECTOR                                                                      @anchor fitting-view.the-inspector
+// =====================================================================================================================
 
 export interface FittingHost {
   /** Change the plot as one undoable edit. */
@@ -162,7 +168,7 @@ export function seriesFitRows(given: FittingHost, plot: ProjectPlot, series: Plo
   rows.push({
     id: "fits", part: "list",
     spec: {
-      label: "Fits", empty: "No fits.",
+      label: "Fits", noun: "fits",
       items: series.fits.map((fit, index) => {
         const result = fits?.find((item) => item.fit === fit)?.result ?? null;
         const actions = lineOf(fit);
@@ -338,7 +344,7 @@ function resultsRows(host: FittingHost, fit: SeriesFit, result: FitResult | stri
   rows.push({
     id: "fit-results", part: "list",
     spec: {
-      label: "Results", empty: "No results.",
+      label: "Results", noun: "results",
       items: resultLines(result).map((line) => ({ ...line, id: line.name, select: () => undefined,
         menu: () => [{ label: "Copy", action: () => host.copy(`${line.name}\t${line.detail}`, line.name) }] })),
     },

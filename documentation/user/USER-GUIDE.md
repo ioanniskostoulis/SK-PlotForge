@@ -163,9 +163,9 @@ Without a region the whole image is measured, and without a threshold every pixe
 | Pixel coordinates | **File › Export XY coordinates…** |
 | Into another application | **Edit › Copy as image** |
 
-**File › Export with options…** (Option + Cmd + E) opens a window with a preview of the file as it will be written, its size and its options: the format, resolution, title, margin and background of a plot, or the format, overlays and calibration bar of an image. With several chosen, step through them there. The choices are kept for the next export; **Cancel** puts them back. **File › Export…** writes with the options last used.
+**File › Export with options…** (Option + Cmd + E) opens a window with a preview of the file as it will be written, its size and its options: the format, resolution, title, margin and background of a plot, or the format, overlays and calibration bar of an image. With several chosen, step through them there. The inspector's **Export…** opens the same window. The choices are the document's: they are saved in it and used by its next export. **File › Export…** writes with the document's options at once.
 
-**Settings › Export** sets what happens when a file already exists. An original file is never overwritten.
+**Settings › Export** sets the file every export starts from (**Default format**, **Resolution**, **JPEG quality**) and what happens when a file already exists; a document's own choices take its place. An original file is never overwritten. The plots' fonts are in **Settings › General › Figures**.
 
 ## Terminal
 

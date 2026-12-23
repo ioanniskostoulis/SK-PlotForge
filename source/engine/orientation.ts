@@ -7,7 +7,9 @@
 import { flip, rotate } from "./steps";
 import type { Raster } from "./raster";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                         @anchor orientation.given-values
+// =====================================================================================================================
 
 const ORIENTATION_TAG = 0x0112;
 /** Orientations 5 to 8 swap width and height. */

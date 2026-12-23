@@ -22,7 +22,9 @@ export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "tif", "tiff"] as const;
 
 export class ImageFormatError extends Error {}
 
-// MARK: signatures
+// =====================================================================================================================
+// SIGNATURES                                                                            @anchor image-format.signatures
+// =====================================================================================================================
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -41,7 +43,9 @@ export function isImagePath(path: string): boolean {
   return dot >= 0 && (IMAGE_EXTENSIONS as readonly string[]).includes(path.slice(dot + 1).toLowerCase());
 }
 
-// MARK: headers
+// =====================================================================================================================
+// HEADERS                                                                                  @anchor image-format.headers
+// =====================================================================================================================
 
 /** Size, bit depth and colour model from the header of a PNG, JPEG or TIFF file. */
 export function readImageInfo(bytes: Uint8Array): ImageInfo {
@@ -85,7 +89,9 @@ function jpegInfo(bytes: Uint8Array): ImageInfo {
   throw new ImageFormatError("The JPEG file has no frame header.");
 }
 
-// MARK: TIFF directory
+// =====================================================================================================================
+// TIFF DIRECTORY                                                                    @anchor image-format.tiff-directory
+// =====================================================================================================================
 
 // Tag numbers of the baseline TIFF 6.0 directory used here.
 export const TAG = {

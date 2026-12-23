@@ -62,7 +62,9 @@ test("the methods run in one pass on a 16-bit histogram: two spikes at 1000 and 
   assert.ok(performance.now() - started < 1000, "the histogram methods took over a second");
 });
 
-// MARK: IJ IsoData, Huang, MinError, RenyiEntropy and Shanbhag (roadmap I15)
+// =====================================================================================================================
+// IJ ISODATA, HUANG, MINERROR, RENYIENTROPY AND SHANBHAG (ROADMAP I15) @anchor threshold-methods-test.ij-isodata-huang-minerror
+// =====================================================================================================================
 
 /** Two normal peaks: 6000 pixels about 60 (σ 10) and 4000 about 170 (σ 15), rounded to whole counts; on 16 bits each 8-bit value spreads over 256. */
 const twoNormals = (size = 256, scale = 1) => {

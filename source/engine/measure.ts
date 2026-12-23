@@ -47,7 +47,9 @@ import { applyThreshold, thresholdProblem, type Threshold } from "./threshold";
 import { densityAt, densityProblem, fitDensity, type DensityStandard, type FittedDensity } from "./density";
 import { crc32 } from "./checksum";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                             @anchor measure.given-values
+// =====================================================================================================================
 
 export type MeasureKey = "area" | "areaFraction" | "mean" | "minMax" | "centroid" | "perimeter"
   | "stdDev" | "modal" | "median" | "integratedDensity" | "centreOfMass" | "opticalDensity" | "boundingRect" | "shape"
@@ -108,7 +110,9 @@ export const VALUE_KEYS: readonly (keyof MeasureValues)[] = [
   "skewness", "kurtosis", "major", "minor", "angle", "feret", "minFeret", "feretAngle",
 ];
 
-// MARK: measuring
+// =====================================================================================================================
+// MEASURING                                                                                   @anchor measure.measuring
+// =====================================================================================================================
 
 /**
  * Measure a region of a working image. `region` is 1 for the region's pixels (null: the whole image); `mask` is the
@@ -335,7 +339,9 @@ export function feretOf(hull: readonly (readonly [number, number])[], scale: Pic
   return { feret, minFeret, feretAngle };
 }
 
-// MARK: results rows
+// =====================================================================================================================
+// RESULTS ROWS                                                                             @anchor measure.results-rows
+// =====================================================================================================================
 
 /** What a row was measured from: enough to measure it again from the original file. */
 export interface ResultRecord {
@@ -390,7 +396,9 @@ export function newResultId(rows: readonly ResultRow[]): string {
   return `row-${n}`;
 }
 
-// MARK: CSV
+// =====================================================================================================================
+// CSV                                                                                               @anchor measure.csv
+// =====================================================================================================================
 
 /** The columns of the results table and its CSV, in order: a heading and how to read a row's value. */
 /** `dimension` marks a column in the row's unit (1, a length or position) or its square (2, an area). */

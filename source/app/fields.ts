@@ -7,7 +7,9 @@ import type { GroupPart, RowPart, SectionPart } from "forge-shell/app/parts";
 import { parseQuantity } from "forge-shell/app/quantity";
 import type { RenameOptions } from "forge-shell/app/rename";
 
-// MARK: drawn rows
+// =====================================================================================================================
+// DRAWN ROWS                                                                                  @anchor fields.drawn-rows
+// =====================================================================================================================
 
 let serial = 0;
 let partOf: (id: string) => unknown = () => null;
@@ -37,7 +39,9 @@ export function buttonOf(id: string, index: number): HTMLElement | null {
   return [...(elementOf(partOf(id))?.querySelectorAll("button") ?? [])][index] ?? null;
 }
 
-// MARK: two numbers in one field
+// =====================================================================================================================
+// TWO NUMBERS IN ONE FIELD                                                            @anchor fields.two-numbers-in-one
+// =====================================================================================================================
 
 /** A number with the decimal mark chosen in Settings and no grouping: a space may part it from the next one. */
 export const ungrouped = (value: number): string => String(value).replace(".", numberText(1.5).charAt(1));
@@ -48,7 +52,9 @@ export function readNumbers(text: string): number[] {
   return (spaced.length > 1 || ungrouped(1.5).includes(",") ? spaced : trimmed.split(",")).map(readNumber);
 }
 
-// MARK: dates
+// =====================================================================================================================
+// DATES                                                                                            @anchor fields.dates
+// =====================================================================================================================
 
 /** A worksheet's or axis' date (milliseconds in UTC, as cells are read) in the format chosen in Settings, with its time when it is not midnight. */
 export function utcDateText(value: number): string {
@@ -62,7 +68,9 @@ export function readUtcDate(text: string): number {
   return date ? Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()) : NaN;
 }
 
-// MARK: rows
+// =====================================================================================================================
+// ROWS                                                                                              @anchor fields.rows
+// =====================================================================================================================
 
 /** A read-only value row. */
 export function readRow(label: string, value: string, tip: string | null = null): RowPart {
@@ -244,7 +252,9 @@ export function commandRow(buttons: readonly { command: "file.import" | "file.ex
   };
 }
 
-// MARK: folds
+// =====================================================================================================================
+// FOLDS                                                                                            @anchor fields.folds
+// =====================================================================================================================
 
 /** A plot's or an image's group of one row, popover or not, is that row of its section: a fold or a popover would hide nothing else. */
 export function mergeSingles(section: SectionPart): SectionPart {

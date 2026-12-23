@@ -98,7 +98,9 @@ export function newProjectData(existing: readonly ProjectData[], path: string | 
   return { id: `data-${n}`, name, path, file, source, read: { ...read }, columns, x: box.x, y: box.y, width: box.width, height: box.height };
 }
 
-// MARK: the document's records
+// =====================================================================================================================
+// THE DOCUMENT'S RECORDS                                                            @anchor data.the-document-s-records
+// =====================================================================================================================
 
 /** A data link's read options in a fixed key order, each left out while it is automatic. */
 export function readRecord(read: DataReadOptions): Record<string, unknown> {
@@ -159,7 +161,9 @@ export function parseColumnSettings(raw: unknown): ColumnSetting[] {
   });
 }
 
-// MARK: the read options in words
+// =====================================================================================================================
+// THE READ OPTIONS IN WORDS                                                            @anchor data.the-read-options-in
+// =====================================================================================================================
 
 /** A range as typed: `b2:f40` becomes `B2:F40`; empty or `all` is every used cell (null); otherwise an error. */
 export function parseRangeInput(text: string): string | null {

@@ -25,7 +25,9 @@ function step<T extends Step["type"]>(type: T, shape: Shape, change: Partial<Ext
 //                                                        3 4 5
 const small = grey8(3, 2, [0, 1, 2, 3, 4, 5]);
 
-// MARK: grey
+// =====================================================================================================================
+// GREY                                                                                          @anchor steps-test.grey
+// =====================================================================================================================
 
 test("convert to grey: luminance by Rec. 601, a channel, or the mean", () => {
   const image = rgb8(2, 1, [255, 0, 0, 10, 20, 31]);
@@ -43,7 +45,9 @@ test("convert to grey: luminance by Rec. 601, a channel, or the mean", () => {
   assert.equal(run(small, step("grey", small)), small);
 });
 
-// MARK: 8-bit
+// =====================================================================================================================
+// 8-BIT                                                                                        @anchor steps-test.8-bit
+// =====================================================================================================================
 
 test("convert to 8-bit: min-max of the image, or a fixed range with clipping", () => {
   const image = grey16(4, 1, [1000, 2000, 3000, 5000]);
@@ -67,7 +71,9 @@ test("a fixed range needs low below high, within the image's values", () => {
   assert.match(stepProblem(step("8-bit", shape, { mapping: "range", low: 0, high: 65536 }), shape)!, /from 0 to 65535/);
 });
 
-// MARK: crop
+// =====================================================================================================================
+// CROP                                                                                          @anchor steps-test.crop
+// =====================================================================================================================
 
 test("crop keeps the rectangle, cut to the image", () => {
   assert.deepEqual(values(run(small, step("crop", small, { x: 1, y: 0, width: 2, height: 2 }))), [1, 2, 4, 5]);
@@ -91,7 +97,9 @@ test("a crop at the edge keeps one pixel; one pixel further is outside and the s
   assert.match(stepProblem(step("crop", shape, { width: 0 }), shape)!, /empty/);
 });
 
-// MARK: rotate and flip
+// =====================================================================================================================
+// ROTATE AND FLIP                                                                    @anchor steps-test.rotate-and-flip
+// =====================================================================================================================
 
 test("rotate by quarter turns clockwise", () => {
   // 0 1 2      3 0       5 4 3      2 5
@@ -115,7 +123,9 @@ test("flip mirrors across the vertical or horizontal middle, and twice is no cha
   assert.deepEqual(values(run(rgb8(2, 1, [1, 2, 3, 4, 5, 6]), step("flip", small))), [4, 5, 6, 1, 2, 3]);
 });
 
-// MARK: levels and invert
+// =====================================================================================================================
+// LEVELS AND INVERT                                                                @anchor steps-test.levels-and-invert
+// =====================================================================================================================
 
 test("levels: the black point and below become 0, the white point and above the maximum", () => {
   const image = grey8(6, 1, [49, 50, 51, 150, 199, 200]);
@@ -144,7 +154,9 @@ test("invert subtracts each value from the maximum of its depth", () => {
   assert.deepEqual(values(run(grey16(2, 1, [0, 65535]), step("invert", small))), [65535, 0]);
 });
 
-// MARK: the list
+// =====================================================================================================================
+// THE LIST                                                                                  @anchor steps-test.the-list
+// =====================================================================================================================
 
 const shape = shapeOf(small);
 const list = (): Step[] => [step("crop", shape, { x: 1, width: 2 }, "a"), step("rotate", shape, {}, "b"), step("invert", shape, {}, "c")];
@@ -223,7 +235,9 @@ test("a fill step sets a region's pixels, or everything outside it, in every cha
   assert.equal(applySteps(rgb, [{ ...inside, value: 256 } as Step]).problems.length, 1);
 });
 
-// MARK: canvas size and translate (roadmap I25)
+// =====================================================================================================================
+// CANVAS SIZE AND TRANSLATE (ROADMAP I25)                                  @anchor steps-test.canvas-size-and-translate
+// =====================================================================================================================
 
 test("canvas: the image placed at x, y on a canvas of the background value; what falls outside is cut", () => {
   const image = grey8(3, 2, [0, 1, 2, 3, 4, 5]);

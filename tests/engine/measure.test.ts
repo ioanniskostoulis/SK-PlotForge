@@ -88,7 +88,9 @@ test("colour images have no grey statistics", () => {
   assert.deepEqual([values.mean, values.min, values.max, values.area], [null, null, null, 2]);
 });
 
-// MARK: rows from their records
+// =====================================================================================================================
+// ROWS FROM THEIR RECORDS                                                  @anchor measure-test.rows-from-their-records
+// =====================================================================================================================
 
 async function fixture() {
   const bytes = new Uint8Array(readFileSync("tests/fixtures/threshold-bimodal8.png"));
@@ -151,7 +153,9 @@ test("the CSV has a header, one row per result with its record, and quotes what 
   assert.equal(lines.at(-1), "");
 });
 
-// MARK: the measurement set
+// =====================================================================================================================
+// THE MEASUREMENT SET                                                          @anchor measure-test.the-measurement-set
+// =====================================================================================================================
 
 test("grey statistics of the region: sample std dev, modal, median, integrated density, centre of mass, optical density", () => {
   const values = measureRegion(image, null, null, PIXELS);
@@ -241,7 +245,9 @@ test("rows saved before the measurement set grew open with the new values empty"
   assert.deepEqual([reopened.results[0].values.stdDev, reopened.results[0].values.modal, reopened.results[0].values.circularity], [null, null, null]);
 });
 
-// MARK: solidity, limit to threshold, decimal places (roadmap I18)
+// =====================================================================================================================
+// SOLIDITY, LIMIT TO THRESHOLD, DECIMAL PLACES (ROADMAP I18)           @anchor measure-test.solidity-limit-to-threshold
+// =====================================================================================================================
 
 test("solidity: 1 for a filled rectangle; an L of three pixels is 3 over its hull of 3.5", () => {
   const block = shape(10, 10, (x, y) => x > 2 && x < 7 && y > 1 && y < 5);
@@ -280,7 +286,9 @@ test("decimal places: fixed places when set, four significant digits when not; w
   assert.equal(formatDecimals(12, 3, formatMeasure), "12");
 });
 
-// MARK: skewness, kurtosis and the fitted ellipse (roadmap I18)
+// =====================================================================================================================
+// SKEWNESS, KURTOSIS AND THE FITTED ELLIPSE (ROADMAP I18)                @anchor measure-test.skewness-kurtosis-and-the
+// =====================================================================================================================
 
 test("skewness and kurtosis: 0, 0, 0, 10 gives 2 / √3 and −2 / 3; one value gives none", () => {
   const values = measureRegion(grey(4, [0, 0, 0, 10]), null, null, PIXELS);
@@ -310,7 +318,9 @@ test("the fitted ellipse of a w × h rectangle has axes 2w / √π and 2h / √�
   close(scaled.major, 10 / Math.sqrt(Math.PI));
 });
 
-// MARK: Feret's diameter (roadmap I18)
+// =====================================================================================================================
+// FERET'S DIAMETER (ROADMAP I18)                                                  @anchor measure-test.feret-s-diameter
+// =====================================================================================================================
 
 test("Feret's diameter: a 3 × 2 box gives √13 and 2; a diagonal runs at 135°; calibration scales it", () => {
   const box = measureRegion(grey(3, new Array(6).fill(0)), null, maskOf(3, "### ###"), PIXELS);

@@ -82,7 +82,9 @@ test("placement takes whole pixels above its least size, and an angle in degrees
   assert.equal(unitField(rows, "Angle").format(1, "rad"), "1 rad");
 });
 
-// MARK: Settings
+// =====================================================================================================================
+// SETTINGS                                                                             @anchor quantities-test.settings
+// =====================================================================================================================
 
 const settingsOf = (items: SettingItemDefinition[] | (() => SettingItemDefinition[])) => defineSettings({
   environment: "canvas", blocks: [], items: { general: [], editor: [], terminal: [] },
@@ -91,7 +93,7 @@ const settingsOf = (items: SettingItemDefinition[] | (() => SettingItemDefinitio
 } as unknown as Parameters<typeof defineSettings>[0]);
 const pagesOf = (defined: ReturnType<typeof defineSettings>) => settingsPages(defined, {
   subscribe: () => () => {}, general: { settings: { appearance: "dark", showInspector: true, inspectorSide: "right", showBottomPanel: true, autosave: "off", dataPalette: "okabe-ito", hoverCard: true, smoothFieldCaret: true } as never, update: () => {}, dataPalette: null },
-  terminal: { fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() }, editor: null, health: null, updates: null,
+  terminal: { fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() }, editor: null, health: null, figures: null, export: null, updates: null,
 });
 
 test("the default calibration in Settings takes its unit with the number, and has no Unit row", () => {
@@ -134,7 +136,9 @@ test("a plot template may have any name: Settings and its commands keep working"
   assert.deepEqual([row.command?.("splash"), row.command?.("My Figure"), row.command?.("")], ["plot template default splash", "plot template default \"My Figure\"", "plot template default none"]);
 });
 
-// MARK: the chosen format
+// =====================================================================================================================
+// THE CHOSEN FORMAT                                                           @anchor quantities-test.the-chosen-format
+// =====================================================================================================================
 
 test("numbers parted by spaces and an axis' ticks are read in the chosen format only", () => {
   assert.deepEqual(readNumbers("200, 0.5"), [200, 0.5]);

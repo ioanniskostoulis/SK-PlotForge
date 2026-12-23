@@ -200,7 +200,9 @@ export function runItemVerb(noun: string, arg: string, signal?: AbortSignal): Ma
   try { return shared ? verb.run(arg, signal) : binding.run(words); } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
 }
 
-// MARK: values of PlotForge's own commands
+// =====================================================================================================================
+// VALUES OF PLOTFORGE'S OWN COMMANDS                                             @anchor commands.values-of-plotforge-s
+// =====================================================================================================================
 
 /** What a placeholder of PlotForge's own syntax takes, by its name; any other placeholder takes any value. */
 interface ValueRule { accepts: string; test: (word: string) => boolean; name?: string }

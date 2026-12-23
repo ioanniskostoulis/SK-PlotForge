@@ -8,7 +8,9 @@ import { THRESHOLD_METHODS, type ThresholdMethod } from "./threshold";
 import { MASK_COLOURS, type MaskColour } from "./phases";
 import { DEFAULT_EXPORT, isScaleBarLength, MAX_SCALE_BAR_BLOCKS, OVERWRITE_CHOICES, SCALE_BAR_PLACES, SCALE_BAR_SIZES, SCALE_BAR_STYLES, type ExportOptions, type ScaleBarPlace } from "./export";
 
-// MARK: the layers
+// =====================================================================================================================
+// THE LAYERS                                                                         @anchor settings-layers.the-layers
+// =====================================================================================================================
 
 export type Layer = "built-in" | "app" | "override";
 export interface Resolved<T> { value: T; from: Layer }
@@ -43,7 +45,9 @@ export function setOverride<T extends object>(builtIn: T, app: Partial<T>, overr
   return JSON.stringify(below) === JSON.stringify(value) ? resetOverride(override, key) : { ...override, [key]: value };
 }
 
-// MARK: the image options
+// =====================================================================================================================
+// THE IMAGE OPTIONS                                                           @anchor settings-layers.the-image-options
+// =====================================================================================================================
 
 
 export interface ImageSettings {
@@ -68,7 +72,9 @@ export const BUILT_IN_IMAGE: ImageSettings = {
 /** The export options' built-in defaults (IMAGE-ANALYSIS.md): PNG, quality 90, no overlays, ask. */
 export const BUILT_IN_EXPORT: ExportOptions = { ...DEFAULT_EXPORT };
 
-// MARK: checking stored layers
+// =====================================================================================================================
+// CHECKING STORED LAYERS                                                 @anchor settings-layers.checking-stored-layers
+// =====================================================================================================================
 
 /** Stored image settings (an app layer or an override), each value checked; anything invalid is left out, so it falls through. */
 export function cleanImageSettings(raw: unknown): Partial<ImageSettings> {

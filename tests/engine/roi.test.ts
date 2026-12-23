@@ -17,7 +17,9 @@ const polygon = (points: Point[], type: "polygon" | "freehand" = "polygon"): Roi
 const line = (a: Point, b: Point): Roi => ({ id: "l", name: "Line 1", type: "line", points: [a, b] });
 const shape = { widthPx: 200, heightPx: 150 };
 
-// MARK: exact areas
+// =====================================================================================================================
+// EXACT AREAS                                                                              @anchor roi-test.exact-areas
+// =====================================================================================================================
 
 test("exact areas: w · h, π · a · b, and the shoelace formula", () => {
   assert.equal(roiAreaPx(rect(3, 4, 10, 20)), 200);
@@ -31,7 +33,9 @@ test("exact areas: w · h, π · a · b, and the shoelace formula", () => {
   assert.equal(roiAreaPx(line([0, 0], [3, 4])), 0);
 });
 
-// MARK: masks against the exact areas
+// =====================================================================================================================
+// MASKS AGAINST THE EXACT AREAS                                                @anchor roi-test.masks-against-the-exact
+// =====================================================================================================================
 
 test("a rectangle on whole pixels covers exactly w · h pixels", () => {
   assert.equal(maskCount(roiMask(rect(10, 20, 30, 40), shape)!), 1200);
@@ -78,7 +82,9 @@ test("parts of a region outside the image are left out of its mask; a line has n
   assert.equal(roiMask(line([0, 0], [10, 10]), shape), null);
 });
 
-// MARK: lengths and calibration
+// =====================================================================================================================
+// LENGTHS AND CALIBRATION                                                      @anchor roi-test.lengths-and-calibration
+// =====================================================================================================================
 
 test("perimeters and lengths: rectangle, circle (2πr), polygon, line", () => {
   assert.equal(roiPerimeter(rect(0, 0, 10, 20), PIXELS), 60);
@@ -101,7 +107,9 @@ test("calibration scales areas and lengths and leaves the mask alone", () => {
   for (const other of [PIXELS, scaleOf(directScale(7, "mm"))]) assert.deepEqual([...roiMask(box, shape)!], mask, JSON.stringify(other));
 });
 
-// MARK: checking, names, hits
+// =====================================================================================================================
+// CHECKING, NAMES, HITS                                                            @anchor roi-test.checking-names-hits
+// =====================================================================================================================
 
 test("a region needs a size, three distinct points or two for a line; 0 is refused, a little more is not", () => {
   assert.equal(roiProblem(rect(0, 0, 1e-6, 1)), null);
@@ -137,7 +145,9 @@ test("a click takes a region on its outline, never inside it", () => {
   assert.ok(!roiHit(line([0, 0], [10, 0]), 13, 0, 2));
 });
 
-// MARK: in the document
+// =====================================================================================================================
+// IN THE DOCUMENT                                                                      @anchor roi-test.in-the-document
+// =====================================================================================================================
 
 test("regions survive save and reopen byte for byte, with their names and order", () => {
   const source = describeImage(new Uint8Array(readFileSync("tests/fixtures/rgb-6x4.png"))).source;
@@ -169,7 +179,9 @@ test("a damaged region is refused with a sentence", () => {
   assert.throws(() => parseProject(withRois([twice, twice]), null), /two regions with the same id/);
 });
 
-// MARK: nodes and curves (OPEN-204)
+// =====================================================================================================================
+// NODES AND CURVES (OPEN-204)                                                         @anchor roi-test.nodes-and-curves
+// =====================================================================================================================
 
 /** A circle of radius 50 about (60, 60) as four smooth nodes, each handle 0.5523 of the radius long. */
 const k = 50 * 0.5523;
@@ -249,7 +261,9 @@ test("a curved region is written and read back the same, and a broken one is ref
   assert.deepEqual(pathShape(roiPath(line([0, 0], [3, 4]))!, "line"), { type: "line", points: [[0, 0], [3, 4]] });
 });
 
-// MARK: turned rectangles and ellipses (OPEN-204)
+// =====================================================================================================================
+// TURNED RECTANGLES AND ELLIPSES (OPEN-204)                             @anchor roi-test.turned-rectangles-and-ellipses
+// =====================================================================================================================
 
 const turned = (roi: Roi, angle: number): BoxRoi => ({ ...(roi as BoxRoi), angle });
 

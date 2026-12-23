@@ -121,7 +121,9 @@ function openWindow(files: OpenedFile[] = []): void {
   }
 }
 
-// MARK: native menu from the renderer's menu definition
+// =====================================================================================================================
+// NATIVE MENU FROM THE RENDERER'S MENU DEFINITION                                     @anchor main.native-menu-from-the
+// =====================================================================================================================
 
 function installMenu(nodes: MenuNode[]): void {
   // Windows draws the menus in the page; no native menu bar is installed.
@@ -133,7 +135,9 @@ function installMenu(nodes: MenuNode[]): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template as MenuItemConstructorOptions[]));
 }
 
-// MARK: IPC
+// =====================================================================================================================
+// IPC                                                                                                  @anchor main.ipc
+// =====================================================================================================================
 
 registerShellMainIpc(ipcMain, {
   windows,
@@ -238,7 +242,9 @@ ipcMain.handle(CHANNELS.copyImage, async (_event, bytes: Uint8Array) => {
   await clipboard.write([new ClipboardItem({ "image/png": new Blob([bytes as BlobPart], { type: "image/png" }) })]);
 });
 
-// MARK: app lifecycle
+// =====================================================================================================================
+// APP LIFECYCLE                                                                              @anchor main.app-lifecycle
+// =====================================================================================================================
 
 /** Document files among command-line arguments. */
 function argFiles(argv: string[], cwd = process.cwd()): string[] {

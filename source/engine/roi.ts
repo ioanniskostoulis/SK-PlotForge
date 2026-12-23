@@ -13,7 +13,9 @@ import { areaOf, lengthOf, type Scale } from "./calibration";
 import { normalAngle, radians, turnedBounds, turnPoint, unturn } from "./layout";
 import type { Shape } from "./steps";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                                 @anchor roi.given-values
+// =====================================================================================================================
 
 export type RoiType = "rectangle" | "ellipse" | "polygon" | "freehand" | "line";
 export const ROI_TYPES: readonly RoiType[] = ["rectangle", "ellipse", "polygon", "freehand", "line"];
@@ -39,7 +41,9 @@ export const FREEHAND_FIT_PX = 1;
 /** Curves are measured and masked as points no farther than this from them, in image pixels. */
 const CURVE_TOLERANCE_PX = 0.01;
 
-// MARK: the look
+// =====================================================================================================================
+// THE LOOK                                                                                         @anchor roi.the-look
+// =====================================================================================================================
 
 /** A region's look: its own, or the shell's default. */
 export const roiStyle = (roi: Roi): ShapeStyle => roi.style ?? { ...DEFAULT_SHAPE_STYLE };
@@ -63,7 +67,9 @@ function parseStyle(raw: unknown, name: string): ShapeStyle {
   return { colour: style.colour, fill: style.fill, dash: style.dash, width: style.width, start: style.start, end: style.end, size: style.size };
 }
 
-// MARK: nodes and curves
+// =====================================================================================================================
+// NODES AND CURVES                                                                         @anchor roi.nodes-and-curves
+// =====================================================================================================================
 
 /** The region's outline or line as the shell's path, to draw and to edit; null for a box, which has no nodes. */
 export function roiPath(roi: Roi): BezierPath | null {
@@ -128,7 +134,9 @@ export function outlinePoints(roi: PointsRoi, tolerance = CURVE_TOLERANCE_PX): P
   return roi.handles ? flattenPath(roiPath(roi)!, tolerance).map(({ x, y }): Point => [x, y]) : roi.points;
 }
 
-// MARK: new regions
+// =====================================================================================================================
+// NEW REGIONS                                                                                   @anchor roi.new-regions
+// =====================================================================================================================
 
 /** A name for a new region of a type: `Rectangle 1`, the smallest number not yet used for that type. */
 export function newRoiName(type: RoiType, rois: readonly Roi[]): string {
@@ -195,7 +203,9 @@ export function roiProblem(roi: Roi): string | null {
   return null;
 }
 
-// MARK: geometry
+// =====================================================================================================================
+// GEOMETRY                                                                                         @anchor roi.geometry
+// =====================================================================================================================
 
 /** The shoelace formula: half the absolute sum of x_i · y_{i+1} − x_{i+1} · y_i around the closed outline. */
 export function polygonArea(points: readonly Point[]): number {
@@ -330,7 +340,9 @@ export function roiBounds(roi: Roi): { x: number; y: number; width: number; heig
   return boxFrom([Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]);
 }
 
-// MARK: the mask
+// =====================================================================================================================
+// THE MASK                                                                                         @anchor roi.the-mask
+// =====================================================================================================================
 
 /**
  * The region's pixels: 1 where the centre of pixel (x, y), at (x + 0.5, y + 0.5), lies inside, for an image of
@@ -361,7 +373,9 @@ export function roiMask(roi: Roi, shape: Pick<Shape, "widthPx" | "heightPx">): U
 /** The number of pixels in a mask. */
 export const maskCount = (mask: Uint8Array): number => mask.reduce((sum, value) => sum + value, 0);
 
-// MARK: reading and writing
+// =====================================================================================================================
+// READING AND WRITING                                                                   @anchor roi.reading-and-writing
+// =====================================================================================================================
 
 export class RoiError extends Error {}
 

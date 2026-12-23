@@ -15,7 +15,9 @@ const inflate = async (data: Uint8Array) => new Uint8Array(inflateSync(data));
 const grey = (values: number[], bitDepth: 8 | 16 = 8, width = values.length): Raster => ({ widthPx: width, heightPx: values.length / width, channels: 1, bitDepth, data: Uint16Array.from(values) });
 const count = (mask: Uint8Array) => mask.reduce((sum, v) => sum + v, 0);
 
-// MARK: masks by hand
+// =====================================================================================================================
+// MASKS BY HAND                                                                    @anchor threshold-test.masks-by-hand
+// =====================================================================================================================
 
 test("a range keeps both ends: low − 1 and high + 1 are out, low and high are in", () => {
   const image = grey([99, 100, 101, 149, 150, 151]);
@@ -55,7 +57,9 @@ test("a hand-built image: counts for manual and automatic thresholds", () => {
   assert.deepEqual([otsu.t, otsu.count], [50, 6]);
 });
 
-// MARK: automatic methods against the references
+// =====================================================================================================================
+// AUTOMATIC METHODS AGAINST THE REFERENCES                         @anchor threshold-test.automatic-methods-against-the
+// =====================================================================================================================
 
 interface Expected { name: string; otsu: number; mean: number; li: number; count_above_otsu: number; pixels: number }
 const references: Expected[] = JSON.parse(readFileSync("tests/fixtures/threshold-expected.json", "utf8"));
@@ -87,7 +91,9 @@ test("edge cases: one value, an empty histogram, two values", () => {
   for (const t of [otsuThreshold(two), meanThreshold(two), liThreshold(two)]) assert.ok(t >= 0 && t < 255, String(t));
 });
 
-// MARK: problems and ranges
+// =====================================================================================================================
+// PROBLEMS AND RANGES                                                        @anchor threshold-test.problems-and-ranges
+// =====================================================================================================================
 
 test("thresholds need a grey image, and a manual range needs low ≤ high within the image", () => {
   assert.match(thresholdProblem({ mode: "otsu", objects: "light" }, { channels: 3, bitDepth: 8 })!, /grey image/);
@@ -101,7 +107,9 @@ test("thresholds need a grey image, and a manual range needs low ≤ high within
   assert.throws(() => applyThreshold(rgb, { mode: "mean", objects: "light" }), /grey image/);
 });
 
-// MARK: in the document
+// =====================================================================================================================
+// IN THE DOCUMENT                                                                @anchor threshold-test.in-the-document
+// =====================================================================================================================
 
 test("thresholds are saved with each image; none, damaged ones refused", () => {
   const source = describeImage(new Uint8Array(readFileSync("tests/fixtures/rgb-6x4.png"))).source;

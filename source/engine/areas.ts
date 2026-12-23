@@ -71,7 +71,9 @@ export function nextAreaId(existing: readonly ShadedArea[]): string {
 /** An area by its number: "Area 1". */
 export const areaName = (id: string, all: readonly ShadedArea[]): string => `Area ${all.findIndex((item) => item.id === id) + 1}`;
 
-// MARK: edges in pixels
+// =====================================================================================================================
+// EDGES IN PIXELS                                                                         @anchor areas.edges-in-pixels
+// =====================================================================================================================
 
 interface Vec { x: number; y: number }
 /** A point along (u) and across (v) the way an area is filled: u runs over x and v up, or, between upright edges, u runs down and v to the right. */
@@ -173,7 +175,9 @@ function edgeRuns(edge: AreaEdge, pen: AreaPen, xs: AxisScale, ys: AxisScale): V
   }
 }
 
-// MARK: the area between them
+// =====================================================================================================================
+// THE AREA BETWEEN THEM                                                             @anchor areas.the-area-between-them
+// =====================================================================================================================
 
 /** A curve parted where it turns back along u, each part running forward. */
 function forward(points: readonly Point[]): Point[][] {
@@ -301,7 +305,9 @@ function middleOf(points: readonly Vec[], sideways: boolean): Vec {
   return sideways ? { x: at.v, y: at.u } : { x: at.u, y: at.v };
 }
 
-// MARK: hatching
+// =====================================================================================================================
+// HATCHING                                                                                       @anchor areas.hatching
+// =====================================================================================================================
 
 /**
  * Hatching inside some bands: lines turned `angle` degrees counter-clockwise, `spacing` apart, cut at the bands' edges and
@@ -356,7 +362,9 @@ function outside([from, to]: [number, number], box: PartBox, origin: Vec, dx: nu
   return ([[from, low], [high, to]] as [number, number][]).filter(([a, b]) => b > a);
 }
 
-// MARK: drawing
+// =====================================================================================================================
+// DRAWING                                                                                         @anchor areas.drawing
+// =====================================================================================================================
 
 /** The colour an area is drawn in. */
 export function areaColour(item: ShadedArea, plot: Pick<ProjectPlot, "series">): string {
@@ -421,7 +429,9 @@ export function areaScene(plot: Pick<ProjectPlot, "series" | "areas">, pen: Area
   return { under: under.length ? [{ kind: "clip", ...box, items: under }] : [], labels, targets: targets.reverse(), problems };
 }
 
-// MARK: the document
+// =====================================================================================================================
+// THE DOCUMENT                                                                               @anchor areas.the-document
+// =====================================================================================================================
 
 /** An area as the document stores it, keys in a fixed order, each setting left out while it is a new area's. */
 export function areaRecord(item: ShadedArea): Record<string, unknown> {

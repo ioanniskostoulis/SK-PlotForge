@@ -66,7 +66,9 @@ export function overUnder(raster: Raster, low: number, high: number): Uint8Array
   return out;
 }
 
-// MARK: reading and writing
+// =====================================================================================================================
+// READING AND WRITING                                                                @anchor phases.reading-and-writing
+// =====================================================================================================================
 
 export class PhaseError extends Error {}
 

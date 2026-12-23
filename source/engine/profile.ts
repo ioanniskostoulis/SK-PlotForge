@@ -153,7 +153,9 @@ export function peakArea(profile: Profile, from: number, to: number): number {
   return area;
 }
 
-// MARK: labelled peaks (roadmap I20)
+// =====================================================================================================================
+// LABELLED PEAKS (ROADMAP I20)                                                           @anchor profile.labelled-peaks
+// =====================================================================================================================
 
 export interface LabelledPeak {
   /** 1, 2, 3 … from the start of the profile. */

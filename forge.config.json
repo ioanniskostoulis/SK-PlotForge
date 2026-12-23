@@ -12,18 +12,13 @@
     "repository": "ioanniskostoulis/SK-PlotForge"
   },
   "environment": "workspace",
+  "wording": { "names": ["grays", "Grays", "normalize", "equalize"] },
   "blocks": ["documents", "updates", "export"],
   "document": {
     "noun": "document",
     "plural": "documents",
     "extension": "pfg",
     "containsMultipleFiles": false,
-    "welcome": {
-      "title": "No document open",
-      "newLabel": "New document",
-      "openLabel": "Open…",
-      "detail": "Create or open a .pfg document"
-    },
     "tabs": {
       "noun": "document",
       "newTitle": "New document",
@@ -79,5 +74,5 @@
       "mimeType": "application/vnd.plotforge.document"
     }
   },
-  "dataColors": ["#f5d547", "#ffffff", "#ff8c1a", "#3d8bff", "#e040fb8c", "#ff8c1a8c", "#3d8bff8c", "#00d0c88c", "#000000", "#5a0096", "#d2262a", "#ffa500", "#102c78", "#1ea0dc", "#c8f5ff", "#3ddc5a8c", "#f5d5478c", "#ff3b3b8c", "#3ddc5a", "#000000ff", "#ffffffff", "#3d8bffff", "#3ddc5aff", "#C0504D", "#4F81BD", "#9BBB59", "#8064A2", "#F79646", "#7F7F7F", "#00000080", "#4BACC6", "#00000033", "#00000099", "#00000029"]
+  "dataColors": ["#f5d547", "#ffffff", "#ff8c1a", "#3d8bff", "#e040fb8c", "#ff8c1a8c", "#3d8bff8c", "#00d0c88c", "#000000", "#5a0096", "#d2262a", "#ffa500", "#102c78", "#1ea0dc", "#c8f5ff", "#3ddc5a8c", "#f5d5478c", "#ff3b3b8c", "#3ddc5a", "#000000ff", "#ffffffff", "#3d8bffff", "#3ddc5aff", "#C0504D", "#4F81BD", "#9BBB59", "#8064A2", "#F79646", "#7F7F7F", "#00000080", "#4BACC6", "#00000033", "#00000099", "#00000029", "#9a9a9a"]
 }

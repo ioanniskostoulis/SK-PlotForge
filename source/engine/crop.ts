@@ -34,7 +34,9 @@ export function moveRoi(roi: Roi, dx: number, dy: number): Roi {
   return { ...roi, points: roi.points.map(by), ...(roi.handles ? { handles: roi.handles.map((node) => ({ ...node, in: node.in && by(node.in), out: node.out && by(node.out) })) } : {}) };
 }
 
-// MARK: handles (roadmap I9)
+// =====================================================================================================================
+// HANDLES (ROADMAP I9)                                                                             @anchor crop.handles
+// =====================================================================================================================
 
 /**
  * A box dragged with the shell's box editor (`attachBoxEdit`), in whole pixels of the image the crop receives: each edge

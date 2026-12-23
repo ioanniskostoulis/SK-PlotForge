@@ -16,7 +16,9 @@ import {
   formatArea, formatLength, formatMeasure, isBox, isDefaultStyle, roiStyle, normalAngle, maskCount, roiArea, roiMask, roiPath, roiPerimeter, type ProjectImage, type Roi, type RoiType, type Scale, type Shape,
 } from "../engine";
 
-// MARK: wording and tools
+// =====================================================================================================================
+// WORDING AND TOOLS                                                                  @anchor roi-view.wording-and-tools
+// =====================================================================================================================
 
 export const ROI_LABELS: Record<RoiType, string> = { rectangle: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", freehand: "Freehand", line: "Line" };
 
@@ -48,7 +50,9 @@ export const CROP_MODE_OBJECT = "crop area";
 /** The mode label's object for each tool: `Draw rectangle. Press Esc to finish`. */
 export const ROI_MODE_OBJECTS: Record<RoiType, string> = { rectangle: "rectangle", ellipse: "ellipse", polygon: "polygon", freehand: "freehand region", line: "line" };
 
-// MARK: the sections
+// =====================================================================================================================
+// THE SECTIONS                                                                            @anchor roi-view.the-sections
+// =====================================================================================================================
 
 export interface RoiViewOptions {
   image: ProjectImage;

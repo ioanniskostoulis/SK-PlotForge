@@ -10,7 +10,9 @@ import {
 } from "../engine";
 import { buttonRow, readRow, selectRow, unitRow } from "./fields";
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                              @anchor calibration-view.wording
+// =====================================================================================================================
 
 export type CalibrationChoice = "document" | "known" | "scale" | "pixels";
 export const CHOICE_LABELS: Record<CalibrationChoice, string> = { document: "Document", known: "Known length", scale: "Scale", pixels: "Pixels" };
@@ -50,7 +52,9 @@ export function startCalibration(choice: "known" | "scale", from: Calibration | 
   return choice === "known" ? { ...from, mode: "known" } : directScale(from.realLength / from.pixelLength, from.unit, from.aspect);
 }
 
-// MARK: the section
+// =====================================================================================================================
+// THE SECTION                                                                      @anchor calibration-view.the-section
+// =====================================================================================================================
 
 export interface CalibrationViewOptions {
   /** "image": the choice includes the document's default; "document": the default itself. */

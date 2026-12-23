@@ -26,7 +26,9 @@ test("a box with no whole pixel in one direction is no crop, on both sides of on
   assert.equal(cropFromDrag([120, 10], [150, 50], 100, 100), null);
 });
 
-// MARK: crop to region
+// =====================================================================================================================
+// CROP TO REGION                                                                       @anchor crop-test.crop-to-region
+// =====================================================================================================================
 
 const image: Raster = { widthPx: 20, heightPx: 10, channels: 1, bitDepth: 8, data: Uint16Array.from({ length: 200 }, (_, i) => i % 251) };
 
@@ -50,7 +52,9 @@ test("after crop to region, the moved region covers the same pixels with the sam
   assert.deepEqual(values(cropped, after), values(image, before));
 });
 
-// MARK: handles (roadmap I9)
+// =====================================================================================================================
+// HANDLES (ROADMAP I9)                                                                        @anchor crop-test.handles
+// =====================================================================================================================
 
 test("a box dragged with the shell's editor gives the box the typed numbers give", () => {
   assert.deepEqual(wholeCropBox({ x: 9.6, y: 20.4, width: 30.2, height: 39.7 }, 100, 100), { x: 10, y: 20, width: 30, height: 40 });

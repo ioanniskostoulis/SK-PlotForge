@@ -2,12 +2,16 @@
 // The wording of the app's settings and export options, which Settings and the export window (main.ts) show as
 // the shell's rows, and the items of the default calibration and of a new plot's style.
 import type { SettingItemDefinition } from "forge-shell/app/settings-block";
+import type { SettingRow, SettingsSection } from "forge-shell/app/settings-dialog";
+import { figureOptionSections, type FigureOptionsSource } from "forge-shell/app/export-settings";
 import { convertQuantity } from "forge-shell/app/quantity";
-import { LENGTH_UNITS, MASK_COLOURS, MAX_SCALE_BAR_BLOCKS, PLOT_TEXT_SIZES, type Calibration, type ExportOptions, type ImageSettings, type LengthUnit } from "../engine";
+import { LENGTH_UNITS, MASK_COLOURS, MAX_SCALE_BAR_BLOCKS, PLOT_TEXT_SIZES, isScaleBarLength, type Calibration, type ExportOptions, type ImageSettings, type LengthUnit } from "../engine";
 import { startCalibration, typedLength } from "./calibration-view";
 import { GREY_METHOD_LABELS, THRESHOLD_METHOD_LABELS } from "./step-wording";
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                                 @anchor settings-view.wording
+// =====================================================================================================================
 
 export const THRESHOLD_MODE_LABELS: Record<ImageSettings["thresholdMode"], string> = { manual: "Manual", ...THRESHOLD_METHOD_LABELS };
 export const MASK_COLOUR_LABELS: Record<keyof typeof MASK_COLOURS, string> = { magenta: "Magenta", orange: "Orange", blue: "Blue", cyan: "Cyan", green: "Green", yellow: "Yellow", red: "Red" };
@@ -17,7 +21,7 @@ export const SCALE_BAR_STYLE_LABELS: Record<ExportOptions["scaleBarStyle"], stri
 export const SCALE_BAR_SIZE_LABELS: Record<ExportOptions["scaleBarSize"], string> = { small: "Small", medium: "Medium", large: "Large" };
 export const SCALE_BAR_TIPS = {
   style: "Checkered: two rows of black and white blocks, numbered below, as a map scale. Simple: a white bar with its length above.",
-  length: "The bar's length in the image's unit (pixels when not calibrated); Automatic is a round length near a fifth of the width. A fixed length keeps the bars of one figure alike.",
+  length: "The bar's length in the image's unit (pixels when not calibrated); Auto is a round length near a fifth of the width. A fixed length keeps the bars of one figure alike.",
   blocks: "How many blocks a checkered bar has: the right half is one block and the rest is halved again, so 4 blocks of a 20 nm bar read 0, 2.5, 5, 10, 20.",
   size: "The bar's thickness and text, relative to the picture's shorter side, so pictures of one size get the same bar.",
 };
@@ -28,7 +32,61 @@ export const DECIMALS: { id: string; name: string }[] = [{ id: "auto", name: "Au
 /** Point sizes to choose from, with the one set when it is not among them. */
 export const sizeChoices = (current: number) => [...new Set([...PLOT_TEXT_SIZES, current])].sort((a, b) => a - b).map((size) => [String(size), `${size} pt`] as const);
 
-// MARK: the default calibration
+// =====================================================================================================================
+// THE IMAGE EXPORT WINDOW                                                 @anchor settings-view.the-image-export-window
+// =====================================================================================================================
+
+export interface ImageExportHost {
+  /** The document's file options (format, JPEG quality) over Settings › Export (forge-shell `documentFigureOptions`). */
+  figure: Pick<FigureOptionsSource, "value" | "set" | "formats" | "defaults">;
+  /** The export options in effect now. */
+  options(): ExportOptions;
+  /** The values Restore defaults gives back. */
+  defaults: ExportOptions;
+  /** Change one option where it is in effect (the document's own value or the app's). */
+  change<K extends keyof ExportOptions>(key: K, value: ExportOptions[K]): void;
+  /** The image's length unit, px when not calibrated. */
+  unit: string;
+}
+
+const labelled = <T extends string>(labels: Record<T, string>) => Object.entries(labels) as [T, string][];
+
+/**
+ * The export window's options for images: the shell's for a picture at its own pixels (the document's format and JPEG
+ * quality), then PlotForge's overlays and calibration bar, whose rows are there while one is drawn. Length is a number
+ * in the image's unit, Auto for a round length; a length typed in another unit is converted to it.
+ */
+export function imageExportSections(host: ImageExportHost): SettingsSection[] {
+  const now = host.options;
+  const choice = <K extends keyof ExportOptions>(option: K, key: string, label: string, tip: string, choices: readonly (readonly [string, string])[]): SettingRow => ({
+    kind: "select", key, label, tip, choices, value: () => String(now()[option]), default: String(host.defaults[option]),
+    set: (next) => host.change(option, (typeof host.defaults[option] === "number" ? Number(next) : next) as ExportOptions[K]),
+  });
+  const length: SettingRow = {
+    kind: "number", key: "bar-length", label: "Length", tip: SCALE_BAR_TIPS.length, min: 0, unit: host.unit, units: host.unit === "px" ? ["px"] : LENGTH_UNITS,
+    // Always shown in the image's unit: 0.05 mm typed for a µm image reads 50 µm.
+    shownIn: () => host.unit, auto: { value: 0, word: "Auto" }, default: 0,
+    value: () => now().scaleBarLength ?? 0,
+    set: (value) => host.change("scaleBarLength", isScaleBarLength(value) ? value : null),
+  };
+  return [
+    ...figureOptionSections({ ...host.figure, key: "image", picture: true }),
+    { title: "Picture", rows: [{ kind: "check", key: "overlays", label: "Show overlays", tip: "Draw the phases, region outlines, texts and arrows into the picture; a picture with overlays is 8-bit RGB.",
+      value: () => now().includeOverlays, set: (on) => host.change("includeOverlays", on), default: host.defaults.includeOverlays }] },
+    { title: "Calibration bar", rows: [
+      choice("scaleBar", "bar", "Position", "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.", labelled(SCALE_BAR_LABELS)),
+      ...(now().scaleBar === "none" ? [] : [
+        choice("scaleBarStyle", "bar-style", "Style", SCALE_BAR_TIPS.style, labelled(SCALE_BAR_STYLE_LABELS)), length,
+        ...(now().scaleBarStyle === "checkered" ? [choice("scaleBarBlocks", "bar-blocks", "Blocks", SCALE_BAR_TIPS.blocks, scaleBarBlockChoices())] : []),
+        choice("scaleBarSize", "bar-size", "Bar size", SCALE_BAR_TIPS.size, labelled(SCALE_BAR_SIZE_LABELS)),
+      ]),
+    ] },
+  ];
+}
+
+// =====================================================================================================================
+// THE DEFAULT CALIBRATION                                                 @anchor settings-view.the-default-calibration
+// =====================================================================================================================
 
 export interface CalibrationSettingsHost {
   /** The app's default calibration now; null for pixels. */
@@ -70,7 +128,9 @@ export function calibrationSettings(host: CalibrationSettingsHost): SettingItemD
   return items;
 }
 
-// MARK: a new plot's style
+// =====================================================================================================================
+// A NEW PLOT'S STYLE                                                                 @anchor settings-view.a-new-plot-s
+// =====================================================================================================================
 
 export interface PlotStyleHost {
   /** The names of the saved templates. */

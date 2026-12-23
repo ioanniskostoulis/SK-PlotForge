@@ -118,7 +118,9 @@ export type SheetPart =
  */
 export interface SheetView { columns: number; rows: number; tabs: readonly string[]; scrollRow: number; scrollColumn: number; axes?: SheetAxes }
 
-// MARK: axes
+// =====================================================================================================================
+// AXES                                                                                        @anchor sheet-layout.axes
+// =====================================================================================================================
 
 /**
  * The places along one direction of a sheet, its columns or its rows: where each starts and how big it is, a hidden

@@ -21,7 +21,9 @@ interface PngFixture {
 // Written by tests/fixtures/make-png-fixtures.py, whose encoder Pillow checks.
 const pngFixtures: PngFixture[] = JSON.parse(readFileSync(`${FIXTURES}/png-expected.json`, "utf8"));
 
-// MARK: the PNG reader
+// =====================================================================================================================
+// THE PNG READER                                                                     @anchor raster-test.the-png-reader
+// =====================================================================================================================
 
 for (const fixture of pngFixtures) {
   test(`${fixture.name} decodes to the samples it was encoded with`, async () => {
@@ -85,7 +87,9 @@ test("JPEG goes through the decoder the renderer gives; without one it is refuse
   assert.deepEqual([...raster.data.subarray(0, 6)], [0, 1, 2, 4, 5, 6]);
 });
 
-// MARK: alpha on white
+// =====================================================================================================================
+// ALPHA ON WHITE                                                                     @anchor raster-test.alpha-on-white
+// =====================================================================================================================
 
 test("alpha on white: opaque keeps the value, clear gives white, half is halfway", () => {
   assert.equal(overWhite(37, 255, 255), 37);
@@ -100,7 +104,9 @@ test("alpha on white: opaque keeps the value, clear gives white, half is halfway
   assert.equal(premultipliedOverWhite(200, 255, 255), 200);
 });
 
-// MARK: the pixel readout
+// =====================================================================================================================
+// THE PIXEL READOUT                                                               @anchor raster-test.the-pixel-readout
+// =====================================================================================================================
 
 const grid: Raster = { widthPx: 3, heightPx: 2, channels: 1, bitDepth: 16, data: Uint16Array.from([0, 1, 2, 300, 40000, 65535]) };
 
@@ -143,7 +149,9 @@ test("display shows 16 bits across their full range; the working image keeps its
   assert.equal(grid.data[3], 300);
 });
 
-// MARK: originals
+// =====================================================================================================================
+// ORIGINALS                                                                               @anchor raster-test.originals
+// =====================================================================================================================
 
 test("decoding never changes the file's bytes", async () => {
   for (const name of [...pngFixtures.map((item) => item.name), "rgb-6x4-lzw.tif", "grey16-3x2.tif", "rgba-2x2.tif"]) {

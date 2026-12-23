@@ -50,7 +50,9 @@ export function pictureScene(annotations: readonly PlotAnnotation[], pen: Annota
   return { items: annotationItems(annotations, pen), targets: annotationTargets(annotations, pen) };
 }
 
-// MARK: the steps
+// =====================================================================================================================
+// THE STEPS                                                                                   @anchor overlay.the-steps
+// =====================================================================================================================
 
 /** Where pixels of the original are in the result: x' = a x + c y + e, y' = b x + d y + f, as a canvas' transform. */
 export interface PixelMap { a: number; b: number; c: number; d: number; e: number; f: number }
@@ -109,7 +111,9 @@ export function annotationsThrough(annotations: readonly PlotAnnotation[], sourc
   });
 }
 
-// MARK: the labels of older documents
+// =====================================================================================================================
+// THE LABELS OF OLDER DOCUMENTS                                                     @anchor overlay.the-labels-of-older
+// =====================================================================================================================
 
 export class LabelError extends Error {}
 

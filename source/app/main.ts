@@ -13,8 +13,8 @@ import { ABOUT_SECTIONS } from "./about";
 import { consoleTabCommand } from "forge-shell/app/console-tabs";
 import { createTextInputState } from "forge-shell/app/text-input";
 import { exportFiles, type ExportHost, type ExportWindow } from "forge-shell/app/export-files";
-import { effectiveBackground, existsRow, FIGURE_OPTION_DEFAULTS, figureOptionSections, readFigureOptions, type FigureOptions } from "forge-shell/app/export-settings";
-import type { SettingRow, SettingsSection } from "forge-shell/app/settings-dialog";
+import { documentFigureOptions, readFigureDefaults, type FigureDefaults, type FigureOptions } from "forge-shell/app/export-settings";
+import { exportFigures, type FigureExport } from "forge-shell/app/export-figures";
 import { numberText } from "forge-shell/app/formats";
 import { defineSettings, type SettingItemDefinition, type SettingsSectionDefinition } from "forge-shell/app/settings-block";
 import { askToSave, askToSaveAll } from "forge-shell/app/dialogs";
@@ -30,7 +30,6 @@ import { blockStorageKey, migrateBlockStorage } from "forge-shell/app/block-stor
 import { type Draft } from "forge-shell/app/saving";
 import type { StatusPlaces } from "forge-shell/app/status-bar";
 import { DEFAULT_DATA_PALETTE, dataPaletteOf } from "forge-shell/app/colour-palettes";
-import { fontSettingRow } from "forge-shell/app/font-choice";
 import { createHealthTracker, healthCommand } from "forge-shell/app/health";
 import { moveItem } from "forge-shell/app/content-selection";
 import { setWindowBusy } from "forge-shell/app/busy-cursor";
@@ -54,18 +53,18 @@ import {
   addPieces, convertedRoi, turnRoi, type BoxRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, formatArea, formatLength, hullOf, isBox, maskCount, newRoiId, newRoiName, isDefaultStyle, roiArea, roiMask, roiPerimeter, roiProblem, type Roi, type RoiType,
   thresholdProblem, type Threshold, type ThresholdMethod, measureRecord, newResultId, resultsCsv, xyCoordinatesCsv, xyProblem, strictNumber, cellValue, columnHeading, imagePixels, type MeasureKey, type ResultRow,
   BUILT_IN_EXPORT, BUILT_IN_IMAGE, cleanExportSettings, cleanImageSettings, effective, MASK_COLOURS, parseCalibration, resetOverride, setOverride, type ImageSettings,
-  EXPORT_FORMATS, EXPORT_FORMAT_LIST, DEFAULT_EXPORT, type ExportOptions, type OverwriteChoice,
+  EXPORT_FORMATS, EXPORT_FORMAT_LIST, DEFAULT_EXPORT, type ExportOptions, type ExportWindowOptions, type OverwriteChoice,
   calibrationProblem, directScale, formatMeasure, knownLength, positionOf, resolveCalibration, scaleAfterSteps, scaleOf, type Calibration, type CropBox, type ImageCalibration, type Scale,
   cropFromRoi, followCalibrationLine, lineCalibration, moveRoi, type LengthUnit,
   DEFAULT_BINS, histogramOf, laneProfile, lineProfile, peakArea, type Profile,
-  scaleBarFor, isScaleBarLength, scaleBarNumber, MATH_OPERATIONS, mathProblem, type MathOperation, DEFAULT_DISPLAY, autoRange, displayProblem, type DisplaySettings, type LutName,
+  scaleBarFor, MATH_OPERATIONS, mathProblem, type MathOperation, DEFAULT_DISPLAY, autoRange, displayProblem, type DisplaySettings, type LutName,
   FILTER_DEFAULTS, FILTER_KINDS, FILTER_VALUES, filterProblem, type FilterKind, maskOperationProblem, type MaskOperationKind, MASK_OPERATION_KINDS, type MaskStep,
   insertIndex, rangeOnly, stepPhases, thresholdStep, type Raster,
   MASK_DISPLAYS, THRESHOLD_METHODS,
   objectAt, newPhase, phaseNameProblem, type MaskDisplay, type Phase, rangesAround, sampleColour, roiBounds, measureRegion, labelledPeaks, dependencyCycle, CALCULATOR_OPERATIONS, COLOUR_MODELS, MODEL_LIMITS,
   newSheetSize, sheetAxes, SHEET, DATA_FORMAT_LABELS, DEFAULT_READ, DELIMITER_NAMES, describeData, isDataPath, newProjectData, parseRangeInput, readData, ROLE_NAMES, PLOTTED_ROLES, type ColumnRole, type DataReadOptions, type Delimiter, type ProjectData,
   PLOT_KINDS, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, selectionPlan, type RangeRole,
-  newPlot, nextPlotId, pointInfo, pointLines, resolvePlot, seriesName, rangeName, seriesReference, addSeries, namesFromFirstRow, nameProblem, newNamedRange, rangeLabel, sameCells, selectionRanges, cellAt, type SheetSelection, parseReference, applyTemplate, batchPlots, parseTemplate, plotSheet, plotTemplate, templateRecord, type PlotTemplate, newFit, refit, FIT_NAMES, FIT_KINDS, FIT_GROUPS, FIT_WEIGHTS, hasOrder, isSmoothing, fitParameterNames, type FitKind, type FitWeights, type SeriesFit, cellsKey, cellsText, snapValue, columnLetterOf, splitUnit, type CellRange, type DataTable, type NamedRange, PLOT_EXPORT_FORMATS, PLOT_EXPORT_NAMES, type PlotExportFormat, rowsText, selectionEmpty, selectionPairs, selectedColumns, selectionText, columnLetters, PLOT_KIND_NAMES, PLOT_SIZE, setDataPalette, currentDataPalette, AXIS_FORMAT_NAMES, type AxisFormat, axisNumbers, LABEL_ANGLES, type LabelAngle, axisTitle, tickLabel, scaleLabel, type AxisScale, type LineConnect, type LineDash, type PlotKind, type ProjectPlot, type SymbolShape,
+  newPlot, nextPlotId, pointInfo, pointLines, resolvePlot, seriesName, rangeName, seriesReference, addSeries, namesFromFirstRow, nameProblem, newNamedRange, rangeLabel, sameCells, selectionRanges, cellAt, type SheetSelection, parseReference, applyTemplate, batchPlots, parseTemplate, plotSheet, plotTemplate, templateRecord, type PlotTemplate, newFit, refit, FIT_NAMES, FIT_KINDS, FIT_GROUPS, FIT_WEIGHTS, hasOrder, isSmoothing, fitParameterNames, type FitKind, type FitWeights, type SeriesFit, cellsKey, cellsText, snapValue, columnLetterOf, splitUnit, type CellRange, type DataTable, type NamedRange, PLOT_EXPORT_FORMATS, type PlotExportFormat, rowsText, selectionEmpty, selectionPairs, selectedColumns, selectionText, columnLetters, PLOT_KIND_NAMES, PLOT_SIZE, setDataPalette, currentDataPalette, AXIS_FORMAT_NAMES, type AxisFormat, axisNumbers, LABEL_ANGLES, type LabelAngle, axisTitle, tickLabel, scaleLabel, type AxisScale, type LineConnect, type LineDash, type PlotKind, type ProjectPlot, type SymbolShape,
   densityProblem, describeFit, fitDensity, DENSITY_FITS, type DensityStandard, type ColourModel3, type Range, type CalculatorOperation,
   parentPart, parsePart, partName, type PlotPart, SERIES_AXES, SERIES_AXIS_NAMES, SERIES_X_AXES, SERIES_X_AXIS_NAMES, type PlotSeries,
   LEGEND_PLACES, LEGEND_BACKS, type LegendPlace, type LegendBack,
@@ -99,11 +98,11 @@ import { ChartsPane } from "./chart-view";
 import { MeasurePane } from "./measure-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
-import { plotExportBytes, plotMeasure } from "./plot-view";
+import { exportTitleOf, plotExportBytes, plotExportFigure, plotMeasure } from "./plot-view";
 import { imagePreview, plotPreview, previewUrls } from "./export-preview";
 import { createHoverDetails } from "forge-shell/app/hover-details";
 import { PLOT_KIND_ICONS, PLOT_TOOL_KEYS, plotKindForKey } from "./plot-icons";
-import { calibrationSettings, DECIMALS, FORMAT_LABELS as EXPORT_FORMAT_LABELS, newPlotStyleItem, MASK_COLOUR_LABELS, SCALE_BAR_LABELS, SCALE_BAR_SIZE_LABELS, SCALE_BAR_STYLE_LABELS, SCALE_BAR_TIPS, scaleBarBlockChoices, THRESHOLD_MODE_LABELS } from "./settings-view";
+import { calibrationSettings, DECIMALS, FORMAT_LABELS as EXPORT_FORMAT_LABELS, imageExportSections, newPlotStyleItem, MASK_COLOUR_LABELS, THRESHOLD_MODE_LABELS } from "./settings-view";
 
 declare const __APP_LOGO__: string;
 declare const __FORGE_VERSION__: string;
@@ -118,7 +117,9 @@ const EXT = PROJECT_EXTENSION;
 const OPEN_ACCEPT = [EXT, ...IMAGE_EXTENSIONS].map((extension) => `.${extension}`).join(",") + `,${DATA_ACCEPT}`;
 const IMPORT_ACCEPT = IMAGE_EXTENSIONS.map((extension) => `.${extension}`).join(",") + `,${DATA_ACCEPT}`;
 
-// MARK: settings
+// =====================================================================================================================
+// SETTINGS                                                                                        @anchor main.settings
+// =====================================================================================================================
 
 /** PlotForge's own settings, kept beside the frame's under the one key (createApp's `appSettings` hook). */
 interface PlotSettings {
@@ -134,8 +135,8 @@ interface PlotSettings {
   newPlotTemplate: string | null;
   /** Plots' text and size (Settings › Plots): sizes, whether a plot's look scales with it, and fonts a person changed; the rest are built in (plot-text.ts). */
   plotText: Partial<PlotText>;
-  /** How plots export, as the export window last set it: the shell's figure options (PNG at 300 dpi at first). */
-  plotExport: FigureOptions;
+  /** Settings › Export's file defaults (format, resolution, JPEG quality) every export window starts from; how a figure looks is each document's. */
+  figureDefaults: FigureDefaults;
   /** Whether images, worksheets and plots cast shadows on the work surface (Settings › General › Object shadows); never in exports. */
   objectShadows: boolean;
   /** Whether the item under the pointer is described in a card beside it (shell hover details; Settings › General › Show hover card). */
@@ -144,11 +145,10 @@ interface PlotSettings {
 /** The frame's settings and PlotForge's, as `app.store.settings` reads them. */
 type Settings = FrameSettings & PlotSettings;
 const APP_SETTINGS = {
-  defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, plotTemplates: [], newPlotTemplate: null, plotText: {}, plotExport: FIGURE_OPTION_DEFAULTS, objectShadows: true, hoverCard: true } as PlotSettings,
+  defaults: { exportOptions: {}, imageSettings: {}, appCalibration: null, plotTemplates: [], newPlotTemplate: null, plotText: {}, figureDefaults: readFigureDefaults({}, PLOT_EXPORT_FORMATS), objectShadows: true, hoverCard: true } as PlotSettings,
   parse: (stored: Record<string, unknown>): PlotSettings => {
-    // Until 2.2.10 the two text sizes were in Settings › Plots › Text; one a person chose moves to the export window's options.
-    const { titlePt, textPt, ...plotText } = cleanPlotText(stored.plotText);
-    const moved = { ...(titlePt === undefined ? {} : { titleSize: titlePt }), ...(textPt === undefined ? {} : { textSize: textPt }) };
+    // The two text sizes are each document's now (its plot export options); an old stored size is left out.
+    const { titlePt: _titlePt, textPt: _textPt, ...plotText } = cleanPlotText(stored.plotText);
     return {
     exportOptions: cleanExportSettings(stored.exportOptions),
     imageSettings: cleanImageSettings(stored.imageSettings),
@@ -156,8 +156,8 @@ const APP_SETTINGS = {
     plotTemplates: Array.isArray(stored.plotTemplates) ? stored.plotTemplates.filter((item: unknown) => parseTemplate(item) !== null) : [],
     newPlotTemplate: typeof stored.newPlotTemplate === "string" ? stored.newPlotTemplate : null,
     plotText,
-    // Until 2.2.9 plots took the images' JPEG quality.
-    plotExport: readFigureOptions({ quality: cleanExportSettings(stored.exportOptions).jpegQuality, ...(stored.plotExport as object | undefined), ...moved }, PLOT_EXPORT_FORMATS),
+    // Until 2.4 the export window's last options were kept (plotExport): their format, resolution and quality become the defaults.
+    figureDefaults: readFigureDefaults(stored.figureDefaults ?? stored.plotExport, PLOT_EXPORT_FORMATS),
     objectShadows: stored.objectShadows !== false,
     // Before 4.12.0 the card was PlotForge's own point tip (pointTips); a tip turned off stays off.
     hoverCard: typeof stored.hoverCard === "boolean" ? stored.hoverCard : stored.pointTips !== false,
@@ -205,7 +205,9 @@ async function busy<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } finally { if (--busyDepth === 0) setWindowBusy(null); }
 }
 
-// MARK: documents
+// =====================================================================================================================
+// DOCUMENTS                                                                                      @anchor main.documents
+// =====================================================================================================================
 
 const documents: PlotDocument[] = [];
 let active: PlotDocument | null = null;
@@ -432,7 +434,9 @@ function duplicateImages(): void {
   report(total === 1 ? `Duplicated ${originals[0]?.name ?? plots[0].name} as ${copies[0]?.name ?? plotCopies[0].name}.` : `Duplicated ${total} objects.`, "info");
 }
 
-// MARK: the object clipboard
+// =====================================================================================================================
+// THE OBJECT CLIPBOARD                                                                @anchor main.the-object-clipboard
+// =====================================================================================================================
 
 /**
  * Objects copied or cut on the work surface (2026-11-19): images, worksheets and plots, with what makes them show at
@@ -557,10 +561,11 @@ async function copyAsImage(): Promise<void> {
   const image = !plot && doc?.selection.size === 1 ? exportable(doc)[0] : undefined;
   if (!doc || (!plot && !image)) { report("Select one plot or one image to copy as an image.", "error"); return; }
   try {
-    const bytes = plot ? await plotExportBytes(plot, doc.plotSources(), { ...settings.plotExport, format: "png" }) : await shownPng(doc.ready(image!.id)!.canvas);
+    const look = plotFigure(doc).value();
+    const bytes = plot ? await plotExportBytes(plot, doc.plotSources(), { ...look, format: "png" }) : await shownPng(doc.ready(image!.id)!.canvas);
     if (files) await files.copyImage(bytes);
     else await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([bytes as BlobPart], { type: "image/png" }) })]);
-    report(plot ? `Copied ${plot.name} as a PNG image at ${settings.plotExport.dpi} dpi.` : `Copied ${image!.name} as it is shown.`, "info");
+    report(plot ? `Copied ${plot.name} as a PNG image at ${look.dpi} dpi.` : `Copied ${image!.name} as it is shown.`, "info");
   } catch (error) { report(`Couldn't copy the image: ${reason(error)}`, "error"); }
 }
 
@@ -647,7 +652,9 @@ async function loadLinkedImagesNow(doc: PlotDocument): Promise<void> {
   }
 }
 
-// MARK: data files
+// =====================================================================================================================
+// DATA FILES                                                                                    @anchor main.data-files
+// =====================================================================================================================
 
 /** A data file to add: a linked file, with its bytes when they are already read (a drop, the browser preview). */
 interface IncomingData { path: string | null; file: string; bytes?: Uint8Array }
@@ -980,7 +987,9 @@ function addChosenToPlot(plotId: string): { ok: boolean; text: string } {
   return { ok: true, text: `Added ${pairs.length === 1 ? "a series" : `${pairs.length} series`} to ${plot.name}.` };
 }
 
-// MARK: right-click menus on the work surface
+// =====================================================================================================================
+// RIGHT-CLICK MENUS ON THE WORK SURFACE                                               @anchor main.right-click-menus-on
+// =====================================================================================================================
 
 /**
  * The menu of chosen cells, as Excel's and Origin's: Copy; New plot of them in any kind, or Add to any plot; what the
@@ -1346,7 +1355,9 @@ function removeSelection(doc: PlotDocument): void {
   if (sheets.length) report(sheets.length === 1 ? `Removed ${sheets[0].name}; the file ${sheets[0].file} is unchanged. Undo brings it back.` : `Removed ${ids.length} objects; their files are unchanged. Undo brings them back.`, "info");
 }
 
-// MARK: plots
+// =====================================================================================================================
+// PLOTS                                                                                              @anchor main.plots
+// =====================================================================================================================
 
 /**
  * New › Plot of the cells chosen in a worksheet (the inspector's Kind and Plot, Document › New plot,
@@ -1407,7 +1418,9 @@ function insertPlot(kind: PlotKind, placed: { x: number; y: number } | null = nu
   return { ok: true, text: `Added an empty ${PLOT_KIND_NAMES[kind].toLowerCase()} plot, ${plot.name}. Choose cells in any worksheet to plot them; Esc cancels.` };
 }
 
-// MARK: plot templates and batch plotting
+// =====================================================================================================================
+// PLOT TEMPLATES AND BATCH PLOTTING                                               @anchor main.plot-templates-and-batch
+// =====================================================================================================================
 
 /** The saved plot templates, in the order saved. */
 function plotTemplates(): PlotTemplate[] {
@@ -1471,7 +1484,9 @@ function editPlot(id: string, change: (plot: ProjectPlot) => void): void {
   editActive((doc) => { const plot = doc.plot(id); if (plot) change(plot); });
 }
 
-// MARK: saving and closing
+// =====================================================================================================================
+// SAVING AND CLOSING                                                                    @anchor main.saving-and-closing
+// =====================================================================================================================
 
 /** Save a document; `quiet` (autosave, forge-shell 2.7.20) leaves out the "Saved" message and hint, though not a failure. */
 async function save(doc: PlotDocument, as = false, quiet = false): Promise<boolean> {
@@ -1515,7 +1530,9 @@ async function close(doc: PlotDocument | null = active): Promise<boolean> {
   return true;
 }
 
-// MARK: drafts and files given to the window
+// =====================================================================================================================
+// DRAFTS AND FILES GIVEN TO THE WINDOW                                              @anchor main.drafts-and-files-given
+// =====================================================================================================================
 
 /** The text an untitled document is kept against: an empty project, as saved. */
 const START_PROJECT = serializeProject(new PlotDocument("").project, null);
@@ -1566,7 +1583,9 @@ async function openIncoming(file: IncomingFile): Promise<null> {
   return null;
 }
 
-// MARK: edits
+// =====================================================================================================================
+// EDITS                                                                                              @anchor main.edits
+// =====================================================================================================================
 
 /** After an edit on the work surface or in the inspector: one undo step, then the views. */
 function edited(doc: PlotDocument, before: string): void {
@@ -1590,7 +1609,9 @@ function removeImages(ids: readonly string[]): void {
   });
 }
 
-// MARK: steps
+// =====================================================================================================================
+// STEPS                                                                                              @anchor main.steps
+// =====================================================================================================================
 
 /** The image steps act on: the one selected image. */
 function stepImage(doc: PlotDocument | null = active): ProjectImage | null {
@@ -1754,7 +1775,9 @@ function reportStepProblems(doc: PlotDocument): void {
   reportedProblems.set(doc, now);
 }
 
-// MARK: regions of interest
+// =====================================================================================================================
+// REGIONS OF INTEREST                                                                  @anchor main.regions-of-interest
+// =====================================================================================================================
 
 /** Add a drawn or typed region to an image, named and numbered, as one undoable edit; it becomes the selected region. */
 function addRoi(imageId: string, drawn: DrawnRoi): string {
@@ -1886,7 +1909,9 @@ function changeRoi(roiId: string, patch: Partial<Roi>): void {
   editActive((doc) => { Object.assign(doc.roi(image.id, roiId)!, patch); });
 }
 
-// MARK: thresholds
+// =====================================================================================================================
+// THRESHOLDS                                                                                    @anchor main.thresholds
+// =====================================================================================================================
 
 /** Whether threshold masks are drawn over their images: View › Show mask. Session only. */
 let showMask = true;
@@ -2001,7 +2026,9 @@ function thresholdChoice(doc: PlotDocument | null): ThresholdChoice | null {
   return doc!.phase(image)?.threshold.mode ?? "none";
 }
 
-// MARK: settings layers
+// =====================================================================================================================
+// SETTINGS LAYERS                                                                          @anchor main.settings-layers
+// =====================================================================================================================
 
 /** An image's settings in effect: the built-in values, the app's, then the image's own overrides. */
 const imageSettingsOf = (image: ProjectImage): ImageSettings => effective(BUILT_IN_IMAGE, settings.imageSettings, image.settings);
@@ -2018,7 +2045,9 @@ function setImageSetting<K extends keyof ImageSettings>(key: K | null, value?: I
   });
 }
 
-// MARK: measurements and results
+// =====================================================================================================================
+// MEASUREMENTS AND RESULTS                                                        @anchor main.measurements-and-results
+// =====================================================================================================================
 
 /**
  * Document › Measure: the selected region of the selected image, or each of its regions, or the whole image when it has
@@ -2129,7 +2158,9 @@ function selectResult(row: ResultRow): void {
   refresh();
 }
 
-// MARK: crop handles, the eyedropper, labels, density standards, paste into a selection
+// =====================================================================================================================
+// CROP HANDLES, THE EYEDROPPER, LABELS, DENSITY STANDARDS, PASTE INTO A SELECTION @anchor main.crop-handles-the-eyedropper
+// =====================================================================================================================
 
 /** The current Crop step of the one selected image, which the surface edits while the Crop tool is on. */
 function cropEdit(): CropEdit | null {
@@ -2292,7 +2323,9 @@ async function pasteBytesInto(doc: PlotDocument, target: ProjectImage, roi: Roi,
   return `Pasted ${pasted.name} into ${roi.name} of ${target.name} as a step; ${target.name}'s original is unchanged.`;
 }
 
-// MARK: tools
+// =====================================================================================================================
+// TOOLS                                                                                              @anchor main.tools
+// =====================================================================================================================
 
 function setTool(tool: Tool): void {
   if (tool === "select") toolModes.neutral();
@@ -2311,7 +2344,9 @@ function addCrop(imageId: string, box: CropBox): string {
   return addStep("crop", box);
 }
 
-// MARK: export and copy
+// =====================================================================================================================
+// EXPORT AND COPY                                                                          @anchor main.export-and-copy
+// =====================================================================================================================
 
 /** The selected images that can be shown, in document order; exports and copies are made from their results. */
 function exportable(doc: PlotDocument | null = active): ProjectImage[] {
@@ -2340,12 +2375,16 @@ function exportHost(doc: PlotDocument, overwrite: OverwriteChoice): ExportHost {
  * written. `withWindow` (Export with options…) opens the shell's export window first, whose preview is the bytes that are written, its options
  * read again at each preview and once it is accepted. Returns the result sentence, or null when cancelled.
  */
-async function exportSelection(options: ExportOptions = exportOptionsOf(active), plotChange: Partial<FigureOptions> = {}, withWindow = false): Promise<string | null> {
+async function exportSelection(imageChange: Partial<ExportOptions> = {}, plotChange: Partial<FigureOptions> = {}, withWindow = false): Promise<string | null> {
   const doc = active;
   const images = exportable(doc);
   if (doc && !images.length && doc.project.plots.some((plot) => doc.selection.has(plot.id))) return exportPlots(doc, plotChange, withWindow);
   if (!doc || !images.length) return "Select images or plots to export.";
-  const optionsNow = () => (withWindow ? exportOptionsOf(doc) : options);
+  // The format and JPEG quality are the document's (its export window over Settings › Export); the rest PlotForge's own.
+  const optionsNow = (): ExportOptions => {
+    const file = imageFigure(doc).value();
+    return { ...exportOptionsOf(doc), format: file.format === "jpeg" ? "jpeg" : "png", jpegQuality: file.quality, ...imageChange };
+  };
   const bytesOf = (image: ProjectImage) => {
     const options = optionsNow(), ready = doc.ready(image.id)!;
     if (options.format === "png" && !options.includeOverlays && options.scaleBar === "none") return exportPng(ready.working);
@@ -2355,11 +2394,13 @@ async function exportSelection(options: ExportOptions = exportOptionsOf(active),
   };
   const exportWindow: ExportWindow = {
     title: images.length === 1 ? "Export image" : "Export images",
-    sections: () => imageExportSections(doc),
-    subscribe: (listener) => store.onSettingsChange(listener),
+    sections: () => imageExportSections({
+      figure: imageFigure(doc), options: () => exportOptionsOf(doc), defaults: BUILT_IN_EXPORT, change: (key, value) => changeExportOption(doc, key, value), unit: imageScale(doc, images[0]).unit,
+    }),
+    subscribe: onExportChange,
     preview: (index) => { const image = images[index], { working } = doc.ready(image.id)!; return imagePreview(() => bytesOf(image), optionsNow().format, working.widthPx, working.heightPx); },
   };
-  const host: ExportHost = { ...exportHost(doc, options.overwrite), ...(withWindow ? { window: exportWindow } : {}) };
+  const host: ExportHost = { ...exportHost(doc, optionsNow().overwrite), ...(withWindow ? { window: exportWindow } : {}) };
   let result: Awaited<ReturnType<typeof exportFiles>>;
   try {
     result = await exportFiles(host, () => images.map((image) => ({ name: image.name, format: EXPORT_FORMATS[optionsNow().format], bytes: () => busy(async () => bytesOf(image)) })));
@@ -2385,42 +2426,40 @@ async function copy(): Promise<void> {
 }
 
 /**
- * Export the selected plots with the options the export window last set, `change` apart, for this export only: an SVG
- * drawing, or a PNG or JPEG drawn at the resolution, so a plot is never a scaled bitmap. `withWindow` (Export with
- * options…) opens the shell's export window first, with a preview made by the same maker the file is written with.
+ * Export the selected plots with the document's options, `change` apart, for this export only, through the shell's
+ * export template (`exportFigures`): an SVG drawing, or a PNG or JPEG drawn at the resolution, so a plot is never a
+ * scaled bitmap. `withWindow` (Export with options…) opens the export window first, previewing what is written. With
+ * one plot, the empty Title field shows that plot's own title; a typed title is for that export only.
  */
 async function exportPlots(doc: PlotDocument, change: Partial<FigureOptions> = {}, withWindow = false): Promise<string | null> {
   const plots = doc.project.plots.filter((plot) => doc.selection.has(plot.id));
-  // Read again at each preview and once the window is accepted, as its rows change them.
   plotExportTitle = "";
-  const how = () => ({ ...settings.plotExport, title: plotExportTitle, ...change }), format = () => how().format as PlotExportFormat;
-  const make = (plot: ProjectPlot) => () => plotExportBytes(plot, doc.plotSources(), how());
-  // A plot's content pixels are 96 to the inch (plotExportBytes), so its figure size in mm is px ÷ 96 × 25.4.
-  const mm = (px: number) => (px / 96) * 25.4;
-  const exportWindow: ExportWindow = {
-    title: plots.length === 1 ? "Export plot" : "Export plots",
-    sections: plotExportSections,
-    subscribe: (listener) => store.onSettingsChange(listener),
-    preview: (index) => plotPreview(make(plots[index]), format(), mm(plots[index].width), mm(plots[index].height), how().dpi, effectiveBackground(how().background, format()) === "transparent"),
+  const figure = plotFigure(doc);
+  const figures: FigureExport = {
+    title: plots.length === 1 ? "Export plot" : "Export plots", alt: "The plot", count: plots.length,
+    formats: PLOT_EXPORT_FORMATS.map((format) => EXPORT_FORMATS[format as PlotExportFormat]),
+    options: {
+      ...figure, key: "plot", ...(plots.length === 1 ? { defaultTitle: () => exportTitleOf(plots[0]) } : {}),
+      value: () => ({ ...figure.value(), title: plotExportTitle, ...change }),
+      set: ({ title, ...next }) => { if (title !== undefined) plotExportTitle = title; if (Object.keys(next).length) figure.set(next); },
+    },
+    name: (index) => plots[index].name,
+    draw: (index, options) => plotExportFigure(plots[index], doc.plotSources(), options),
   };
-  const host: ExportHost = { ...exportHost(doc, exportOptionsOf(doc).overwrite), ...(withWindow ? { window: exportWindow } : {}) };
-  let result: Awaited<ReturnType<typeof exportFiles>>;
   try {
-    result = await exportFiles(host, () => plots.map((plot) => ({ name: plot.name, format: EXPORT_FORMATS[format()], bytes: () => busy(make(plot)) })));
+    return await exportFigures(exportHost(doc, exportOptionsOf(doc).overwrite), figures, { window: withWindow });
   } finally { previewUrls.close(); }
-  if (!result) return null;
-  const what = plots.length === 1 ? `${plots[0].name} as ${PLOT_EXPORT_NAMES[format()]}${format() === "svg" ? "" : ` at ${how().dpi} dpi`}` : `${plots.length} plots`;
-  if (!desktop) return plots.length === 1 ? `Downloaded ${what}: ${result.written[0]}.` : `Downloaded ${what}.`;
-  return plots.length === 1 ? `Exported ${what} to ${basename(result.written[0])}.` : `Exported ${what} to ${basename(dirname(result.written[0]))}.`;
 }
 
-/** File › Export… writes with the options last used; Export with options… (`withWindow`) chooses them first. */
+/** File › Export… writes with the document's options; Export with options… and the inspector's Export… (`withWindow`) choose them first. */
 function runExport(withWindow = false): void {
   void exportSelection(undefined, undefined, withWindow).then((result) => { if (result) report(result, result.startsWith("Select") ? "error" : "info"); })
     .catch((error) => report(`Couldn't export: ${reason(error)}`, "error"));
 }
 
-// MARK: calibration
+// =====================================================================================================================
+// CALIBRATION                                                                                  @anchor main.calibration
+// =====================================================================================================================
 
 /** The scale of an image's result: its calibration in effect, with the quarter turns of its steps. */
 function imageScale(doc: PlotDocument, image: ProjectImage): Scale {
@@ -2486,7 +2525,9 @@ function arrange(how: Arrangement): void {
   editActive((current) => { current.project.images = move(current.project.images); current.project.data = move(current.project.data); current.project.plots = move(current.project.plots); });
 }
 
-// MARK: messages and status
+// =====================================================================================================================
+// MESSAGES AND STATUS                                                                  @anchor main.messages-and-status
+// =====================================================================================================================
 
 /**
  * How a sentence writes its numbers. One made for both places takes it: `numberText` (the format chosen in Settings) for
@@ -2568,7 +2609,9 @@ function refreshStatus(): void {
   app.refreshStatus();
 }
 
-// MARK: menus and actions
+// =====================================================================================================================
+// MENUS AND ACTIONS                                                                      @anchor main.menus-and-actions
+// =====================================================================================================================
 
 const nativeAppMenu = !!desktop && mac;
 function menuState(): MenuState {
@@ -2647,7 +2690,9 @@ function run(picked: string): boolean {
   return true;
 }
 
-// MARK: tools on the toolbar
+// =====================================================================================================================
+// TOOLS ON THE TOOLBAR                                                                @anchor main.tools-on-the-toolbar
+// =====================================================================================================================
 
 /** A tool button of PlotForge's own: one click runs it, or (`mode`) it becomes the tool in use. */
 const ownTool = (id: string, label: string, icon: string, shortcut: string | null, use: "mode" | "action" = "action"): ToolButtonOptions =>
@@ -2804,7 +2849,9 @@ function showDocument(doc: PlotDocument | null): void {
   startHintTimer();
 }
 
-// MARK: Terminal
+// =====================================================================================================================
+// TERMINAL                                                                                        @anchor main.terminal
+// =====================================================================================================================
 
 const welcome = () => documents.length === 0;
 
@@ -2819,7 +2866,9 @@ function imageInfo(doc: PlotDocument, image: ProjectImage): ConsoleResult {
   return { lines: rows.map(([label, comment]) => ({ type: "entry" as const, label, comment })) };
 }
 
-// MARK: Terminal: steps and pixels
+// =====================================================================================================================
+// TERMINAL: STEPS AND PIXELS                                                     @anchor main.terminal-steps-and-pixels
+// =====================================================================================================================
 
 /** `step add` with bad values: its forms, in the layout of a usage error. */
 function stepAddUsage(): ConsoleResult {
@@ -2996,7 +3045,9 @@ function pixelCommand(doc: PlotDocument, x: number, y: number): ConsoleResult {
   return { lines: [pixelReadout(pixel, imageScale(doc, image)).join("   "), `${image.name} after ${enabledSteps(image)}; ${depth}.`] };
 }
 
-// MARK: Terminal: results
+// =====================================================================================================================
+// TERMINAL: RESULTS                                                                       @anchor main.terminal-results
+// =====================================================================================================================
 
 async function resultsCommand(doc: PlotDocument, rest: string[]): Promise<ConsoleResult> {
   const [sub, which] = rest;
@@ -3015,7 +3066,9 @@ async function resultsCommand(doc: PlotDocument, rest: string[]): Promise<Consol
   return { lines: [`Removed row ${which} (${row.imageName}, ${row.roi?.name ?? "whole image"}).`] };
 }
 
-// MARK: Terminal: measurement options, labels, density standards
+// =====================================================================================================================
+// TERMINAL: MEASUREMENT OPTIONS, LABELS, DENSITY STANDARDS             @anchor main.terminal-measurement-options-labels
+// =====================================================================================================================
 
 function phaseCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const image = stepImage(doc);
@@ -3086,7 +3139,9 @@ function densityCommand(rest: string[]): ConsoleResult {
   return { lines: [setDensity(points.length ? { ...standard, points } : undefined) ?? ""] };
 }
 
-// MARK: Terminal: fits
+// =====================================================================================================================
+// TERMINAL: FITS                                                                             @anchor main.terminal-fits
+// =====================================================================================================================
 
 /** The words `fit add` and `plot series <n> fit` take for each model: its id, and the short names. */
 const FIT_ALIASES: Record<string, FitKind> = {
@@ -3181,7 +3236,9 @@ function fitCommand(words: string[]): ConsoleResult {
   return { lines: [`Unknown fit form ${sub}. Type help fit.`] };
 }
 
-// MARK: Terminal: thresholds
+// =====================================================================================================================
+// TERMINAL: THRESHOLDS                                                                 @anchor main.terminal-thresholds
+// =====================================================================================================================
 
 function thresholdCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const image = stepImage(doc);
@@ -3255,7 +3312,9 @@ function thresholdCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   return { lines: [setThreshold(next) ?? ""] };
 }
 
-// MARK: Terminal: display
+// =====================================================================================================================
+// TERMINAL: DISPLAY                                                                       @anchor main.terminal-display
+// =====================================================================================================================
 
 function displayCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const image = stepImage(doc);
@@ -3283,7 +3342,9 @@ function displayCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   return { lines: [next ? `${image.name} is drawn in ${describe(next)}.` : `${image.name} is drawn plainly.`] };
 }
 
-// MARK: Terminal: histogram and profile
+// =====================================================================================================================
+// TERMINAL: HISTOGRAM AND PROFILE                                           @anchor main.terminal-histogram-and-profile
+// =====================================================================================================================
 
 function histogramCommand(doc: PlotDocument, bins: number): ConsoleResult {
   const image = stepImage(doc);
@@ -3318,7 +3379,9 @@ function profileOf(doc: PlotDocument): Profile | string {
   return roi.type === "line" ? lineProfile(working, outlinePoints(roi), scale) : laneProfile(working, roi as Extract<Roi, { type: "rectangle" }>, scale);
 }
 
-// MARK: Terminal: regions
+// =====================================================================================================================
+// TERMINAL: REGIONS                                                                       @anchor main.terminal-regions
+// =====================================================================================================================
 
 /** A region's measures in a few words: its area and pixels, or its length. */
 function roiMeasures(doc: PlotDocument, image: ProjectImage, roi: Roi): string {
@@ -3364,7 +3427,9 @@ function roiCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   return { lines: rows.map(([label, comment]) => ({ type: "entry" as const, label, comment })) };
 }
 
-// MARK: Terminal: calibration
+// =====================================================================================================================
+// TERMINAL: CALIBRATION                                                               @anchor main.terminal-calibration
+// =====================================================================================================================
 
 /** A calibration from `<pixels> <length> <unit>` or `scale <length> <unit>`, keeping an aspect ratio; or a sentence. */
 function calibrationFrom(words: string[], aspect: number): Calibration | string {
@@ -3777,7 +3842,9 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   return { lines: ["Nothing changed."] };
 }
 
-// MARK: Terminal: the document's objects
+// =====================================================================================================================
+// TERMINAL: THE DOCUMENT'S OBJECTS                                                 @anchor main.terminal-the-document-s
+// =====================================================================================================================
 
 // The document's objects for the Edit commands (copy, cut, duplicate, delete): named, or by kind and number in list.
 /** The objects of a kind word (`image`, `data`, `plot` or their plurals), as `list` numbers them; null for another word. */
@@ -3852,7 +3919,9 @@ async function objectCommand(doc: PlotDocument, command: string, arg: string): P
   } catch (error) { return { lines: [reason(error)] }; }
 }
 
-// MARK: Terminal: list-and-edit verbs
+// =====================================================================================================================
+// TERMINAL: LIST-AND-EDIT VERBS                                                     @anchor main.terminal-list-and-edit
+// =====================================================================================================================
 
 /** A two-column table's rows as the label-and-value lines `info` shows. */
 function infoLines(result: ConsoleResult): (string | ConsoleRow)[] {
@@ -3992,9 +4061,9 @@ async function appCommand(command: string, arg: string, signal?: AbortSignal): P
     // `export png`, `export jpeg [quality]` and, for plots, `export svg` change the format for this export only; the setting stays.
     const [format, quality] = rest;
     if (format === "svg" && !doc.project.plots.some((plot) => doc.selection.has(plot.id))) return { lines: ["Only plots export as SVG. Select a plot."] };
-    const options: ExportOptions = format && format !== "svg" ? { ...exportOptionsOf(doc), format: format === "jpeg" ? "jpeg" : "png", ...(quality ? { jpegQuality: Number(quality) } : {}) } : exportOptionsOf(doc);
-    if (!(options.jpegQuality >= 1 && options.jpegQuality <= 100)) return { lines: ["The quality is a whole number from 1 to 100."] };
-    try { return { lines: [await exportSelection(options, format ? { format, ...(quality ? { quality: Number(quality) } : {}) } : {}) ?? "Export cancelled."] }; } catch (error) { return { lines: [`Couldn't export: ${reason(error)}`] }; }
+    const change: Partial<ExportOptions> = format && format !== "svg" ? { format: format === "jpeg" ? "jpeg" : "png", ...(quality ? { jpegQuality: Number(quality) } : {}) } : {};
+    if (change.jpegQuality !== undefined && !(change.jpegQuality >= 1 && change.jpegQuality <= 100)) return { lines: ["The quality is a whole number from 1 to 100."] };
+    try { return { lines: [await exportSelection(change, format ? { format, ...(quality ? { quality: Number(quality) } : {}) } : {}) ?? "Export cancelled."] }; } catch (error) { return { lines: [`Couldn't export: ${reason(error)}`] }; }
   }
   if (doc && OBJECT_COMMANDS.has(command)) return objectCommand(doc, command, arg);
   if (doc && command === "snap") {
@@ -4052,7 +4121,9 @@ async function appCommand(command: string, arg: string, signal?: AbortSignal): P
   return null;
 }
 
-// MARK: menus on screen, and keys
+// =====================================================================================================================
+// MENUS ON SCREEN, AND KEYS                                                            @anchor main.menus-on-screen-and
+// =====================================================================================================================
 
 const drawn = drawsMenubar(platform, !!desktop);
 /** The tool strip's buttons follow the menus: each is enabled when its menu item would be. */
@@ -4079,7 +4150,9 @@ function applyDataPalette(): void {
 
 let plotTextShown = "";
 function applyPlotText(): void {
-  const text = { ...settings.plotText, titlePt: settings.plotExport.titleSize, textPt: settings.plotExport.textSize };
+  // The document's plot export text sizes are the sizes its plots are drawn with on the work surface too.
+  const look = plotFigure(active).value();
+  const text = { ...settings.plotText, titlePt: look.titleSize, textPt: look.textSize };
   const next = JSON.stringify(text);
   if (next === plotTextShown) return;
   plotTextShown = next;
@@ -4154,7 +4227,9 @@ installWorkspaceKeys({
 });
 
 
-// MARK: Settings
+// =====================================================================================================================
+// SETTINGS                                                                                    @anchor app-main.settings
+// =====================================================================================================================
 
 // The defaults of new work and of export (the app layer): Settings › Images, Plots and Export show them, each row keyed
 // by its word, so that the shell's `settings <key> <value>` sets it and `settings list` lists it.
@@ -4196,8 +4271,6 @@ function defaultItem(word: string): SettingItemDefinition {
   }
   return { type: "choice", id: word, name: item.label, tip: item.tip, default: item.fallback, options: item.choices().map(([id, name]) => ({ id, name })), command: null, value: () => item.value(), set: (next) => item.set(next) };
 }
-/** A row a shell row builder made (formatRow, fontSettingRow…), as a Settings item. */
-const shellItem = (row: SettingRow): SettingItemDefinition => ({ type: "shell", row });
 
 /** Images: the defaults new work starts from in every document (the app layer of the image settings), and the default calibration. */
 function imagesSections(): SettingsSectionDefinition[] {
@@ -4213,7 +4286,9 @@ function imagesSections(): SettingsSectionDefinition[] {
   ];
 }
 
-// MARK: the app's default calibration
+// =====================================================================================================================
+// THE APP'S DEFAULT CALIBRATION                                                          @anchor main.the-app-s-default
+// =====================================================================================================================
 
 /** Set the app's default calibration, the one beneath every document's; a sentence for the Terminal or the status bar. */
 function setAppCalibration(next: Calibration | null): string {
@@ -4229,32 +4304,45 @@ const calibrationItems = (): SettingItemDefinition[] => calibrationSettings({
   apply: (next) => { const message = setAppCalibration(next); if (next && calibrationProblem(next)) report(message, "error"); },
 });
 
-/** Plots: the look new plots take and the text of every plot, on the work surface and in an export. */
+/** Plots: the look new plots take and their size on the work surface (their fonts are Settings › General › Figures). */
 function plotsSections(): SettingsSectionDefinition[] {
   return [
     { name: "New plots", items: [newPlotStyleItem({ templates: () => plotTemplates().map((item) => item.name), chosen: () => settings.newPlotTemplate, choose: setNewPlotTemplate })] },
     { name: "Size", items: [defaultItem("plot-scale")] },
-    { name: "Text", items: [
-      shellItem(fontSettingRow({ key: "plot-font", label: "Font", tip: "The typeface of a plot's text and of an exported image's calibration bar: any installed font. Libertinus Serif ships with the app and is used when the font is missing.",
-        value: () => plotText().font, set: (name) => setPlotTextDefault({ font: name }), default: BUILT_IN_PLOT_TEXT.font })),
-      shellItem(fontSettingRow({ key: "plot-math-font", label: "Maths font", role: "math", tip: "The typeface of equations and powers of ten: any installed maths font. Libertinus Math ships with the app and is used when the font is missing.",
-        value: () => plotText().mathFont, set: (name) => setPlotTextDefault({ mathFont: name }), default: BUILT_IN_PLOT_TEXT.mathFont })),
-    ] },
   ];
 }
 
 /** A title typed in the export window, for that export only; empty, each plot keeps its own. */
 let plotExportTitle = "";
 
-/** The export window's options for plots: the shell's for every figure. Its two text sizes are the sizes plots are drawn with. */
-const plotExportSections = (): SettingsSection[] => figureOptionSections({
-  key: "plot", formats: PLOT_EXPORT_FORMATS, value: () => ({ ...settings.plotExport, title: plotExportTitle }),
-  set: ({ title, ...change }) => {
-    if (title !== undefined) plotExportTitle = title;
-    // Written for a title too, so that the preview is drawn again.
-    store.updateSettings({ plotExport: { ...settings.plotExport, ...change } });
-  },
-});
+/** Who redraws when a document's export options change: an open export window. */
+const exportListeners = new Set<() => void>();
+const onExportChange = (listener: () => void): (() => void) => {
+  exportListeners.add(listener);
+  const stop = store.onSettingsChange(listener);
+  return () => { exportListeners.delete(listener); stop(); };
+};
+
+/**
+ * A document's options in one export window (`plot` or `image`): Settings › Export's file defaults, with what was
+ * changed in that window kept in the document (`exportOptions`), a document option outside Undo (forge-shell
+ * `documentFigureOptions`). Settings' later changes reach every option the document did not change.
+ */
+function documentExport(doc: PlotDocument | null, window: keyof ExportWindowOptions, formats: readonly string[]) {
+  return documentFigureOptions({
+    defaults: () => settings.figureDefaults, stored: () => doc?.project.exportOptions[window] ?? {}, formats,
+    store: (changed) => {
+      if (!doc?.setOption((project) => { project.exportOptions[window] = { ...changed }; })) return;
+      app.edited(doc);
+      if (window === "plot" && doc === active) applyPlotText();
+      for (const listener of exportListeners) listener();
+    },
+  });
+}
+/** A document's plot export options; their two text sizes are the sizes its plots are drawn with. */
+const plotFigure = (doc: PlotDocument | null) => documentExport(doc, "plot", PLOT_EXPORT_FORMATS);
+/** A document's image export options: a picture at its own pixels, so only its format and JPEG quality are used. */
+const imageFigure = (doc: PlotDocument | null) => documentExport(doc, "image", Object.keys(EXPORT_FORMAT_LABELS));
 
 /** Change an export option where it is in effect: a document's own value when it has one, else the app's. */
 function changeExportOption<K extends keyof ExportOptions>(doc: PlotDocument | null, key: K, value: ExportOptions[K]): void {
@@ -4262,53 +4350,9 @@ function changeExportOption<K extends keyof ExportOptions>(doc: PlotDocument | n
   else setExportDefault({ [key]: value });
 }
 
-/** The export window's options for images: the shell's for a picture at its own pixels, then PlotForge's overlays and calibration bar, whose rows are there while one is drawn. */
-function imageExportSections(doc: PlotDocument): SettingsSection[] {
-  const now = () => exportOptionsOf(doc);
-  const choice = <K extends keyof ExportOptions>(option: K, key: string, label: string, tip: string, choices: readonly (readonly [string, string])[]): SettingRow => ({
-    kind: "select", key, label, tip, choices, value: () => String(now()[option]), default: String(BUILT_IN_EXPORT[option]),
-    set: (next) => changeExportOption(doc, option, (typeof BUILT_IN_EXPORT[option] === "number" ? Number(next) : next) as ExportOptions[K]),
-  });
-  const length: SettingRow = {
-    kind: "text", key: "bar-length", label: "Length", tip: SCALE_BAR_TIPS.length, placeholder: "auto", default: "auto",
-    value: () => { const { scaleBarLength } = now(); return scaleBarLength === null ? "auto" : scaleBarNumber(scaleBarLength); },
-    set: (typed) => {
-      const next = typed.trim();
-      if (next === "auto" || next === "" || isScaleBarLength(Number(next))) changeExportOption(doc, "scaleBarLength", next === "auto" || next === "" ? null : Number(next));
-      else report("The length is auto or a positive number in the image's unit.", "error");
-    },
-  };
-  return [
-    ...figureOptionSections({
-      key: "image", picture: true, formats: Object.keys(EXPORT_FORMAT_LABELS), value: () => ({ ...FIGURE_OPTION_DEFAULTS, format: now().format, quality: now().jpegQuality }),
-      set: ({ format, quality }) => {
-        if (format !== undefined) changeExportOption(doc, "format", format as ExportOptions["format"]);
-        if (quality !== undefined) changeExportOption(doc, "jpegQuality", quality);
-      },
-    }),
-    { title: "Picture", rows: [{ kind: "check", key: "overlays", label: "Show overlays", tip: "Draw the phases, region outlines, texts and arrows into the picture; a picture with overlays is 8-bit RGB.",
-      value: () => now().includeOverlays, set: (on) => changeExportOption(doc, "includeOverlays", on), default: BUILT_IN_EXPORT.includeOverlays }] },
-    { title: "Calibration bar", rows: [
-      choice("scaleBar", "bar", "Position", "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.", labelled(SCALE_BAR_LABELS)),
-      ...(now().scaleBar === "none" ? [] : [
-        choice("scaleBarStyle", "bar-style", "Style", SCALE_BAR_TIPS.style, labelled(SCALE_BAR_STYLE_LABELS)), length,
-        ...(now().scaleBarStyle === "checkered" ? [choice("scaleBarBlocks", "bar-blocks", "Blocks", SCALE_BAR_TIPS.blocks, scaleBarBlockChoices())] : []),
-        choice("scaleBarSize", "bar-size", "Size", SCALE_BAR_TIPS.size, labelled(SCALE_BAR_SIZE_LABELS)),
-      ]),
-    ] },
-  ];
-}
-
-/** Export: what holds for every export; how a file looks is chosen in the export window alone. */
-function exportSections(): SettingsSectionDefinition[] {
-  return [{ name: "General", items: [
-    shellItem(existsRow({ key: "exists", value: () => exportDefaults().overwrite, set: (next) => setExportDefault({ overwrite: next }), default: BUILT_IN_EXPORT.overwrite, note: "Originals stay." })),
-  ] }];
-}
-
 /**
  * Settings (Cmd+,), defined once (forge-shell settings-block): the shell's General page with PlotForge's Work surface
- * group, PlotForge's Images, Plots and Export pages, then the shell's Terminal, Health and Updates.
+ * group, PlotForge's Images and Plots pages (Figures and Export are the shell's, given as settingsHosts), then the shell's Terminal, Health and Updates.
  */
 const SETTINGS = defineSettings({
   environment: ENVIRONMENT, blocks: BLOCKS,
@@ -4316,12 +4360,13 @@ const SETTINGS = defineSettings({
   pages: [
     { id: "images", name: "Images", icon: UI_ICONS.show, sections: imagesSections() },
     { id: "plots", name: "Plots", icon: PLOT_KIND_ICONS.line, sections: plotsSections() },
-    { id: "export", name: "Export", icon: UI_ICONS.export, sections: exportSections() },
   ],
   hide: [], commands: APP_DEFINED,
 });
 
-// MARK: the Console's menu panes
+// =====================================================================================================================
+// THE CONSOLE'S MENU PANES                                                              @anchor main.the-console-s-menu
+// =====================================================================================================================
 
 // Their specs are made before the frame: the shell draws each pane from its menu and sub-panes, and calls `ready` with it.
 const resultsPanel = new ResultsPanel({ rows: () => active?.project.results ?? [], select: selectResult, decimals: () => effective(BUILT_IN_IMAGE, settings.imageSettings, {}).decimals,
@@ -4356,11 +4401,23 @@ const measurePane = new MeasurePane({
   report: (text, kind) => report(text, kind),
 });
 
-// MARK: the frame
+// =====================================================================================================================
+// THE FRAME                                                                                      @anchor main.the-frame
+// =====================================================================================================================
 
 app = createApp<PlotDocument, PlotSettings>(PROFILE, {
   menuBar: MENU_BAR, settings: SETTINGS, commands: FRAME_COMMANDS, logo: __APP_LOGO__.trimEnd(), version: __FORGE_VERSION__,
-  appSettings: APP_SETTINGS, dataPalette: DATA_PALETTE_ROW, about: { sections: ABOUT_SECTIONS }, settingsHosts: { health },
+  appSettings: APP_SETTINGS, dataPalette: DATA_PALETTE_ROW, about: { sections: ABOUT_SECTIONS }, settingsHosts: {
+    health,
+    figures: {
+      font: { value: () => plotText().font, set: (name) => setPlotTextDefault({ font: name }), default: BUILT_IN_PLOT_TEXT.font },
+      mathFont: { value: () => plotText().mathFont, set: (name) => setPlotTextDefault({ mathFont: name }), default: BUILT_IN_PLOT_TEXT.mathFont },
+    },
+    export: {
+      value: () => exportDefaults().overwrite, set: (next) => setExportDefault({ overwrite: next }), default: BUILT_IN_EXPORT.overwrite, note: "Originals stay.",
+      figure: { value: () => settings.figureDefaults, set: (change) => store.updateSettings({ figureDefaults: { ...settings.figureDefaults, ...change } }), formats: PLOT_EXPORT_FORMATS },
+    },
+  },
   documents: {
     create: () => new PlotDocument(untitledName(documents)),
     open: async (path) => { await (path ? openRecent(path) : open()); return null; },
@@ -4421,7 +4478,7 @@ const eyedropper = createEyedropper(toolModes, {
  * The plot point under the pointer, or the one chosen, described once (forge-shell hover details): its series' name, then
  * X, Y, its error and label, in the status bar and, while the pointer is on it, in the shell's hover card.
  */
-const pointDetails = createHoverDetails({ empty: "Hover or click a point.", statusBar: app.status, card: () => settings.hoverCard });
+const pointDetails = createHoverDetails({ noun: "point", statusBar: app.status, card: () => settings.hoverCard });
 const workspace = new Workspace($("work-surface"), {
   document: () => active, mac,
   cellsChosen: (id, cells) => finishPick(id, cells),
@@ -4521,7 +4578,8 @@ const inspector = new Inspector($("inspector"), {
   relinkData: (id) => void relinkData(id),
   placeData,
   editPlot,
-  exportSelection: runExport,
+  // The inspector's Export… always opens the export window (forge-shell DEC-068); File › Export writes at once.
+  exportSelection: () => runExport(true),
   appCalibration: () => settings.appCalibration,
   setThreshold: (next) => { const result = setThreshold(next, numberText); if (result) report(result, "info"); },
   // While a slider moves, the mask is drawn without a new undo step; its release records one.

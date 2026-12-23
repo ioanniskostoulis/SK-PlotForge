@@ -9,7 +9,9 @@ import { maxValue, withinImage, type Raster } from "./raster";
 import { applyMaskOperations, MASK_OPERATION_KINDS, maskOperationProblem, type MaskOperation } from "./binary";
 import { colourMask, colourRangesProblem, COLOUR_MODELS, type ColourModel3, type Range } from "./colour";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                           @anchor threshold.given-values
+// =====================================================================================================================
 
 export type ThresholdMethod = "otsu" | "mean" | "li" | "isodata" | "percentile" | "triangle" | "intermodes" | "minimum" | "moments" | "maxentropy" | "yen"
   | "ijisodata" | "huang" | "minerror" | "renyientropy" | "shanbhag";
@@ -39,7 +41,9 @@ export interface ColourPick { rgb: [number, number, number]; tolerance: number }
 const LI_TOLERANCE = 0.5;
 const LI_MAX_ITERATIONS = 1000;
 
-// MARK: the histogram
+// =====================================================================================================================
+// THE HISTOGRAM                                                                         @anchor threshold.the-histogram
+// =====================================================================================================================
 
 /** The number of pixels of each value, 0 to M, of a grey image; only pixels where `region` is 1, when given, and never those outside the image. */
 export function histogram(raster: Raster, region?: Uint8Array | null): Float64Array {
@@ -50,7 +54,9 @@ export function histogram(raster: Raster, region?: Uint8Array | null): Float64Ar
   return counts;
 }
 
-// MARK: automatic methods
+// =====================================================================================================================
+// AUTOMATIC METHODS                                                                 @anchor threshold.automatic-methods
+// =====================================================================================================================
 
 /**
  * Otsu (1979): the t that maximises the between-class variance w0 · w1 · (μ0 − μ1)², where class 0 is v ≤ t and
@@ -430,7 +436,9 @@ export function automaticThreshold(method: ThresholdMethod, counts: Float64Array
   }
 }
 
-// MARK: ranges and masks
+// =====================================================================================================================
+// RANGES AND MASKS                                                                   @anchor threshold.ranges-and-masks
+// =====================================================================================================================
 
 /** The range a threshold keeps on an image of maximum M, and the value t an automatic method found. */
 export function thresholdRange(threshold: Exclude<Threshold, { mode: "colour" }>, counts: Float64Array): { low: number; high: number; t: number | null } {
@@ -486,7 +494,9 @@ export function applyThreshold(raster: Raster, threshold: Threshold): ThresholdR
   return { low, high, t, mask, count };
 }
 
-// MARK: reading and writing
+// =====================================================================================================================
+// READING AND WRITING                                                             @anchor threshold.reading-and-writing
+// =====================================================================================================================
 
 export class ThresholdError extends Error {}
 

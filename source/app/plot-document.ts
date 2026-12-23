@@ -140,10 +140,11 @@ export class PlotDocument {
     const state = from.pop();
     if (state === undefined) return false;
     to.push(this.snapshot());
-    const grid = this.project.grid;
+    const { grid, exportOptions } = this.project;
     this.project = JSON.parse(state) as Project;
-    // The document's options are not content: the grid stays as it is now.
+    // The document's options are not content: the grid and the export options stay as they are now.
     this.project.grid = grid;
+    this.project.exportOptions = exportOptions;
     this.revision++;
     // Whatever is gone after the step leaves the selection; images, worksheets and plots that are still there stay in it.
     const present = new Set(this.objects().map((object) => object.id));

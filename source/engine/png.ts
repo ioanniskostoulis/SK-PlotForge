@@ -4,7 +4,9 @@
 // chunk are read. The zlib stream is inflated by the caller's function (DecompressionStream, node:zlib).
 import { ImageFormatError } from "./image-format";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                                 @anchor png.given-values
+// =====================================================================================================================
 
 const SIGNATURE_BYTES = 8;
 /** Samples per pixel of each colour type: grey, RGB, palette index, grey and alpha, RGB and alpha. */
@@ -37,7 +39,9 @@ export interface PngOptions {
   inflate: (data: Uint8Array) => Promise<Uint8Array>;
 }
 
-// MARK: filters
+// =====================================================================================================================
+// FILTERS                                                                                           @anchor png.filters
+// =====================================================================================================================
 
 /** The Paeth predictor of the PNG specification: the neighbour (left, above, upper left) nearest to a + b − c. */
 export function paeth(a: number, b: number, c: number): number {
@@ -57,7 +61,9 @@ function unfilter(kind: number, row: Uint8Array, prior: Uint8Array, bpp: number)
   throw new ImageFormatError(`The PNG file uses an unknown row filter (${kind}).`);
 }
 
-// MARK: decoding
+// =====================================================================================================================
+// DECODING                                                                                         @anchor png.decoding
+// =====================================================================================================================
 
 /** Decode a PNG file to its stored samples. The input is read, never changed. */
 export async function decodePng(bytes: Uint8Array, options: PngOptions): Promise<DecodedPng> {
@@ -131,7 +137,9 @@ export async function decodePng(bytes: Uint8Array, options: PngOptions): Promise
   return decoded;
 }
 
-// MARK: writing
+// =====================================================================================================================
+// WRITING                                                                                           @anchor png.writing
+// =====================================================================================================================
 
 /** CRC-32 of a chunk's type and data, as PNG stores it. */
 function chunkCrc(bytes: Uint8Array): number {

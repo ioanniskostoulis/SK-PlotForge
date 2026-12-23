@@ -50,7 +50,9 @@ export interface DataSelection { id: string; column: string | null; cells: Sheet
 export const STATUS_TEXT = (state: DataState | undefined): string =>
   state?.kind === "missing" ? "Missing" : state?.kind === "unreadable" ? "Unreadable" : state?.kind === "loading" || !state ? "Loading" : "Linked, read-only";
 
-// MARK: the worksheet on the work surface
+// =====================================================================================================================
+// THE WORKSHEET ON THE WORK SURFACE                                              @anchor data-view.the-worksheet-on-the
+// =====================================================================================================================
 
 /** The colours a sheet is drawn in, read from the theme's tokens once per frame. */
 export interface SheetColours { panel: string; well: string; control: string; text: string; textStrong: string; text2: string; text3: string; line: string; hairline: string; accent: string; accentLight: string; pick: string }
@@ -403,7 +405,9 @@ export function clampScroll(link: ProjectData, state: DataState | undefined, scr
   };
 }
 
-// MARK: the inspector's Data mode
+// =====================================================================================================================
+// THE INSPECTOR'S DATA MODE                                                      @anchor data-view.the-inspector-s-data
+// =====================================================================================================================
 
 export interface DataSectionsHost {
   /** The worksheet's rows for the cells chosen in it (their roles and names, new plots), first in its section. */
@@ -453,7 +457,7 @@ export function dataSections(host: DataSectionsHost, link: ProjectData, others: 
     sections.push({ key: "columns", title: "Names", place: "properties", rows: [{
       id: "names", part: "list",
       spec: {
-        label: "Names", empty: "No names.",
+        label: "Names", noun: "names",
         items: own.map((item) => ({ id: item.id, name: item.unit ? `${item.name} (${item.unit})` : item.name, detail: cellsText(item, loaded.table), select: () => host.selectName(item) })),
       },
     }] });

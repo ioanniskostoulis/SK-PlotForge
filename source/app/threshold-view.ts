@@ -24,7 +24,9 @@ import { OPERATION_LABELS, OPERATION_TIPS, THRESHOLD_METHOD_LABELS } from "./ste
 import { MASK_COLOUR_LABELS } from "./settings-view";
 import { buttonRow, checkRow, numberValueRow, rangeRow, readRow, renameRow, selectRow, type Action } from "./fields";
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                                @anchor threshold-view.wording
+// =====================================================================================================================
 
 export type ThresholdChoice = "none" | "manual" | ThresholdMethod | "colour";
 export const THRESHOLD_LABELS: Record<ThresholdChoice, string> = { none: "None", manual: "Manual", ...THRESHOLD_METHOD_LABELS, colour: "Colour" };
@@ -78,7 +80,9 @@ export function startThreshold(choice: ThresholdChoice, current: Threshold | nul
   return { mode: choice, objects: current && "objects" in current ? current.objects : "light", ...operations };
 }
 
-// MARK: the Threshold section
+// =====================================================================================================================
+// THE THRESHOLD SECTION                                                    @anchor threshold-view.the-threshold-section
+// =====================================================================================================================
 
 export const DISPLAY_LABELS: Record<MaskDisplay, string> = { colours: "Colours", bw: "B&W", overUnder: "Over/Under" };
 const DISPLAY_TIPS: Record<MaskDisplay, string> = {
@@ -137,7 +141,7 @@ export function thresholdRows(options: ThresholdViewOptions): { rows: RowPart[];
   rows.push({
     id: "phases", part: "list",
     spec: {
-      label: "Phases", empty: "No phases.",
+      label: "Phases", noun: "phases",
       items: phases.map((phase) => ({ id: phase.id, name: phase.name, selected: phase.id === current?.id, select: () => options.selectPhase(phase.id) })),
     },
   });
@@ -222,7 +226,9 @@ function colourPhaseRows(colour: Extract<Threshold, { mode: "colour" }>, options
   return rows;
 }
 
-// MARK: the histogram with the phase's band
+// =====================================================================================================================
+// THE HISTOGRAM WITH THE PHASE'S BAND                                     @anchor threshold-view.the-histogram-with-the
+// =====================================================================================================================
 
 const BINS = 256;
 
@@ -249,7 +255,9 @@ export function bands(options: Pick<ThresholdViewOptions, "phases" | "current" |
   return [...found.filter((item) => !item.current), ...found.filter((item) => item.current)];
 }
 
-// MARK: a mask step
+// =====================================================================================================================
+// A MASK STEP                                                                        @anchor threshold-view.a-mask-step
+// =====================================================================================================================
 
 /** A mask step's parameters: its operation, its iterations when it repeats, and the phase it acts on (or every phase). */
 export function maskRows(step: MaskStep, phases: readonly Phase[], change: (patch: Partial<MaskStep>) => void, report: (message: string) => void): RowPart[] {
@@ -267,7 +275,9 @@ export function maskRows(step: MaskStep, phases: readonly Phase[], change: (patc
   return rows;
 }
 
-// MARK: colour helpers
+// =====================================================================================================================
+// COLOUR HELPERS                                                                  @anchor threshold-view.colour-helpers
+// =====================================================================================================================
 
 /** A range as a readout: `244 to 316`, in at most two decimals; a wrapped hue range reads through 0°. */
 const rangeText = ([low, high]: Range) => `${numberText(formatMeasure(Math.round(low * 100) / 100))} to ${numberText(formatMeasure(Math.round(high * 100) / 100))}`;

@@ -133,7 +133,9 @@ export function namesFromFirstRow(ranges: readonly CellRange[], table: DataTable
   });
 }
 
-// MARK: the document's records
+// =====================================================================================================================
+// THE DOCUMENT'S RECORDS                                                          @anchor ranges.the-document-s-records
+// =====================================================================================================================
 
 /** A range's cells as stored. */
 export function cellsRecord(cells: CellRange): Record<string, unknown> {
@@ -167,7 +169,9 @@ export function parseRanges(raw: unknown): NamedRange[] {
   return ranges;
 }
 
-// MARK: references typed
+// =====================================================================================================================
+// REFERENCES TYPED                                                                      @anchor ranges.references-typed
+// =====================================================================================================================
 
 /** A worksheet as a typed reference sees it: its id, name and table (null while it is not read). */
 export interface ReferenceSheet { id: string; name: string; table: DataTable | null }

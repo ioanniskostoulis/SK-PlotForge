@@ -16,7 +16,9 @@ const inflateRaw = async (data: Uint8Array) => new Uint8Array(inflateRawSync(dat
 const bytes = (text: string) => new TextEncoder().encode(text);
 const fixture = (name: string) => new Uint8Array(readFileSync(`tests/fixtures/${name}`));
 
-// MARK: delimited text
+// =====================================================================================================================
+// DELIMITED TEXT                                                                       @anchor data-test.delimited-text
+// =====================================================================================================================
 
 test("records split on the delimiter, with quoted fields, doubled quotes and every line end", () => {
   assert.deepEqual(splitRecords('a,"b,c","say ""hi"""\r\n1,2,3\r4,5,6\n', ",", null), [["a", "b,c", 'say "hi"'], ["1", "2", "3"], ["4", "5", "6"]]);
@@ -57,7 +59,9 @@ test("text is UTF-8 (with or without its mark), UTF-16 with its mark, else Windo
   assert.equal(decodeText(bytes("Τάση (V)")).text, "Τάση (V)");
 });
 
-// MARK: table
+// =====================================================================================================================
+// TABLE                                                                                         @anchor data-test.table
+// =====================================================================================================================
 
 /** How older documents read a file: the header found from the cells, and roles guessed. */
 const GUESS = { header: null, skipRows: 0 };
@@ -143,7 +147,9 @@ test("units: parentheses, brackets and a slash", () => {
   assert.deepEqual(splitUnit("A/B ratio"), { name: "A/B ratio", unit: "" });
 });
 
-// MARK: Excel
+// =====================================================================================================================
+// EXCEL                                                                                         @anchor data-test.excel
+// =====================================================================================================================
 
 test("an Excel workbook: the first sheet, inline text, dates, truth values, a formula without a result, a gap row", async () => {
   const read = await readXlsx(fixture("data-iv.xlsx"), inflateRaw);
@@ -324,7 +330,9 @@ test("a legacy .xls workbook and other files are refused with a reason", async (
   await assert.rejects(readXlsx(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]), inflateRaw), /damaged/);
 });
 
-// MARK: the document's data links
+// =====================================================================================================================
+// THE DOCUMENT'S DATA LINKS                                                       @anchor data-test.the-document-s-data
+// =====================================================================================================================
 
 test("a document links data files: relative paths, read options and column settings round-trip byte for byte", async () => {
   const bytes_ = fixture("data-iv.xlsx");
@@ -362,7 +370,9 @@ test("a damaged data link is refused with a reason", () => {
   assert.ok(isDataPath("/a/b.CSV") && isDataPath("x.xlsx") && !isDataPath("x.png") && !isDataPath("csv"));
 });
 
-// MARK: the worksheet on the work surface
+// =====================================================================================================================
+// THE WORKSHEET ON THE WORK SURFACE                                              @anchor data-test.the-worksheet-on-the
+// =====================================================================================================================
 
 test("a new worksheet shows up to six columns and sixteen rows, on the grid; headings carry Origin's designations", () => {
   assert.deepEqual(newSheetSize(4, 5, false, 16), { width: Math.ceil((SHEET.rowHeader + 4 * SHEET.column) / 16) * 16, height: Math.ceil((ROWS_TOP + 5 * SHEET.row) / 16) * 16 });

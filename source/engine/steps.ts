@@ -20,7 +20,9 @@ import { MODEL_LIMITS, type Range } from "./colour";
 import { newPhase, parsePhases, PhaseError, phaseRecord, type Phase } from "./phases";
 import type { Threshold } from "./threshold";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                               @anchor steps.given-values
+// =====================================================================================================================
 
 /** Rec. 601 luminance weights of red, green and blue. */
 export const LUMINANCE = [0.299, 0.587, 0.114] as const;
@@ -93,7 +95,9 @@ export const shapeOf = (raster: Raster): Shape => ({ widthPx: raster.widthPx, he
 
 export interface StepProblem { id: string; message: string }
 
-// MARK: new steps
+// =====================================================================================================================
+// NEW STEPS                                                                                     @anchor steps.new-steps
+// =====================================================================================================================
 
 /** A new step of a type, with the defaults for the image it will receive; the id is unique within `steps`. */
 export function newStep(type: StepType, steps: readonly Step[], before: Shape): Step {
@@ -134,7 +138,9 @@ export function insertIndex(steps: readonly Step[], type: StepType): number {
   return type !== "mask" && at >= 0 ? at : steps.length;
 }
 
-// MARK: checking a step against its input
+// =====================================================================================================================
+// CHECKING A STEP AGAINST ITS INPUT                                               @anchor steps.checking-a-step-against
+// =====================================================================================================================
 
 /** Why a step cannot run on an image of this shape, or null when it can. A step that cannot run is passed over. */
 export function stepProblem(step: Step, before: Shape): string | null {
@@ -184,7 +190,9 @@ export function clampCrop(step: Pick<CropStep, "x" | "y" | "width" | "height">, 
   return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
 }
 
-// MARK: shapes
+// =====================================================================================================================
+// SHAPES                                                                                           @anchor steps.shapes
+// =====================================================================================================================
 
 /** The shape a step gives an image of shape `before`, without touching pixels. */
 export function shapeAfter(step: Step, before: Shape): Shape {
@@ -204,7 +212,9 @@ export function traceShapes(source: Shape, steps: readonly Step[]): Shape[] {
   return shapes;
 }
 
-// MARK: the steps
+// =====================================================================================================================
+// THE STEPS                                                                                     @anchor steps.the-steps
+// =====================================================================================================================
 
 /** Convert to grey. Luminance is round(0.299 R + 0.587 G + 0.114 B); mean is round((R + G + B) / 3). */
 export function toGrey(input: Raster, method: GreyMethod): Raster {
@@ -330,7 +340,9 @@ export function invert(input: Raster): Raster {
   return out;
 }
 
-// MARK: running the list
+// =====================================================================================================================
+// RUNNING THE LIST                                                                       @anchor steps.running-the-list
+// =====================================================================================================================
 
 /** Why a step that reads another image cannot run with it, or null; other steps need nothing more. */
 export function otherProblem(step: Step, input: Raster, others?: OtherImages): string | null {
@@ -415,7 +427,9 @@ export function applySteps(source: Raster, steps: readonly Step[], others?: Othe
   return { raster, problems };
 }
 
-// MARK: the Threshold step's phases
+// =====================================================================================================================
+// THE THRESHOLD STEP'S PHASES                                                        @anchor steps.the-threshold-step-s
+// =====================================================================================================================
 
 /** The Threshold step of a list, or null; a second one is passed over, so the first is the one. */
 export const thresholdStep = (steps: readonly Step[]): ThresholdStep | null => (steps.find((step) => step.type === "threshold") as ThresholdStep | undefined) ?? null;
@@ -448,7 +462,9 @@ export function rangeOnly(threshold: Threshold): Threshold {
   return range as Threshold;
 }
 
-// MARK: reading and checking stored steps
+// =====================================================================================================================
+// READING AND CHECKING STORED STEPS                                           @anchor steps.reading-and-checking-stored
+// =====================================================================================================================
 
 export class StepError extends Error {}
 

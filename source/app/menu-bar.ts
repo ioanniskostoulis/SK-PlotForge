@@ -67,7 +67,9 @@ export interface MenuState {
   mac?: boolean;
 }
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                            @anchor menu-bar.given-values
+// =====================================================================================================================
 
 /** Import… (images and data files) and Export… are the shell's standard actions; their keys come from the shell. */
 export const IMPORT_KEY = standardItem("file.import").key!;
@@ -76,7 +78,9 @@ export const EXPORT_KEY = standardItem("file.export").key!;
 export const COPY_IMAGE_KEY = "CmdOrCtrl+Shift+C";
 export const DESELECT_KEY = "CmdOrCtrl+Shift+A";
 
-// MARK: menus
+// =====================================================================================================================
+// MENUS                                                                                          @anchor menu-bar.menus
+// =====================================================================================================================
 
 /** A menu id is lowercase words joined by dots or dashes, so `maxEntropy` is `max-entropy` in one. */
 export const menuWord = (word: string): string => word.replace(/[A-Z]+/g, (capitals) => `-${capitals.toLowerCase()}`);
@@ -226,7 +230,9 @@ export function plotMenus(state: MenuState): MenuNode[] {
   });
 }
 
-// MARK: shortcut registry
+// =====================================================================================================================
+// SHORTCUT REGISTRY                                                                  @anchor menu-bar.shortcut-registry
+// =====================================================================================================================
 
 /** Every key the menus bind, enabled or not, role items included, as entries for the shell's `checkShortcuts`. */
 export function shortcutRegistry(menus: readonly MenuNode[]): ShortcutEntry[] {

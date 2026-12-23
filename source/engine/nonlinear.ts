@@ -97,7 +97,9 @@ export function leastSquares(model: Model, x: readonly number[], y: readonly num
   return { values: p, converged: false, iterations: MAX_ITERATIONS };
 }
 
-// MARK: statistics
+// =====================================================================================================================
+// STATISTICS                                                                               @anchor nonlinear.statistics
+// =====================================================================================================================
 
 /** ln Γ(z), Lanczos. */
 function logGamma(z: number): number {

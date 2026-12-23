@@ -5,7 +5,9 @@
 // and percentages never read it. Without a calibration, measurements are in pixels and say so.
 import type { Step } from "./steps";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                         @anchor calibration.given-values
+// =====================================================================================================================
 
 export const LENGTH_UNITS = ["nm", "µm", "mm", "cm", "m", "in"] as const;
 export type LengthUnit = (typeof LENGTH_UNITS)[number];
@@ -33,7 +35,9 @@ export interface Scale { x: number; y: number; unit: LengthUnit | "px" }
 
 export const PIXELS: Scale = { x: 1, y: 1, unit: "px" };
 
-// MARK: new calibrations
+// =====================================================================================================================
+// NEW CALIBRATIONS                                                                 @anchor calibration.new-calibrations
+// =====================================================================================================================
 
 /** A known length: `pixels` pixels along x span `length` units. */
 export function knownLength(pixels: number, length: number, unit: LengthUnit, aspect = 1): Calibration {
@@ -55,7 +59,9 @@ export function calibrationProblem(calibration: Calibration): string | null {
   return null;
 }
 
-// MARK: from a drawn line
+// =====================================================================================================================
+// FROM A DRAWN LINE                                                               @anchor calibration.from-a-drawn-line
+// =====================================================================================================================
 
 /**
  * The length of a line drawn on the result of the steps, in pixels of the original image along x, which is what a
@@ -78,7 +84,9 @@ export function lineCalibration(lineId: string, points: readonly (readonly [numb
   return { ...knownLength(linePixelLength(points, steps, aspect), length, unit, aspect), line: lineId };
 }
 
-// MARK: which calibration applies
+// =====================================================================================================================
+// WHICH CALIBRATION APPLIES                                               @anchor calibration.which-calibration-applies
+// =====================================================================================================================
 
 export type CalibrationSource = "image" | "document" | "app" | "none";
 
@@ -93,7 +101,9 @@ export function resolveCalibration(own: ImageCalibration, documentDefault: Calib
   return appDefault ? { calibration: appDefault, from: "app" } : { calibration: null, from: "none" };
 }
 
-// MARK: the scale
+// =====================================================================================================================
+// THE SCALE                                                                               @anchor calibration.the-scale
+// =====================================================================================================================
 
 /** The size of one pixel: x = real length / pixel length, y = x · aspect. */
 export function scaleOf(calibration: Calibration | null): Scale {
@@ -126,7 +136,9 @@ export function positionOf(xPx: number, yPx: number, scale: Scale): [number, num
   return [xPx * scale.x, yPx * scale.y];
 }
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                                   @anchor calibration.wording
+// =====================================================================================================================
 
 /** A measured value with four significant digits and no trailing zeros: 0.25, 12.35, 1234, 0.0001235, 1.2e+6. */
 export function formatMeasure(value: number): string {
@@ -142,7 +154,9 @@ export const formatLength = (value: number, unit: string): string => `${formatMe
 /** An area with its unit squared: `40 µm²`, `120 px²`. */
 export const formatArea = (value: number, unit: string): string => `${formatMeasure(value)} ${unit}²`;
 
-// MARK: reading and writing
+// =====================================================================================================================
+// READING AND WRITING                                                           @anchor calibration.reading-and-writing
+// =====================================================================================================================
 
 export class CalibrationError extends Error {}
 

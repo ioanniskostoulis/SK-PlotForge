@@ -117,7 +117,9 @@ export function autoRange(counts: ArrayLike<number>, saturated = 0.35): { min: n
   return min < max ? { min, max } : null;
 }
 
-// MARK: reading and writing
+// =====================================================================================================================
+// READING AND WRITING                                                               @anchor display.reading-and-writing
+// =====================================================================================================================
 
 /** Display settings from a document, checked; absent is the default. Throws a sentence otherwise. */
 export function parseDisplay(raw: unknown, bitDepth: 8 | 16): DisplaySettings | undefined {

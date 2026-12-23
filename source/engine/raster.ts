@@ -8,7 +8,9 @@ import { decodePng, type DecodedPng } from "./png";
 import { decodeTiff, type DecodedTiff } from "./tiff";
 import { jpegOrientation, orientRaster, storedOrientationCopy } from "./orientation";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                              @anchor raster.given-values
+// =====================================================================================================================
 
 export type Channels = 1 | 3;
 export type Depth = 8 | 16;
@@ -71,7 +73,9 @@ export interface DecodeOptions {
   decodeJpeg?: (bytes: Uint8Array) => Promise<{ widthPx: number; heightPx: number; rgba: Uint8ClampedArray }>;
 }
 
-// MARK: alpha
+// =====================================================================================================================
+// ALPHA                                                                                            @anchor raster.alpha
+// =====================================================================================================================
 
 /**
  * A sample v with straight alpha a, composited on white, where M is the maximum of the depth:
@@ -86,7 +90,9 @@ export function premultipliedOverWhite(v: number, a: number, M: number): number 
   return Math.min(M, v + M - a);
 }
 
-// MARK: from each decoder
+// =====================================================================================================================
+// FROM EACH DECODER                                                                    @anchor raster.from-each-decoder
+// =====================================================================================================================
 
 /** The working image of a decoded PNG. */
 export function rasterFromPng(png: DecodedPng): DecodedImage {
@@ -178,7 +184,9 @@ export async function decodeImage(bytes: Uint8Array, options: DecodeOptions): Pr
   throw new ImageFormatError("The file is not a PNG, JPEG or TIFF image.");
 }
 
-// MARK: reading pixels
+// =====================================================================================================================
+// READING PIXELS                                                                          @anchor raster.reading-pixels
+// =====================================================================================================================
 
 export interface PixelValue {
   x: number;
@@ -204,7 +212,9 @@ export function pixelUnder(raster: Raster, px: number, py: number, boxWidth: num
   return pixelAt(raster, Math.floor((px * raster.widthPx) / boxWidth), Math.floor((py * raster.heightPx) / boxHeight));
 }
 
-// MARK: display
+// =====================================================================================================================
+// DISPLAY                                                                                        @anchor raster.display
+// =====================================================================================================================
 
 /**
  * Eight-bit RGBA for display. A 16-bit sample is shown across its full range: v · 255 / 65535, rounded. Display only;

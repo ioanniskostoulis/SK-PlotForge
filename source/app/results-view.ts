@@ -10,7 +10,9 @@ import { cellValue, columnHeading, formatDecimals, formatMeasure, MEASURE_KEYS, 
 /** Document › Measure is PlotForge's own command, on the App tier. */
 export const MEASURE_KEY = "CmdOrCtrl+Shift+M";
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                                  @anchor results-view.wording
+// =====================================================================================================================
 
 export const MEASURE_LABELS: Record<MeasureKey, string> = {
   area: "Area", areaFraction: "Area fraction", mean: "Mean grey", minMax: "Min and max grey", centroid: "Centroid", perimeter: "Perimeter",
@@ -45,7 +47,9 @@ export function tableRows(rows: readonly ResultRow[], decimals: number | null): 
   }));
 }
 
-// MARK: the pane
+// =====================================================================================================================
+// THE PANE                                                                                @anchor results-view.the-pane
+// =====================================================================================================================
 
 export interface ResultsHost {
   rows(): readonly ResultRow[];
@@ -102,7 +106,9 @@ export class ResultsPanel {
   }
 }
 
-// MARK: tips
+// =====================================================================================================================
+// TIPS                                                                                        @anchor results-view.tips
+// =====================================================================================================================
 
 /** What each measurement is, as a tip on its row. */
 export const MEASURE_TIPS: Partial<Record<MeasureKey, string>> = {

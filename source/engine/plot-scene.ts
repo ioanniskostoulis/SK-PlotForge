@@ -880,12 +880,16 @@ function legendItems(rows: readonly LegendRow[], area: { x: number; y: number; w
   return items;
 }
 
-// MARK: SVG
+// =====================================================================================================================
+// SVG                                                                                            @anchor plot-scene.svg
+// =====================================================================================================================
 
 const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const n = (value: number) => String(Number(value.toFixed(3)));
 
-// MARK: axis breaks
+// =====================================================================================================================
+// AXIS BREAKS                                                                            @anchor plot-scene.axis-breaks
+// =====================================================================================================================
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -1012,7 +1016,9 @@ export function plotSvg(scene: PlotScene): string {
   ].join("\n");
 }
 
-// MARK: print resolution
+// =====================================================================================================================
+// PRINT RESOLUTION                                                                  @anchor plot-scene.print-resolution
+// =====================================================================================================================
 
 /** The resolutions a plot is rasterised at, in dots per inch; the plot's content pixels are 96 to the inch. */
 export const PLOT_DPIS: readonly number[] = [150, 300, 600];

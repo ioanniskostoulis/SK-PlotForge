@@ -122,7 +122,9 @@ test("a filter step runs in the list, is passed over when its options cannot run
   assert.throws(() => parseStep({ ...stepRecord(convolve), kernel: [1, "a"] }), /invalid kernel/);
 });
 
-// MARK: despeckle and outliers (roadmap I19)
+// =====================================================================================================================
+// DESPECKLE AND OUTLIERS (ROADMAP I19)                                      @anchor filters-test.despeckle-and-outliers
+// =====================================================================================================================
 
 test("despeckle is the 3 × 3 median: a single speck goes, a flat image stays", () => {
   assert.deepEqual(run(speck(5, 5, 2, 2, 200), "despeckle"), Array(25).fill(0));

@@ -102,7 +102,9 @@ test("parseExpression still wants a parameter to fit", () => {
   assert.equal(typeof parseExpression("a*x"), "object");
 });
 
-// MARK: ticks, scales and scenes
+// =====================================================================================================================
+// TICKS, SCALES AND SCENES                                               @anchor axis-link-test.ticks-scales-and-scenes
+// =====================================================================================================================
 
 const measure = (text: string, pt: number) => ({ width: text.length * pt * 0.8, ascent: pt * 0.93, descent: pt * 0.27 });
 const table = buildTable({ rows: [["X", "Y"], [0, 1], [10, 5], [20, 2], [40, 9]] });

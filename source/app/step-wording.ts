@@ -137,7 +137,9 @@ export const ADD_STEP_ITEMS: readonly { id: string; label: string; type: StepTyp
 /** The Add step items of each group, in menu order. */
 export const stepGroupItems = (group: StepGroup) => ADD_STEP_ITEMS.filter((item) => item.group === group);
 
-// MARK: filters
+// =====================================================================================================================
+// FILTERS                                                                                  @anchor step-wording.filters
+// =====================================================================================================================
 
 export const FILTER_TIPS: Record<FilterKind, string> = {
   gaussian: "A Gaussian of the given sigma, cut at 4 sigma, along x then y.",

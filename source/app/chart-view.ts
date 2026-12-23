@@ -13,7 +13,9 @@ import {
 } from "../engine";
 import type { PlotDocument } from "./plot-document";
 
-// MARK: the graphs' data
+// =====================================================================================================================
+// THE GRAPHS' DATA                                                                   @anchor chart-view.the-graphs-data
+// =====================================================================================================================
 
 /** A measured number in the number format chosen in Settings. */
 const written = (value: number) => numberText(formatMeasure(value));
@@ -67,7 +69,9 @@ export function tableText(headers: readonly string[], rows: readonly (readonly (
   return [headers.join("\t"), ...rows.map((row) => row.join("\t"))].join("\n") + "\n";
 }
 
-// MARK: the pane
+// =====================================================================================================================
+// THE PANE                                                                                  @anchor chart-view.the-pane
+// =====================================================================================================================
 
 /** What each graph says while it is empty (`setNote` words why it is). */
 const HISTOGRAM_NOTE = "Select one grey image and a region on it to see its histogram.";

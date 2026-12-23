@@ -21,7 +21,9 @@ export const DEFAULT_XLSX: XlsxOptions = { sheet: null, range: null };
 
 export interface XlsxResult { grid: RawGrid; sheets: string[]; sheet: string }
 
-// MARK: file kinds
+// =====================================================================================================================
+// FILE KINDS                                                                                    @anchor xlsx.file-kinds
+// =====================================================================================================================
 
 /** Whether the bytes start as a ZIP archive does (an .xlsx file). */
 export function isZip(bytes: Uint8Array): boolean {
@@ -33,7 +35,9 @@ export function isLegacyWorkbook(bytes: Uint8Array): boolean {
   return bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
 }
 
-// MARK: ZIP
+// =====================================================================================================================
+// ZIP                                                                                                  @anchor xlsx.zip
+// =====================================================================================================================
 
 interface ZipEntry { name: string; method: number; compressedSize: number; localOffset: number }
 
@@ -73,7 +77,9 @@ async function entryBytes(bytes: Uint8Array, entry: ZipEntry, inflateRaw: Inflat
   throw new DataError(`The workbook uses a compression PlotForge cannot read (method ${entry.method}).`);
 }
 
-// MARK: XML
+// =====================================================================================================================
+// XML                                                                                                  @anchor xlsx.xml
+// =====================================================================================================================
 
 export interface XmlToken { kind: "open" | "close" | "text"; name: string; attributes: Record<string, string>; selfClosing: boolean; text: string }
 
@@ -107,7 +113,9 @@ export function* xmlTokens(xml: string): Generator<XmlToken> {
   }
 }
 
-// MARK: workbook parts
+// =====================================================================================================================
+// WORKBOOK PARTS                                                                            @anchor xlsx.workbook-parts
+// =====================================================================================================================
 
 const decoder = new TextDecoder("utf-8");
 
@@ -188,7 +196,9 @@ export function serialToMs(serial: number, date1904: boolean): number {
   return Math.round(days * 86400000);
 }
 
-// MARK: cells
+// =====================================================================================================================
+// CELLS                                                                                              @anchor xlsx.cells
+// =====================================================================================================================
 
 /** A cell reference such as `C12` as zero-based column and row; null when it is not one. */
 export function parseCellRef(ref: string): { column: number; row: number } | null {

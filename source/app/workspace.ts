@@ -43,7 +43,9 @@ import { isImage, isPlot, isSheet, type Annotated, type PlotDocument } from "./p
 import { drawPlot, onPlotGrip } from "./plot-view";
 import { drawSheetGrid, sheetGrid } from "forge-shell/app/sheet-grid";
 
-// MARK: given values
+// =====================================================================================================================
+// GIVEN VALUES                                                                           @anchor workspace.given-values
+// =====================================================================================================================
 
 /** Space kept around the content when it is fitted, in view px. */
 const FIT_MARGIN_PX = 48;
@@ -217,7 +219,9 @@ export class Workspace {
     this.attachBoxRegion();
   }
 
-  // MARK: rectangles and ellipses
+  // ===================================================================================================================
+  // RECTANGLES AND ELLIPSES                                                   @anchor workspace.rectangles-and-ellipses
+  // ===================================================================================================================
 
   /** The selected rectangle or ellipse, which is resized and turned by its handles with the Select tool. */
   private boxRegion(): { image: ProjectImage; roi: BoxRoi } | null {
@@ -350,7 +354,9 @@ export class Workspace {
     return at && this.editedDoc === this.doc && this.edits.isEditing(`${at.image.id} ${at.roi.id}`) ? at : null;
   }
 
-  // MARK: nodes
+  // ===================================================================================================================
+  // NODES                                                                                       @anchor workspace.nodes
+  // ===================================================================================================================
 
   /** The selected nodes of the selected region, and the one whose control handles show. */
   private nodes: readonly number[] = [];
@@ -435,7 +441,9 @@ export class Workspace {
     });
   }
 
-  // MARK: tools
+  // ===================================================================================================================
+  // TOOLS                                                                                       @anchor workspace.tools
+  // ===================================================================================================================
 
   /** Choose the pointer's tool; a region being drawn is dropped. */
   setTool(tool: Tool): void {
@@ -528,7 +536,9 @@ export class Workspace {
     }, () => { if (turned) this.host.edited(before); });
   }
 
-  // MARK: view
+  // ===================================================================================================================
+  // VIEW                                                                                         @anchor workspace.view
+  // ===================================================================================================================
 
   private get doc(): PlotDocument | null { return this.host.document(); }
 
@@ -624,7 +634,9 @@ export class Workspace {
     this.paint();
   }
 
-  // MARK: drawing
+  // ===================================================================================================================
+  // DRAWING                                                                                   @anchor workspace.drawing
+  // ===================================================================================================================
 
   /** Redraw on the next frame. */
   draw(): void {
@@ -954,7 +966,9 @@ export class Workspace {
     ctx.restore();
   }
 
-  // MARK: pointer
+  // ===================================================================================================================
+  // POINTER                                                                                   @anchor workspace.pointer
+  // ===================================================================================================================
 
   private eventPoint(event: MouseEvent): [number, number] {
     const rect = this.canvas.getBoundingClientRect();
@@ -1340,7 +1354,9 @@ export class Workspace {
     }, () => { if (dragging) this.host.edited(before); });
   }
 
-  // MARK: drawing regions
+  // ===================================================================================================================
+  // DRAWING REGIONS                                                                   @anchor workspace.drawing-regions
+  // ===================================================================================================================
 
   private drawStart(event: PointerEvent, image: ProjectImage | null, wx: number, wy: number): void {
     const draft = this.draft;
@@ -1422,7 +1438,9 @@ export class Workspace {
     return false;
   }
 
-  // MARK: shaded areas
+  // ===================================================================================================================
+  // SHADED AREAS                                                                         @anchor workspace.shaded-areas
+  // ===================================================================================================================
 
   /** The shaded area chosen on the selected plot, with the Select tool, as drawn: its target, and the ends of its X range in view px. */
   private chosenArea(): { plot: ProjectPlot; target: ShadeTarget; ends: [Vec, Vec] } | null {
@@ -1462,7 +1480,9 @@ export class Workspace {
     });
   }
 
-  // MARK: annotations
+  // ===================================================================================================================
+  // ANNOTATIONS                                                                           @anchor workspace.annotations
+  // ===================================================================================================================
 
   // Annotations stand on a plot, in content pixels from its corner, or on an image, in pixels of its result, which may be
   // drawn at another size and turned on the surface. These five say how the one differs from the other; the rest is shared.
@@ -1832,7 +1852,9 @@ export class Workspace {
     this.changedView();
   }
 
-  // MARK: keys
+  // ===================================================================================================================
+  // KEYS                                                                                         @anchor workspace.keys
+  // ===================================================================================================================
 
   /** The work surface's own keys while no text field has the focus; true when the key was used. */
   keyDown(event: KeyboardEvent): boolean {
@@ -1868,7 +1890,9 @@ export class Workspace {
     return false;
   }
 
-  // MARK: worksheets
+  // ===================================================================================================================
+  // WORKSHEETS                                                                             @anchor workspace.worksheets
+  // ===================================================================================================================
 
   /** The sheet the current wheel gesture scrolls (null: the view), and when its last event came. */
   private readonly wheelGesture: { sheet: string | null; at: number } = { sheet: null, at: 0 };
@@ -2230,7 +2254,9 @@ export class Workspace {
   }
 }
 
-// MARK: surface colours
+// =====================================================================================================================
+// SURFACE COLOURS                                                                     @anchor workspace.surface-colours
+// =====================================================================================================================
 
 interface SurfaceColours { sheet: string; dot: string; line: string; quiet: string }
 
@@ -2254,7 +2280,9 @@ function shift(view: Viewport, marginPx: number): Viewport {
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const isBoxDraft = (roi: DrawnRoi): roi is DrawnRoi & { x: number; y: number; width: number; height: number } => roi.type === "rectangle" || roi.type === "ellipse";
 
-// MARK: a plot's source cells
+// =====================================================================================================================
+// A PLOT'S SOURCE CELLS                                                               @anchor workspace.a-plot-s-source
+// =====================================================================================================================
 
 /** Outline colours of a plot's cells: X in purple, then each series' Y in the next accent; never the black of a series. */
 const SOURCE_X = "#8064A2";

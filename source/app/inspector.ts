@@ -13,7 +13,7 @@ import { shortcutText } from "forge-shell/app/menus";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, annotationName, pictureFrame, pictureTextSize, type PlotAnnotation, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
 import { beginParts, findPartsWith, foldGroups, mergeSingles, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
 import type { PlotDocument } from "./plot-document";
-import { EXPORT_KEY, IMPORT_KEY } from "./menu-bar";
+import { IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
 import { placementRows } from "./placement-view";
 import { maskRows, thresholdRows } from "./threshold-view";
@@ -132,7 +132,9 @@ export interface InspectorHost {
   part<T = unknown>(id: string): T | null;
 }
 
-// MARK: wording
+// =====================================================================================================================
+// WORDING                                                                                     @anchor inspector.wording
+// =====================================================================================================================
 
 export const FORMAT_LABELS: Record<ImageFormat, string> = { png: "PNG", jpeg: "JPEG", tiff: "TIFF" };
 export const COLOUR_LABELS: Record<ColourModel, string> = { grey: "Grey", "grey-alpha": "Grey with alpha", rgb: "RGB", rgba: "RGB with alpha", palette: "Palette", cmyk: "CMYK", ycbcr: "YCbCr" };
@@ -181,7 +183,9 @@ const keyText = (_name: string, value: unknown): unknown => {
   return row && (row.part === "slider" || row.part === "range") ? { ...row, spec: { ...row.spec, value: 0 } } : value;
 };
 
-// MARK: the inspector
+// =====================================================================================================================
+// THE INSPECTOR                                                                         @anchor inspector.the-inspector
+// =====================================================================================================================
 
 export class Inspector {
   /** Where the person last scrolled the inspector, kept across rebuilds as a design app keeps its panels still. */
@@ -256,7 +260,9 @@ export class Inspector {
     else if (doc?.selectedAnnotations()) this.host.reveal("annotation");
   }
 
-  // MARK: the Document section
+  // ===================================================================================================================
+  // THE DOCUMENT SECTION                                                         @anchor inspector.the-document-section
+  // ===================================================================================================================
 
   /**
    * The Document section, first in every mode (documentation/INSPECTOR-LAYOUT.md): Import… and Export…, then
@@ -269,8 +275,8 @@ export class Inspector {
     const actions = commandRow([
       { command: "file.import", disabled: !doc, onClick: () => this.host.importImages(), tip: doc ? `Import images or data files (CSV, text, Excel)… (${shortcutText(IMPORT_KEY)})` : "Open or create a document first." },
       { command: "file.export", primary: true, disabled: !(shown.length > 0 || plots.length > 0), onClick: () => this.host.exportSelection(),
-        tip: shown.length ? `Export image… (${shortcutText(EXPORT_KEY)}): the result of the steps, with the options last used; the original is never written.`
-          : plots.length ? `Export ${plots.length === 1 ? "the plot" : "the plots"}… (${shortcutText(EXPORT_KEY)}) with the options last used; File › Export with options… changes them.`
+        tip: shown.length ? "Choose the options with a preview, then export the result of the steps; the original is never written."
+          : plots.length ? `Choose the options with a preview, then export ${plots.length === 1 ? "the plot" : "the plots"}.`
           : "Select images or plots on the work surface to export them." },
     ]);
     // A saved document keeps its file's name (renaming it on disk is not offered yet); an unsaved one renames here.
@@ -295,7 +301,9 @@ export class Inspector {
     return options ? renameRow(label, options) : readRow(label, name);
   }
 
-  // MARK: a worksheet and a plot
+  // ===================================================================================================================
+  // A WORKSHEET AND A PLOT                                                          @anchor inspector.a-worksheet-and-a
+  // ===================================================================================================================
 
   private dataSections(doc: PlotDocument, data: NonNullable<ReturnType<PlotDocument["selectedData"]>>): SectionPart[] {
     return dataSections({
@@ -372,7 +380,9 @@ export class Inspector {
     return rows;
   }
 
-  // MARK: an image
+  // ===================================================================================================================
+  // AN IMAGE                                                                                 @anchor inspector.an-image
+  // ===================================================================================================================
 
   /** The document's default calibration, with nothing selected. */
   private documentCalibrationRows(doc: PlotDocument | null): RowPart[] {
@@ -487,7 +497,7 @@ export class Inspector {
           { label: "Add text", tip: "Add a text at the centre of the selected region, or of the image. Texts and arrows are drawn over the image and kept out of its pixels.", onClick: () => this.host.addLabel() },
           { label: "Remove", disabled: !chosen.length, tip: chosen.length ? "Remove the chosen annotations; the image is unchanged." : "Choose an annotation to remove it.", onClick: () => this.host.removeAnnotations(image.id, ids) },
         ]),
-        { id: "annotations", part: "list", spec: { label: "Annotations of the image", empty: "No annotations.", items: all.map((item) => ({
+        { id: "annotations", part: "list", spec: { label: "Annotations of the image", noun: "annotations", items: all.map((item) => ({
           id: item.id, name: annotationName(item.id, all), detail: item.kind === "text" ? item.text.replace(/\s+/g, " ") : "", selected: ids.includes(item.id),
           select: () => this.host.choosePart(image.id, target(item.id)), hover: (on) => this.host.markPart(image.id, on ? target(item.id) : null), menu: () => this.host.partMenu(image.id, target(item.id)),
         })) } },
@@ -503,7 +513,9 @@ export class Inspector {
     return [list, { key: "annotation", title: chosen.length === 1 ? annotationName(ids[0], all) : `${chosen.length} annotations`, place: "properties", rows, groups }];
   }
 
-  // MARK: steps
+  // ===================================================================================================================
+  // STEPS                                                                                       @anchor inspector.steps
+  // ===================================================================================================================
 
   /** The step list: what import changed, then each step, with Add step and Remove first. */
   private stepsSection(doc: PlotDocument, image: ProjectImage): SectionPart {
@@ -524,7 +536,7 @@ export class Inspector {
     rows.push({
       id: "steps", part: "list",
       spec: {
-        label: "Steps", empty: "No steps.",
+        label: "Steps", noun: "steps",
         items: image.steps.map((step, index) => ({
           id: step.id, name: `${index + 1}. ${stepName(step)}`, selected: step.id === current, detail: details[index], tip: problems.get(step.id),
           select: () => { this.host.selectStep(step.id); this.focusCurrent = true; },
@@ -699,7 +711,9 @@ export class Inspector {
     });
   }
 
-  // MARK: several objects
+  // ===================================================================================================================
+  // SEVERAL OBJECTS                                                                   @anchor inspector.several-objects
+  // ===================================================================================================================
 
   /** Several objects, below the Document section: their count, then the box around them on the work surface. */
   private selectionSection(selected: readonly { x: number; y: number; width: number; height: number; read?: unknown; series?: unknown }[]): SectionPart {

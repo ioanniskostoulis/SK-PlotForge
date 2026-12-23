@@ -85,7 +85,9 @@ test("only a .pfg path may be written; an image path never", () => {
   for (const path of ["/a/cells.png", "/a/cells.tif", "/a/cells.jpg", "/a/plate.pfg.png", "/a/pfg", "/a/plate.pf"]) assert.ok(!isWritableProjectPath(path), path);
 });
 
-// MARK: layout
+// =====================================================================================================================
+// LAYOUT                                                                                    @anchor project-test.layout
+// =====================================================================================================================
 
 test("snapping takes the nearest grid point, halves rounding up", () => {
   assert.equal(snapValue(7.9, 16), 0);
@@ -116,7 +118,9 @@ test("a new image goes at the origin, then right of the others with a gap, on th
   assert.deepEqual(placeNew([{ x: 0, y: 0, width: 96, height: 50 }], 16), { x: 96 + PLACEMENT_GAP_STEPS * 16, y: 0 });
 });
 
-// MARK: steps in the document (format 2)
+// =====================================================================================================================
+// STEPS IN THE DOCUMENT (FORMAT 2)                                           @anchor project-test.steps-in-the-document
+// =====================================================================================================================
 
 test("a version 1 document opens with no steps, and is written as version 2 with its steps", () => {
   const v2 = JSON.parse(serializeProject(sample(), "/Users/lab/run 1/plate.pfg"));
@@ -187,4 +191,15 @@ test("a pasted image is kept inside the document, has no path, and a damaged cop
   const damaged = JSON.parse(text);
   damaged.images[0].embedded = toBase64(bytes.map((b, i) => (i === 40 ? b ^ 1 : b)));
   assert.throws(() => parseProject(JSON.stringify(damaged), "/lab/a.pfg"), /damaged/);
+});
+
+test("a document keeps its export windows' options: written only when changed, read back, anything not an object dropped", () => {
+  const project = emptyProject();
+  assert.doesNotMatch(serializeProject(project, null), /exportOptions/);
+  project.exportOptions = { plot: { textSize: 9, margin: 2 }, image: {} };
+  const text = serializeProject(project, null);
+  assert.deepEqual(JSON.parse(text).exportOptions, { plot: { textSize: 9, margin: 2 } });
+  assert.deepEqual(parseProject(text, null).exportOptions, { plot: { textSize: 9, margin: 2 }, image: {} });
+  const damaged = JSON.stringify({ ...JSON.parse(text), exportOptions: { plot: [1, 2], image: "png" } });
+  assert.deepEqual(parseProject(damaged, null).exportOptions, { plot: {}, image: {} });
 });

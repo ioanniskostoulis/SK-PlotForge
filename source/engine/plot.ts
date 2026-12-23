@@ -467,7 +467,9 @@ export function seriesColour(plot: Pick<ProjectPlot, "series">, series: PlotSeri
   return series.colour ?? dataColour(dataPalette, Math.max(0, plot.series.indexOf(series)), plot.series.length);
 }
 
-// MARK: data
+// =====================================================================================================================
+// DATA                                                                                                @anchor plot.data
+// =====================================================================================================================
 
 /** A series' points, and the names of its X and Y cells (null: unnamed); a point missing either value breaks a line there. */
 export interface SeriesData {
@@ -553,7 +555,9 @@ export function extent(values: Iterable<number>): [number, number] | null {
   return low <= high ? [low, high] : null;
 }
 
-// MARK: axes
+// =====================================================================================================================
+// AXES                                                                                                @anchor plot.axes
+// =====================================================================================================================
 
 /** A step of 1, 2 or 5 times a power of ten that cuts a span into at most about `count` parts, as Excel's axes do. */
 export function niceStep(span: number, count = 8): number {
@@ -656,7 +660,9 @@ export function linkProblem(link: AxisLink, main: AxisScale): string | null {
   return linkedScale({ ...defaultAxis(), link: read }, main).linked!.problem;
 }
 
-// MARK: date axes
+// =====================================================================================================================
+// DATE AXES                                                                                      @anchor plot.date-axes
+// =====================================================================================================================
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** The steps a date axis counts in: round seconds, minutes, hours and days, then weeks, months and years of days. */
@@ -845,7 +851,9 @@ export function seriesName(series: PlotSeries, y: Pick<NamedRange, "name"> | nul
   return series.name ?? y?.name ?? fallback;
 }
 
-// MARK: layout
+// =====================================================================================================================
+// LAYOUT                                                                                            @anchor plot.layout
+// =====================================================================================================================
 
 /** A text's ink and its measure (forge-shell text-math): its advance width and how far its letters reach above and below
  * the baseline, in content pixels for a size in points, in its own font or in a given family. */
@@ -1031,7 +1039,9 @@ export function layoutPlot(box: { x: number; y: number; width: number; height: n
   };
 }
 
-// MARK: the document's records
+// =====================================================================================================================
+// THE DOCUMENT'S RECORDS                                                            @anchor plot.the-document-s-records
+// =====================================================================================================================
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const COLOUR = /^#[0-9a-f]{6}$/i;

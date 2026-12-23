@@ -14,7 +14,9 @@ const read = (name: string) => new Uint8Array(readFileSync(`${FIXTURES}/${name}`
 const inflate = async (data: Uint8Array) => new Uint8Array(inflateSync(data));
 const expected: Record<string, { size: [number, number]; rgba: number[] }> = JSON.parse(readFileSync(`${FIXTURES}/expected.json`, "utf8"));
 
-// MARK: formats
+// =====================================================================================================================
+// FORMATS                                                                                   @anchor images-test.formats
+// =====================================================================================================================
 
 test("the format comes from the signature, not the extension", () => {
   assert.equal(detectFormat(read("rgb-6x4.png")), "png");
@@ -50,7 +52,9 @@ test("a file that is not an image, or is cut short, is refused with a sentence",
   assert.throws(() => readImageInfo(read("rgb-6x4-none.tif").subarray(0, 12)), /cut short/);
 });
 
-// MARK: the TIFF reader
+// =====================================================================================================================
+// THE TIFF READER                                                                   @anchor images-test.the-tiff-reader
+// =====================================================================================================================
 
 for (const name of ["rgb-6x4-none.tif", "rgb-6x4-lzw.tif", "rgb-6x4-packbits.tif", "rgb-6x4-be-pred.tif", "tiled-6x4.tif", "planar-6x4.tif",
   "grey-5x3-lzw.tif", "rgba-2x2.tif", "palette-6x4.tif", "bilevel-10x2.tif"]) {
@@ -105,7 +109,9 @@ test("unsupported TIFF variants are named in the refusal", async () => {
   await assert.rejects(decodeTiff(read("rgba-2x2.tif")), /need an inflater/);
 });
 
-// MARK: originals are read-only
+// =====================================================================================================================
+// ORIGINALS ARE READ-ONLY                                                   @anchor images-test.originals-are-read-only
+// =====================================================================================================================
 
 test("importing reads an original without changing a byte of it", async () => {
   for (const name of ["rgb-6x4.png", "rgb-6x4.jpg", "rgb-6x4-lzw.tif", "rgba-2x2.tif", "noise-128x96-lzw.tif"]) {

@@ -70,7 +70,9 @@ export function filterProblem(kind: FilterKind, options: FilterOptions): string 
   return null;
 }
 
-// MARK: planes
+// =====================================================================================================================
+// PLANES                                                                                         @anchor filters.planes
+// =====================================================================================================================
 
 /** Run `filter` on each channel as a plane of numbers, then round and clip into a new raster of the same shape. */
 function perChannel(input: Raster, filter: (plane: Float64Array, width: number, height: number) => Float64Array): Raster {
@@ -173,7 +175,9 @@ const SHARPEN = [-1, -1, -1, -1, 12, -1, -1, -1, -1];
 const SOBEL_X = [1, 0, -1, 2, 0, -2, 1, 0, -1];
 const SOBEL_Y = [1, 2, 1, 0, 0, 0, -1, -2, -1];
 
-// MARK: the filter
+// =====================================================================================================================
+// THE FILTER                                                                                 @anchor filters.the-filter
+// =====================================================================================================================
 
 /** One filter on a copy of the input; the input is not changed. */
 export function applyFilter(input: Raster, kind: FilterKind, options: FilterOptions = FILTER_DEFAULTS): Raster {

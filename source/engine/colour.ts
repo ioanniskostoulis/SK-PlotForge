@@ -24,7 +24,9 @@ export const COMPONENT_NAMES: Record<ColourModel3, [string, string, string]> = {
   rgb: ["Red", "Green", "Blue"], hsb: ["Hue (°)", "Saturation (%)", "Brightness (%)"], lab: ["L*", "a*", "b*"],
 };
 
-// MARK: conversions (r, g, b from 0 to 255, not necessarily whole)
+// =====================================================================================================================
+// CONVERSIONS (R, G, B FROM 0 TO 255, NOT NECESSARILY WHOLE)                                 @anchor colour.conversions
+// =====================================================================================================================
 
 export function rgbToHsb(r: number, g: number, b: number): [number, number, number] {
   const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
@@ -58,7 +60,9 @@ export function convert(model: ColourModel3, r: number, g: number, b: number): [
   return model === "rgb" ? [r, g, b] : model === "hsb" ? rgbToHsb(r, g, b) : rgbToLab(r, g, b);
 }
 
-// MARK: ranges and masks
+// =====================================================================================================================
+// RANGES AND MASKS                                                                      @anchor colour.ranges-and-masks
+// =====================================================================================================================
 
 /** Whether a value lies in a range; a hue range with low above high wraps through 0°. */
 export function inRange(value: number, [low, high]: Range, wraps: boolean): boolean {
@@ -95,7 +99,9 @@ export function colourMask(raster: Raster, model: ColourModel3, ranges: readonly
   return mask;
 }
 
-// MARK: the picker
+// =====================================================================================================================
+// THE PICKER                                                                                  @anchor colour.the-picker
+// =====================================================================================================================
 
 /**
  * The mean colour of the pixels in a square of side `size` (odd, at least 1) centred on pixel (x, y), cut to the

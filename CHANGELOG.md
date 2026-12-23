@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- On forge-shell 2.9.4. The plots' fonts are in **Settings › General › Figures**. **Settings › Export** holds the file every export starts from (**Default format**, **Resolution**, **JPEG quality**) and **If the file exists**; there is no Export page of PlotForge's own.
+- Each document keeps the options set in its export windows, saved in the file, over Settings › Export: a plot's look in an export (title and text sizes, margin, background, border) is that document's, and the plots on the work surface take the document's text sizes. The export window no longer remembers the last export's options.
+- An exported plot's title is, unless one is typed, the plot's own title or else its name; exporting one plot, the empty **Title** field shows it.
+- In the image export window, the calibration bar's **Length** is a number in the image's unit, **Auto** by default; a length typed in another unit, such as 0.05 mm, is converted. **Size** is now **Bar size**.
+- **Help › Cite and support…** shows how to cite PlotForge; **Licences…** is spelt the British way and says the complete source ships with the app.
 - The splash's two pictures are SVG, so they stay sharp on every screen: the X-ray diffraction plot is drawn in vector, and the micrograph is shown at three times its size with its calibration bar in vector.
 
 ## 2.3.0

@@ -8,7 +8,8 @@ import type { GroupPart, ListItem, RowPart, SectionPart } from "forge-shell/app/
 import { roleFont } from "forge-shell/app/fonts";
 import { drawTextRuns } from "forge-shell/app/text-math";
 import { canvasBytes, rasterSize } from "forge-shell/app/raster-export";
-import { effectiveBackground, type FigureOptions } from "forge-shell/app/export-settings";
+import { effectiveBackground, figureTitle, type FigureOptions } from "forge-shell/app/export-settings";
+import type { DrawnFigure } from "forge-shell/app/export-figures";
 import { setWaiting } from "forge-shell/app/controls";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { type PartStep } from "forge-shell/app/properties";
@@ -193,27 +194,52 @@ export function drawPlot(ctx: CanvasRenderingContext2D, plot: ProjectPlot, sourc
   return scene;
 }
 
-/**
- * A plot as the bytes of its export with the shell's figure options: an SVG of its scene, or the scene rasterised at
- * the resolution (its content pixels are 96 to the inch) as PNG or JPEG, with that resolution recorded, so that it is
- * placed at print size.
- */
-export async function plotExportBytes(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): Promise<Uint8Array> {
+/** An exported plot's own title: its title, or else its name (the export window's empty Title field shows it). */
+export const exportTitleOf = (plot: ProjectPlot): string => plot.title.trim() || plot.name;
+
+/** A plot's scene as exported with the shell's figure options: its title (`figureTitle`), margin, ground and border. */
+function exportScene(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): { scene: PlotScene; transparent: boolean } {
   const probe = new OffscreenCanvas(1, 1).getContext("2d")!;
   const transparent = effectiveBackground(options.background, options.format) === "transparent";
-  const scene = plotScene({ ...plot, title: options.showTitle ? options.title.trim() || plot.title : "" }, sources, plotMeasure(probe), {}, 0, { margin: options.margin, transparent, border: options.border });
-  if (options.format === "svg") return new TextEncoder().encode(plotSvg(scene));
-  // The pixel size at the print resolution, refused with a sentence when it is too large to draw (forge-shell raster-export).
-  const size = rasterSize(scene.width, scene.height, options.dpi, "the export window");
+  const scene = plotScene({ ...plot, title: figureTitle(options, exportTitleOf(plot)) }, sources, plotMeasure(probe), {}, 0, { margin: options.margin, transparent, border: options.border });
+  return { scene, transparent };
+}
+
+/** A scene rasterised at the resolution (its content pixels are 96 to the inch), refused with a sentence when it is too large to draw. */
+function sceneCanvas(scene: PlotScene, dpi: number, page = false): OffscreenCanvas | HTMLCanvasElement {
+  const size = rasterSize(scene.width, scene.height, dpi, "the export window");
   if ("error" in size) throw new Error(size.error);
-  const canvas = new OffscreenCanvas(size.width, size.height);
+  const canvas = page ? Object.assign(document.createElement("canvas"), { width: size.width, height: size.height }) : new OffscreenCanvas(size.width, size.height);
   const ctx = canvas.getContext("2d")!;
   ctx.scale(canvas.width / scene.width, canvas.height / scene.height);
   drawScene(ctx, scene, 0, 0);
-  return canvasBytes(canvas, options.format === "jpeg" ? "jpeg" : "png", { quality: options.quality, dpi: options.dpi });
+  return canvas;
 }
 
-// MARK: the inspector's Plot mode
+/**
+ * A plot as the shell's export template draws it (`exportFigures`): the scene at the resolution, its size on paper in
+ * millimetres (px ÷ 96 × 25.4), and the same scene as SVG. The canvas is the page's: the window's preview reads it
+ * with `toDataURL`, which an OffscreenCanvas has not.
+ */
+export function plotExportFigure(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): DrawnFigure {
+  const { scene, transparent } = exportScene(plot, sources, options);
+  const mm = (px: number) => (px / 96) * 25.4;
+  return { canvas: sceneCanvas(scene, options.dpi, true), size: { width: mm(scene.width), height: mm(scene.height) }, transparent, svg: () => plotSvg(scene) };
+}
+
+/**
+ * A plot as the bytes of its export with the shell's figure options (Copy as image, the Terminal): an SVG of its scene,
+ * or the scene rasterised at the resolution as PNG or JPEG, with that resolution recorded, so that it is placed at print size.
+ */
+export async function plotExportBytes(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): Promise<Uint8Array> {
+  const { scene } = exportScene(plot, sources, options);
+  if (options.format === "svg") return new TextEncoder().encode(plotSvg(scene));
+  return canvasBytes(sceneCanvas(scene, options.dpi), options.format === "jpeg" ? "jpeg" : "png", { quality: options.quality, dpi: options.dpi });
+}
+
+// =====================================================================================================================
+// THE INSPECTOR'S PLOT MODE                                                      @anchor plot-view.the-inspector-s-plot
+// =====================================================================================================================
 
 export interface PlotSectionsHost {
   /** The part of the plot chosen (the plot itself until a part is chosen). */
@@ -335,7 +361,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
     validate: (next) => (others.some((other) => other !== plot && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
     apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }), onError: report,
   }), ...goneSheetRows(host, plot),
-  { id: "parts", part: "list", spec: { label: "Parts of the plot", empty: "No parts.", items: entries.map((item) => ({ ...line(item.target, item.name, item.detail, item.extra), selected: samePart(item.target, owner) || (owner.kind === "annotation" && item.target.kind === "annotation" && owner.ids.includes(item.target.ids[0])) })) } }];
+  { id: "parts", part: "list", spec: { label: "Parts of the plot", noun: "parts", items: entries.map((item) => ({ ...line(item.target, item.name, item.detail, item.extra), selected: samePart(item.target, owner) || (owner.kind === "annotation" && item.target.kind === "annotation" && owner.ids.includes(item.target.ids[0])) })) } }];
   const overview: SectionPart = { key: "plot", title: "Plot", place: "content", rows: overviewRows };
   const sectionsOf = (): SectionPart[] => {
     if (chosen.kind === "plot") {

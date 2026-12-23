@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { checkCommandSyntax } from "forge-shell/app/command-help";
 import { blockConformance } from "forge-shell/app/conformance";
+import { FIGURE_DEFAULTS, FIGURE_OPTION_DEFAULTS, documentFigureOptions, figureOptionSections } from "forge-shell/app/export-settings";
 import { generalPage, terminalPage, updatesPage } from "forge-shell/app/settings-dialog";
 import { appInfo } from "forge-shell/app/about";
 import { createTerminalPreferences } from "forge-shell/app/terminal-preferences";
@@ -14,7 +15,7 @@ import { STANDARD_ACTIONS } from "forge-shell/app/shared-commands";
 import { checkShortcuts } from "forge-shell/app/shortcuts";
 import { STANDARD_ITEMS } from "forge-shell/app/standard-items";
 import { checkTipWording } from "forge-shell/app/tips";
-import { describeImage, directScale, knownLength, newPlot, newProjectImage, newStep, parseProject, resultSize, workingShape } from "../../source/engine";
+import { DEFAULT_EXPORT, PLOT_EXPORT_FORMATS, describeImage, directScale, knownLength, newPlot, newProjectImage, newStep, parseProject, resultSize, workingShape } from "../../source/engine";
 import { ACTIONS, BLOCKS, CATALOG, ENVIRONMENT, PROFILE, commandAccepts, ITEM_VERBS, PANES, SHARED, COMMANDS, completions, REPOSITORY, STEP_ADD_FORMS, STEP_PARAMETERS, valueProblem, WELCOME_COMMANDS } from "../../source/app/commands";
 import { syntaxPattern } from "forge-shell/app/arguments";
 import { CROP_KEY, PLOT_CANVAS_TOOLS, ROI_LABELS, ROI_TOOLS, SELECT_KEY } from "../../source/app/roi-view";
@@ -26,6 +27,7 @@ import { cellText, MEASURE_KEY, tableColumns, tableRows, visibleColumns } from "
 import type { ResultRow } from "../../source/engine";
 import { shortcutTier } from "forge-shell/app/shortcuts";
 import { calibrationSummary, parseUnit, pixelSizeText, startCalibration } from "../../source/app/calibration-view";
+import { imageExportSections } from "../../source/app/settings-view";
 import { ADD_STEP_ITEMS, conversionText, kernelText, parseKernel, STEP_NAMES, stepSummary } from "../../source/app/step-wording";
 import { EXPORT_KEY, IMPORT_KEY, plotMenus, shortcutRegistry, stepMenuLabel, type MenuState } from "../../source/app/menu-bar";
 import { fileSize } from "../../source/app/inspector";
@@ -250,7 +252,9 @@ test("file sizes: bytes below 1 KB, one decimal below 10, whole numbers above", 
   assert.equal(fileSize(3.4 * 1024 * 1024), "3.4 MB");
 });
 
-// MARK: the document
+// =====================================================================================================================
+// THE DOCUMENT                                                                      @anchor interface-test.the-document
+// =====================================================================================================================
 
 test("a new document is clean, an edit makes it dirty, and undoing the edit makes it clean again", () => {
   const doc = new PlotDocument("Untitled 1");
@@ -344,7 +348,9 @@ test("saving names the tab after the file, with its extension, and makes the doc
   assert.equal(doc.dirty, true);
 });
 
-// MARK: recovery
+// =====================================================================================================================
+// RECOVERY                                                                              @anchor interface-test.recovery
+// =====================================================================================================================
 
 test("a document keeps a draft only while it has unsaved edits, under a key that survives its first save", () => {
   const doc = new PlotDocument("Untitled 1");
@@ -378,7 +384,9 @@ test("two documents get different draft keys", () => {
   assert.notEqual(new PlotDocument("Untitled 1").draftKey, new PlotDocument("Untitled 2").draftKey);
 });
 
-// MARK: calibration
+// =====================================================================================================================
+// CALIBRATION                                                                        @anchor interface-test.calibration
+// =====================================================================================================================
 
 test("calibrate accepts its documented forms and refuses others", () => {
   const accepts = (arg: string) => commandAccepts(COMMANDS.find((entry) => entry.name === "calibrate")!, arg);
@@ -405,7 +413,14 @@ test("PlotForge words its shared commands, menus and Settings as the shell does 
     terminalPage({ fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() }),
     updatesPage({ info, storage: null, platform: null, install: null, prepare: null, onProgress: null, request: null, storageKey: "plotforge.updates" }),
   ];
-  for (const state of STATES) assert.deepEqual(blockConformance({ blocks: BLOCKS, environment: ENVIRONMENT, catalog: CATALOG, menus: plotMenus(state), settingsPages }), [], JSON.stringify(state));
+  // The plot export window (rows all the shell's) and the image export window with its calibration bar shown, whole.
+  const imageFigure = documentFigureOptions({ defaults: () => FIGURE_DEFAULTS, stored: () => ({}), store: () => {}, formats: ["png", "jpeg"] });
+  const barShown = { ...DEFAULT_EXPORT, scaleBar: "lower-right" as const };
+  const exports = [
+    { name: "Plots", sections: figureOptionSections({ key: "plot", formats: PLOT_EXPORT_FORMATS, value: () => ({ ...FIGURE_OPTION_DEFAULTS, title: "" }), set: () => {} }) },
+    { name: "Images", sections: imageExportSections({ figure: imageFigure, options: () => barShown, defaults: DEFAULT_EXPORT, change: () => {}, unit: "µm" }) },
+  ];
+  for (const state of STATES) assert.deepEqual(blockConformance({ blocks: BLOCKS, environment: ENVIRONMENT, catalog: CATALOG, menus: plotMenus(state), settingsPages, exports }), [], JSON.stringify(state));
 });
 
 test("a calibration's unit is one of six", () => {
@@ -428,7 +443,9 @@ test("a calibration reads as a known length or a scale, and switching keeps the 
     "The real width of one pixel.", "The height of a pixel over its width; 1 for square pixels."]) assert.deepEqual(checkTipWording(tip), [], tip);
 });
 
-// MARK: regions
+// =====================================================================================================================
+// REGIONS                                                                                @anchor interface-test.regions
+// =====================================================================================================================
 
 test("roi accepts its documented forms and refuses others", () => {
   const accepts = (arg: string) => commandAccepts(COMMANDS.find((entry) => entry.name === "roi")!, arg);
@@ -474,7 +491,9 @@ test("the Document menu's Tool submenu checks the current tool, and Remove regio
     "Pixels whose centres lie inside the region; measurements count these.", "The left edge, in pixels of the result of the steps."]) assert.deepEqual(checkTipWording(tip), [], tip);
 });
 
-// MARK: thresholds
+// =====================================================================================================================
+// THRESHOLDS                                                                          @anchor interface-test.thresholds
+// =====================================================================================================================
 
 test("PlotForge's own commands take their arguments from their syntax (syntaxPattern) and refuse values by name", () => {
   const command = (name: string) => COMMANDS.find((entry) => entry.name === name)!;
@@ -536,7 +555,9 @@ test("a threshold reads in a few words, and a new choice starts from the current
     "Pixels of the whole image in the range; region measurements come with the results table."]) assert.deepEqual(checkTipWording(tip), [], tip);
 });
 
-// MARK: measurements and results
+// =====================================================================================================================
+// MEASUREMENTS AND RESULTS                                              @anchor interface-test.measurements-and-results
+// =====================================================================================================================
 
 test("measure and results accept their forms; Measure is on Shift+Cmd+M and Import… is the standard item", () => {
   const accepts = (name: string, arg: string) => commandAccepts(COMMANDS.find((entry) => entry.name === name)!, arg);
@@ -581,7 +602,9 @@ test("the histogram has a band per grey phase in its colour, the current one las
   assert.equal(found[0].colour, "#3d8bff");
 });
 
-// MARK: export options (I7)
+// =====================================================================================================================
+// EXPORT OPTIONS (I7)                                                             @anchor interface-test.export-options
+// =====================================================================================================================
 
 test("export takes a format for one export; the Export section's tooltips follow the wording rule", () => {
   const accepts = (arg: string) => commandAccepts(COMMANDS.find((entry) => entry.name === "export")!, arg);
@@ -594,7 +617,9 @@ test("export takes a format for one export; the Export section's tooltips follow
     "The result of the enabled steps; the original is never written."]) assert.deepEqual(checkTipWording(tip), [], tip);
 });
 
-// MARK: settings layers (I8)
+// =====================================================================================================================
+// SETTINGS LAYERS (I8)                                                           @anchor interface-test.settings-layers
+// =====================================================================================================================
 
 test("the settings rows' tooltips follow the wording rule, override ones included", () => {
   for (const tip of ["The method a new Convert to grey step starts with.", "The method a threshold starts with when it is turned on.",

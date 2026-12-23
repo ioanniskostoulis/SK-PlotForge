@@ -108,7 +108,9 @@ test("a threshold runs its operations in order, counts the result, and saves the
   assert.throws(() => parseThreshold({ mode: "otsu", objects: "light", operations: [{ kind: "watershed" }] }), /invalid mask operation/);
 });
 
-// MARK: the neighbour count (roadmap I16)
+// =====================================================================================================================
+// THE NEIGHBOUR COUNT (ROADMAP I16)                                             @anchor binary-test.the-neighbour-count
+// =====================================================================================================================
 
 test("erode and dilate with a count: only pixels with at least that many differing neighbours change", () => {
   const { W, H, mask } = draw(`
@@ -136,7 +138,9 @@ test("the count is 1 to 8, saved only when it is not 1", () => {
   assert.throws(() => parseThreshold({ mode: "otsu", objects: "light", operations: [{ kind: "erode", iterations: 1, count: 12 }] }), /invalid mask operation/);
 });
 
-// MARK: skeletonize (roadmap I16)
+// =====================================================================================================================
+// SKELETONIZE (ROADMAP I16)                                                             @anchor binary-test.skeletonize
+// =====================================================================================================================
 
 /** The 8-connected objects of a mask, and whether any 2 × 2 block is whole (a line more than one pixel wide). */
 const objects = (mask: Uint8Array, W: number, H: number) => {
