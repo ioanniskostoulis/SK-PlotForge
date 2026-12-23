@@ -87,7 +87,7 @@ export class MeasurePane {
   private readonly rSquared = readValue("R²");
   private readonly greyRange = readValue("Grey range");
   private readonly fit = createDropDown({
-    label: "Fit", value: "linear", disabled: false,
+    label: "Fit", value: "linear", disabled: false, shape: { kind: "fixed" },
     choices: DENSITY_FITS.map((item) => ({ type: "choice" as const, value: item, label: item === "linear" ? "Linear" : "Quadratic", colours: [] })),
     onChange: (item) => { const standard = this.image?.density; if (standard && item !== standard.fit) this.host.setDensity({ ...standard, fit: item as DensityStandard["fit"] }); },
   });

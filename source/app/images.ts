@@ -144,7 +144,7 @@ export interface ScaleBarDrawing {
 export function drawScaleBar(context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, W: number, H: number, bar: ScaleBarDrawing): void {
   const side = Math.min(W, H) * SCALE_BAR_SIZE_FACTORS[bar.size];
   const margin = Math.max(4, Math.round(Math.min(W, H) / 40));
-  const right = bar.place.endsWith("right"), lower = bar.place.startsWith("lower");
+  const right = bar.place.endsWith("right"), lower = bar.place.startsWith("bottom");
   context.save();
   if (bar.style === "simple") {
     const thick = Math.max(2, Math.round(side / 150)), size = Math.max(10, Math.round(side / 30));

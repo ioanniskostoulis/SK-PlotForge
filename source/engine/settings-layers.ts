@@ -6,7 +6,7 @@ import { DEFAULT_MEASUREMENTS, MEASURE_KEYS, type MeasureKey } from "./measure";
 import { GREY_METHODS, type GreyMethod } from "./steps";
 import { THRESHOLD_METHODS, type ThresholdMethod } from "./threshold";
 import { MASK_COLOURS, type MaskColour } from "./phases";
-import { DEFAULT_EXPORT, isScaleBarLength, MAX_SCALE_BAR_BLOCKS, OVERWRITE_CHOICES, SCALE_BAR_PLACES, SCALE_BAR_SIZES, SCALE_BAR_STYLES, type ExportOptions, type ScaleBarPlace } from "./export";
+import { DEFAULT_EXPORT, formerScaleBarPlace, isScaleBarLength, MAX_SCALE_BAR_BLOCKS, OVERWRITE_CHOICES, SCALE_BAR_PLACES, SCALE_BAR_SIZES, SCALE_BAR_STYLES, type ExportOptions, type ScaleBarPlace } from "./export";
 
 // =====================================================================================================================
 // THE LAYERS                                                                         @anchor settings-layers.the-layers
@@ -97,6 +97,7 @@ export function cleanExportSettings(raw: unknown): Partial<ExportOptions> {
   if (Number.isInteger(data.jpegQuality) && (data.jpegQuality as number) >= 1 && (data.jpegQuality as number) <= 100) out.jpegQuality = data.jpegQuality as number;
   if (typeof data.includeOverlays === "boolean") out.includeOverlays = data.includeOverlays;
   if (SCALE_BAR_PLACES.includes(data.scaleBar as ScaleBarPlace)) out.scaleBar = data.scaleBar as ScaleBarPlace;
+  else if (formerScaleBarPlace(data.scaleBar)) out.scaleBar = formerScaleBarPlace(data.scaleBar)!;
   if (SCALE_BAR_STYLES.includes(data.scaleBarStyle as ExportOptions["scaleBarStyle"])) out.scaleBarStyle = data.scaleBarStyle as ExportOptions["scaleBarStyle"];
   if (data.scaleBarLength === null || isScaleBarLength(data.scaleBarLength)) out.scaleBarLength = data.scaleBarLength as number | null;
   if (Number.isInteger(data.scaleBarBlocks) && (data.scaleBarBlocks as number) >= 1 && (data.scaleBarBlocks as number) <= MAX_SCALE_BAR_BLOCKS) out.scaleBarBlocks = data.scaleBarBlocks as number;

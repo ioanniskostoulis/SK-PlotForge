@@ -63,6 +63,13 @@ test("stored layers keep only valid values, so an invalid one falls through to t
   assert.deepEqual(cleanExportSettings({ scaleBarStyle: "dashed", scaleBarLength: 0, scaleBarBlocks: 6, scaleBarSize: "huge" }), {});
 });
 
+test("a bar corner stored in its former words (Lower right) is read as the shell's corner (Bottom right)", () => {
+  assert.deepEqual(cleanExportSettings({ scaleBar: "lower-right" }), { scaleBar: "bottom-right" });
+  assert.deepEqual(cleanExportSettings({ scaleBar: "upper-left" }), { scaleBar: "top-left" });
+  assert.deepEqual(cleanExportSettings({ scaleBar: "top-right" }), { scaleBar: "top-right" });
+  assert.deepEqual(cleanExportSettings({ scaleBar: "middle" }), {});
+});
+
 test("calibration has an app layer beneath the document's: image, document, app, pixels", () => {
   const app = directScale(1, "mm"), document = directScale(2, "µm"), own = directScale(3, "nm");
   assert.deepEqual(resolveCalibration(own, document, app).from, "image");

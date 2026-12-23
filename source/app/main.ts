@@ -1166,11 +1166,17 @@ function addArea(plotId: string, upper?: AreaEdge, lower?: AreaEdge, range: Pick
 
 /** Take a shaded area off its plot, which stays chosen. Says what was removed. */
 function removeArea(plotId: string, id: string): string {
-  const plot = active?.plot(plotId), name = areaName(id, plot?.areas ?? []);
-  if (!plot) return "";
-  editPlot(plotId, (target) => { target.areas = target.areas?.filter((item) => item.id !== id); if (!target.areas?.length) delete target.areas; });
+  return removeAreas(plotId, [id]);
+}
+
+/** Take shaded areas off their plot as one undoable edit (OPEN-334); the plot stays chosen. Says what was removed. */
+function removeAreas(plotId: string, ids: readonly string[]): string {
+  const plot = active?.plot(plotId), all = plot?.areas ?? [];
+  const names = ids.filter((id) => all.some((item) => item.id === id)).map((id) => areaName(id, all).replace(/^A/, "a"));
+  if (!plot || !names.length) return "";
+  editPlot(plotId, (target) => { target.areas = target.areas?.filter((item) => !ids.includes(item.id)); if (!target.areas?.length) delete target.areas; });
   choosePart(plotId, { kind: "plot" });
-  return `Removed ${name.replace(/^A/, "a")} from ${plot.name}.`;
+  return `Removed ${names.length === 1 ? names[0] : `${names.length} areas`} from ${plot.name}.`;
 }
 
 /** An image's or a worksheet's context menu (selected by the right-click): its own actions, editing, arranging, Properties…. */
@@ -2235,12 +2241,12 @@ function scaleBarOf(doc: PlotDocument, image: ProjectImage, widthPx: number, opt
   return { pixels: made.pixels, length: made.length, unit: made.unit, place, style: options.scaleBarStyle, blocks: options.scaleBarBlocks, size: options.scaleBarSize };
 }
 
-/** The calibration bar drawn over an image while View › Show calibration bar is on: the export's bar, in its corner (lower right when exports draw none). */
+/** The calibration bar drawn over an image while View › Show calibration bar is on: the export's bar, in its corner (bottom right when exports draw none). */
 function surfaceScaleBar(image: ProjectImage): ScaleBarDrawing | null {
   const doc = active, ready = doc?.ready(image.id);
   if (!showScaleBar || !doc || !ready) return null;
   const options = exportOptionsOf(doc);
-  return scaleBarOf(doc, image, ready.working.widthPx, options, options.scaleBar === "none" ? "lower-right" : options.scaleBar);
+  return scaleBarOf(doc, image, ready.working.widthPx, options, options.scaleBar === "none" ? "bottom-right" : options.scaleBar);
 }
 
 /** Add a text to the selected image at the centre of its selected region, or of the image, or from a baseline's start; as one edit. */
@@ -4269,7 +4275,7 @@ function defaultItem(word: string): SettingItemDefinition {
     return { type: "text", id: word, name: item.label, tip: item.tip, default: item.fallback, placeholder: item.fallback, command: null, value: () => item.value(),
       set: (next) => { if (accepts(next.trim())) item.set(next.trim()); else report(`The ${item.label.toLowerCase()} is ${item.acceptsText}.`, "error"); } };
   }
-  return { type: "choice", id: word, name: item.label, tip: item.tip, default: item.fallback, options: item.choices().map(([id, name]) => ({ id, name })), command: null, value: () => item.value(), set: (next) => item.set(next) };
+  return { type: "choice", id: word, name: item.label, tip: item.tip, default: item.fallback, options: item.choices().map(([id, name]) => ({ id, name })), shape: { kind: "fixed" }, command: null, value: () => item.value(), set: (next) => item.set(next) };
 }
 
 /** Images: the defaults new work starts from in every document (the app layer of the image settings), and the default calibration. */
@@ -4277,7 +4283,7 @@ function imagesSections(): SettingsSectionDefinition[] {
   return [
     { name: "New work", items: ["grey", "threshold", "phase-colour"].map(defaultItem) },
     { name: "Results", items: [
-      { type: "choice", id: "decimals", name: "Decimal places", tip: "Decimal places of the Results pane's numbers; Automatic shows four significant digits. The CSV keeps every digit.", options: DECIMALS,
+      { type: "choice", id: "decimals", name: "Decimal places", tip: "Decimal places of the Results pane's numbers; Automatic shows four significant digits. The CSV keeps every digit.", options: DECIMALS, shape: { kind: "natural" },
         value: () => { const places = imageDefaults().decimals; return places === null ? "auto" : String(places); }, set: (next) => setImageDefault("decimals", next === "auto" ? null : Number(next)),
         command: (next) => `measure decimals ${next}`, default: BUILT_IN_IMAGE.decimals === null ? "auto" : String(BUILT_IN_IMAGE.decimals) },
     ] },
@@ -4598,6 +4604,7 @@ const inspector = new Inspector($("inspector"), {
   setMaskDisplay,
   addFit: (plotId, seriesId, kind) => { addFit(plotId, seriesId, kind); },
   addArea: (plotId) => { addArea(plotId); },
+  removeAreas: (plotId, ids) => report(removeAreas(plotId, ids), "info"),
   choosePart, markPart: (plotId, part) => workspace.markPart(plotId, part), partMenu: plotPartMenu,
   copyText: (text, what) => { navigator.clipboard.writeText(text).then(() => report(`Copied ${what}.`, "info"), () => report(`Could not copy ${what}.`, "error")); },
   editCrop: () => setTool("crop"),

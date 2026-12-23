@@ -40,8 +40,13 @@ export interface ExportOptions {
   overwrite: OverwriteChoice;
 }
 
-export type ScaleBarPlace = "none" | "lower-right" | "lower-left" | "upper-right" | "upper-left";
-export const SCALE_BAR_PLACES: readonly ScaleBarPlace[] = ["none", "lower-right", "lower-left", "upper-right", "upper-left"];
+export type ScaleBarPlace = "none" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
+export const SCALE_BAR_PLACES: readonly ScaleBarPlace[] = ["none", "top-left", "top-right", "bottom-left", "bottom-right"];
+/** A bar corner as older settings wrote it (Upper or Lower before the shell's corners, OPEN-321), in today's words, or null. */
+export function formerScaleBarPlace(word: unknown): ScaleBarPlace | null {
+  const now = typeof word === "string" ? word.replace(/^upper-/, "top-").replace(/^lower-/, "bottom-") : "";
+  return now !== word && SCALE_BAR_PLACES.includes(now as ScaleBarPlace) ? (now as ScaleBarPlace) : null;
+}
 export type ScaleBarStyle = "checkered" | "simple";
 export const SCALE_BAR_STYLES: readonly ScaleBarStyle[] = ["checkered", "simple"];
 export type ScaleBarSize = "small" | "medium" | "large";

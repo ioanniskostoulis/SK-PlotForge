@@ -7,7 +7,7 @@ import { inflateRawSync, inflateSync } from "node:zlib";
 import test from "node:test";
 import { ownParts, partsProblems, type InspectorParts, type RowPart } from "forge-shell/app/parts";
 import {
-  columnSettings, DEFAULT_READ, decodeImage, hasOrder, isSmoothing, newBreak, describeData, describeImage, newPhase, FIT_KINDS, newFit, newPlot, newProjectData, newProjectImage, newStep, readData, STEP_TYPES, workingShape,
+  columnSettings, DEFAULT_READ, newArea, decodeImage, hasOrder, isSmoothing, newBreak, describeData, describeImage, newPhase, FIT_KINDS, newFit, newPlot, newProjectData, newProjectImage, newStep, readData, STEP_TYPES, workingShape,
   type AxisLink, type CellRange, type FitKind, type ProjectData, type StepType,
 } from "../../source/engine";
 import { Inspector, type InspectorHost } from "../../source/app/inspector";
@@ -375,4 +375,30 @@ test("annotations chosen show their settings, alone and together, and what is ch
   assert.deepEqual([(note("a3") as any).style, (note("a4") as any).style], [{ ...style, width: 3, end: "filled" }, { ...style, width: 3, dash: "dashed" }]);
   row(["a3", "a4"], "Kind").spec.onChange("arrow");
   assert.deepEqual([note("a4").kind, (note("a4") as any).style.end], ["arrow", "filled"]);
+});
+
+test("a plot's areas are selected together in its parts list and removed in one call (OPEN-334)", async () => {
+  const { doc, plotId } = await plotDocument(null);
+  const edge = { kind: "value", axis: "y", value: 0 } as const;
+  doc.project.plots[0].areas = ["r1", "r2", "r3"].map((id, index) => newArea(id, { kind: "value", axis: "y", value: index + 1 }, edge));
+  const chosen: unknown[] = [], removed: unknown[] = [];
+  const watched = new Inspector({ setAttribute() {}, addEventListener() {}, scrollTop: 0, querySelector: () => null } as unknown as HTMLElement,
+    new Proxy(host, { get: (target, name) => (name === "choosePart" ? (_id: string, part: unknown) => chosen.push(part)
+      : name === "removeAreas" ? (_id: string, ids: string[]) => removed.push(ids) : Reflect.get(target, name)) }));
+  const list = () => {
+    const row = watched.parts(doc).sections.flatMap((section) => section.rows).find((item) => item.id === "parts");
+    assert.ok(row && row.part === "list" && row.spec.selection);
+    return row.spec.selection;
+  };
+  doc.plotPart = { plotId, part: { kind: "shade", area: "r1" } };
+  assert.deepEqual(list().ids, ["Area 1"]);
+  list().select(["Area 1", "Area 2", "Area 3"], "Area 3");
+  assert.deepEqual(chosen.pop(), { kind: "shade", area: "r3", areas: ["r1", "r2", "r3"] });
+  doc.plotPart = { plotId, part: { kind: "shade", area: "r3", areas: ["r1", "r2", "r3"] } };
+  assert.deepEqual(partsProblems(watched.parts(doc)), []);
+  assert.deepEqual([list().ids, list().current], [["Area 1", "Area 2", "Area 3"], "Area 3"]);
+  list().remove!(list().ids);
+  assert.deepEqual(removed, [["r1", "r2", "r3"]], "every selected area goes in one call");
+  list().select(["Legend", "Area 1"], "Legend");
+  assert.deepEqual(chosen.pop(), { kind: "legend" }, "a selection of mixed parts chooses the line clicked alone");
 });

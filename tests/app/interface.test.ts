@@ -415,7 +415,7 @@ test("PlotForge words its shared commands, menus and Settings as the shell does 
   ];
   // The plot export window (rows all the shell's) and the image export window with its calibration bar shown, whole.
   const imageFigure = documentFigureOptions({ defaults: () => FIGURE_DEFAULTS, stored: () => ({}), store: () => {}, formats: ["png", "jpeg"] });
-  const barShown = { ...DEFAULT_EXPORT, scaleBar: "lower-right" as const };
+  const barShown = { ...DEFAULT_EXPORT, scaleBar: "bottom-right" as const };
   const exports = [
     { name: "Plots", sections: figureOptionSections({ key: "plot", formats: PLOT_EXPORT_FORMATS, value: () => ({ ...FIGURE_OPTION_DEFAULTS, title: "" }), set: () => {} }) },
     { name: "Images", sections: imageExportSections({ figure: imageFigure, options: () => barShown, defaults: DEFAULT_EXPORT, change: () => {}, unit: "µm" }) },

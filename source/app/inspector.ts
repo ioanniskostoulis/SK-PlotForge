@@ -85,6 +85,8 @@ export interface InspectorHost {
   /** Add a fit of a kind to a plot's series, make it the series' current fit and show it. */
   addFit(plotId: string, seriesId: string, kind: FitKind): void;
   addArea(plotId: string): void;
+  /** Take several shaded areas off a plot as one undoable edit (OPEN-334). */
+  removeAreas(plotId: string, ids: readonly string[]): void;
   /** Choose a part of the selected plot, as a click on it does; mark one while the pointer is on its line; its context menu. */
   choosePart(plotId: string, part: PlotPart): void;
   markPart(plotId: string, part: PlotPart | null): void;
@@ -331,7 +333,7 @@ export class Inspector {
       saveTemplate: (id) => this.host.saveTemplate(id), applyTemplate: (id, name) => this.host.applyTemplate(id, name),
       batchPlot: (id, sheets) => this.host.batchPlot(id, sheets),
       batchOff: this.batchOff,
-      addFit: (plotId, seriesId, kind) => this.host.addFit(plotId, seriesId, kind), addArea: (plotId) => this.host.addArea(plotId),
+      addFit: (plotId, seriesId, kind) => this.host.addFit(plotId, seriesId, kind), addArea: (plotId) => this.host.addArea(plotId), removeAreas: (plotId, ids) => this.host.removeAreas(plotId, ids), removeAnnotations: (plotId, ids) => this.host.removeAnnotations(plotId, ids),
       copy: (text, what) => this.host.copyText(text, what),
       measure: () => this.host.measure(),
     }, plot, doc.project.plots, doc.plotSources());
@@ -500,7 +502,12 @@ export class Inspector {
         { id: "annotations", part: "list", spec: { label: "Annotations of the image", noun: "annotations", items: all.map((item) => ({
           id: item.id, name: annotationName(item.id, all), detail: item.kind === "text" ? item.text.replace(/\s+/g, " ") : "", selected: ids.includes(item.id),
           select: () => this.host.choosePart(image.id, target(item.id)), hover: (on) => this.host.markPart(image.id, on ? target(item.id) : null), menu: () => this.host.partMenu(image.id, target(item.id)),
-        })) } },
+        })), selection: {
+          // Several annotations are chosen together as in Finder (OPEN-344), and Delete removes them in one edit.
+          ids, current: ids.at(-1) ?? null,
+          select: (next) => this.host.choosePart(image.id, next.length ? { kind: "annotation", ids: [...next] } : { kind: "plot" }),
+          remove: (next) => this.host.removeAnnotations(image.id, next),
+        } } },
       ],
     };
     if (!chosen.length) return [list];

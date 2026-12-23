@@ -3,7 +3,7 @@
 // appearance, at print size at 100% (plot.ts lays it out in points), and the inspector's Plot mode edits its title,
 // legend, axes, series and placement. The numbers come from the worksheets each time the plot is drawn.
 import { dateReason, formatReason, numberText, readNumber } from "forge-shell/app/formats";
-import type { GroupPart, ListItem, RowPart, SectionPart } from "forge-shell/app/parts";
+import type { GroupPart, ListItem, ListSelection, RowPart, SectionPart } from "forge-shell/app/parts";
 
 import { roleFont } from "forge-shell/app/fonts";
 import { drawTextRuns } from "forge-shell/app/text-math";
@@ -277,6 +277,10 @@ export interface PlotSectionsHost {
   addFit(plotId: string, seriesId: string, kind: FitKind): void;
   /** Shade an area of the plot, from the series chosen or the first one to the X axis, and choose it. */
   addArea(plotId: string): void;
+  /** Take several shaded areas off the plot as one undoable edit (OPEN-334). */
+  removeAreas(plotId: string, ids: readonly string[]): void;
+  /** Take several annotations off the plot as one undoable edit. */
+  removeAnnotations(plotId: string, ids: readonly string[]): void;
   copy(text: string, what: string): void;
   /** How the plot's text is measured, for the headroom its legend takes (a canvas in the page). */
   measure(): MeasureText;
@@ -363,7 +367,35 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
     validate: (next) => (others.some((other) => other !== plot && other.name.toLowerCase() === next.trim().toLowerCase()) ? `The name ${next.trim()} is already used.` : null),
     apply: (next) => host.edit(plot.id, (target) => { target.name = next.trim(); }), onError: report,
   }), ...goneSheetRows(host, plot),
-  { id: "parts", part: "list", spec: { label: "Parts of the plot", noun: "parts", items: entries.map((item) => ({ ...line(item.target, item.name, item.detail, item.extra), selected: samePart(item.target, owner) || (owner.kind === "annotation" && item.target.kind === "annotation" && owner.ids.includes(item.target.ids[0])) })) } }];
+  { id: "parts", part: "list", spec: { label: "Parts of the plot", noun: "parts", items: entries.map((item) => line(item.target, item.name, item.detail, item.extra)), selection: partSelection() } }];
+  // Areas, or annotations, are selected together as in Finder (OPEN-334, OPEN-344): Shift-click a range, Cmd-click one
+  // more; Delete or Remove parts (N) takes them off in one edit. A selection of other parts, or of mixed kinds, chooses
+  // the line clicked last alone.
+  function partSelection(): ListSelection {
+    const shades = chosen.kind === "shade" ? chosen.areas ?? [chosen.area] : [];
+    const isSelected = (target: PlotPart) => (target.kind === "shade" ? shades.includes(target.area)
+      : target.kind === "annotation" ? owner.kind === "annotation" && owner.ids.includes(target.ids[0]) : samePart(target, owner));
+    const ids = entries.filter((item) => isSelected(item.target)).map((item) => item.name);
+    const targetsOf = (names: readonly string[]) => names.map((name) => entries.find((item) => item.name === name)?.target).filter((target): target is PlotPart => !!target);
+    const areasOf = (targets: readonly PlotPart[]) => targets.flatMap((target) => (target.kind === "shade" ? [target.area] : []));
+    const notesOf = (targets: readonly PlotPart[]) => targets.flatMap((target) => (target.kind === "annotation" ? target.ids : []));
+    const current = chosen.kind === "shade" ? entries.find((item) => item.target.kind === "shade" && item.target.area === chosen.area)?.name ?? null : ids[0] ?? null;
+    return {
+      ids, current,
+      select: (names, clicked) => {
+        const targets = targetsOf(names), last = (clicked ? targetsOf([clicked])[0] : undefined) ?? targets[targets.length - 1];
+        if (!last) host.choose({ kind: "plot" });
+        else if (targets.length > 1 && areasOf(targets).length === targets.length) host.choose({ kind: "shade", area: last.kind === "shade" ? last.area : areasOf(targets)[0], areas: areasOf(targets) });
+        else if (targets.length > 1 && targets.every((target) => target.kind === "annotation")) host.choose({ kind: "annotation", ids: notesOf(targets) });
+        else host.choose(last);
+      },
+      remove: (names) => {
+        const targets = targetsOf(names);
+        if (targets.length && areasOf(targets).length === targets.length) host.removeAreas(plot.id, areasOf(targets));
+        else if (targets.length && targets.every((target) => target.kind === "annotation")) host.removeAnnotations(plot.id, notesOf(targets));
+      },
+    };
+  }
   const overview: SectionPart = { key: "plot", title: "Plot", place: "content", rows: overviewRows };
   const sectionsOf = (): SectionPart[] => {
     if (chosen.kind === "plot") {

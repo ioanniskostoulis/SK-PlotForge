@@ -20,8 +20,8 @@ export type PlotPart =
   | { kind: "points"; series: string; indices: number[] }
   /** Texts, arrows and lines put on the plot (annotations.ts), one or several, in the order they were chosen. */
   | { kind: "annotation"; ids: string[] }
-  /** An area shaded between two edges (areas.ts); `area` above is the plot area. */
-  | { kind: "shade"; area: string };
+  /** An area shaded between two edges (areas.ts); `area` above is the plot area; `areas`, every one selected when more than one is (OPEN-334), `area` the one clicked last. */
+  | { kind: "shade"; area: string; areas?: string[] };
 
 export interface PartBox { x: number; y: number; width: number; height: number }
 

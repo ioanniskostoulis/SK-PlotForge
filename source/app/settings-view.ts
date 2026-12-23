@@ -5,6 +5,8 @@ import type { SettingItemDefinition } from "forge-shell/app/settings-block";
 import type { SettingRow, SettingsSection } from "forge-shell/app/settings-dialog";
 import { figureOptionSections, type FigureOptionsSource } from "forge-shell/app/export-settings";
 import { convertQuantity } from "forge-shell/app/quantity";
+import type { ChoiceShape } from "forge-shell/app/select-control";
+import { CORNERS } from "forge-shell/app/standard-fields";
 import { LENGTH_UNITS, MASK_COLOURS, MAX_SCALE_BAR_BLOCKS, PLOT_TEXT_SIZES, isScaleBarLength, type Calibration, type ExportOptions, type ImageSettings, type LengthUnit } from "../engine";
 import { startCalibration, typedLength } from "./calibration-view";
 import { GREY_METHOD_LABELS, THRESHOLD_METHOD_LABELS } from "./step-wording";
@@ -16,7 +18,7 @@ import { GREY_METHOD_LABELS, THRESHOLD_METHOD_LABELS } from "./step-wording";
 export const THRESHOLD_MODE_LABELS: Record<ImageSettings["thresholdMode"], string> = { manual: "Manual", ...THRESHOLD_METHOD_LABELS };
 export const MASK_COLOUR_LABELS: Record<keyof typeof MASK_COLOURS, string> = { magenta: "Magenta", orange: "Orange", blue: "Blue", cyan: "Cyan", green: "Green", yellow: "Yellow", red: "Red" };
 export const FORMAT_LABELS: Record<ExportOptions["format"], string> = { png: "PNG", jpeg: "JPEG" };
-export const SCALE_BAR_LABELS: Record<ExportOptions["scaleBar"], string> = { none: "None", "lower-right": "Lower right", "lower-left": "Lower left", "upper-right": "Upper right", "upper-left": "Upper left" };
+export const SCALE_BAR_LABELS: Record<ExportOptions["scaleBar"], string> = { none: "None", ...Object.fromEntries(CORNERS.map(({ id, name }) => [id, name])) } as Record<ExportOptions["scaleBar"], string>;
 export const SCALE_BAR_STYLE_LABELS: Record<ExportOptions["scaleBarStyle"], string> = { checkered: "Checkered", simple: "Simple" };
 export const SCALE_BAR_SIZE_LABELS: Record<ExportOptions["scaleBarSize"], string> = { small: "Small", medium: "Medium", large: "Large" };
 export const SCALE_BAR_TIPS = {
@@ -58,8 +60,8 @@ const labelled = <T extends string>(labels: Record<T, string>) => Object.entries
  */
 export function imageExportSections(host: ImageExportHost): SettingsSection[] {
   const now = host.options;
-  const choice = <K extends keyof ExportOptions>(option: K, key: string, label: string, tip: string, choices: readonly (readonly [string, string])[]): SettingRow => ({
-    kind: "select", key, label, tip, choices, value: () => String(now()[option]), default: String(host.defaults[option]),
+  const choice = <K extends keyof ExportOptions>(option: K, key: string, label: string, tip: string, choices: readonly (readonly [string, string])[], shape: ChoiceShape = { kind: "fixed" }): SettingRow => ({
+    kind: "select", key, label, tip, choices, shape, value: () => String(now()[option]), default: String(host.defaults[option]),
     set: (next) => host.change(option, (typeof host.defaults[option] === "number" ? Number(next) : next) as ExportOptions[K]),
   });
   const length: SettingRow = {
@@ -74,10 +76,10 @@ export function imageExportSections(host: ImageExportHost): SettingsSection[] {
     { title: "Picture", rows: [{ kind: "check", key: "overlays", label: "Show overlays", tip: "Draw the phases, region outlines, texts and arrows into the picture; a picture with overlays is 8-bit RGB.",
       value: () => now().includeOverlays, set: (on) => host.change("includeOverlays", on), default: host.defaults.includeOverlays }] },
     { title: "Calibration bar", rows: [
-      choice("scaleBar", "bar", "Position", "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.", labelled(SCALE_BAR_LABELS)),
+      choice("scaleBar", "bar", "Position", "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.", labelled(SCALE_BAR_LABELS), { kind: "fixed", lead: ["none"] }),
       ...(now().scaleBar === "none" ? [] : [
         choice("scaleBarStyle", "bar-style", "Style", SCALE_BAR_TIPS.style, labelled(SCALE_BAR_STYLE_LABELS)), length,
-        ...(now().scaleBarStyle === "checkered" ? [choice("scaleBarBlocks", "bar-blocks", "Blocks", SCALE_BAR_TIPS.blocks, scaleBarBlockChoices())] : []),
+        ...(now().scaleBarStyle === "checkered" ? [choice("scaleBarBlocks", "bar-blocks", "Blocks", SCALE_BAR_TIPS.blocks, scaleBarBlockChoices(), { kind: "natural" })] : []),
         choice("scaleBarSize", "bar-size", "Bar size", SCALE_BAR_TIPS.size, labelled(SCALE_BAR_SIZE_LABELS)),
       ]),
     ] },
@@ -106,7 +108,7 @@ const shortNumber = (value: number): number => Number(value.toPrecision(6));
 export function calibrationSettings(host: CalibrationSettingsHost): SettingItemDefinition[] {
   const current = host.calibration();
   const items: SettingItemDefinition[] = [{ type: "choice", id: "calibration", name: "Calibration", tip: "The calibration of images that neither have their own nor follow a document's default.",
-    default: "pixels", command: null, options: [{ id: "pixels", name: "Pixels" }, { id: "known", name: "Known length" }, { id: "scale", name: "Scale" }],
+    default: "pixels", command: null, options: [{ id: "pixels", name: "Pixels" }, { id: "known", name: "Known length" }, { id: "scale", name: "Scale" }], shape: { kind: "fixed" },
     value: () => host.calibration()?.mode ?? "pixels", set: (choice) => host.apply(choice === "pixels" ? null : startCalibration(choice as "known" | "scale", host.calibration())) }];
   if (!current) return items;
   const live = () => host.calibration() ?? current;
@@ -145,7 +147,7 @@ export function newPlotStyleItem(host: PlotStyleHost): SettingItemDefinition {
   const quoted = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
   return {
     type: "choice", id: "new-plot-style", name: "Style", tip: "The look a new plot takes: the default, or a template saved from a plot (its size, axes, legend and series styles).",
-    default: "", ownNames: true, options: () => [...host.templates().map((name) => ({ id: name, name })), { id: "", name: "Default" }],
+    default: "", ownNames: true, shape: { kind: "names" }, options: () => [...host.templates().map((name) => ({ id: name, name })), { id: "", name: "Default" }],
     value: () => { const name = host.chosen(); return name && host.templates().includes(name) ? name : ""; },
     set: (next) => { host.choose(next || null); }, command: (next) => `plot template default ${next ? quoted(next) : "none"}`,
   };
