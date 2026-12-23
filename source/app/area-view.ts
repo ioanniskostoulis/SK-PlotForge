@@ -2,7 +2,7 @@
 // The Properties of a shaded area of a plot (OPEN-156): its two edges and X range first, then its fill, its outline, and
 // its label and legend row. An edge is picked from the plot's series and fits, a value of an axis, a formula in x, and the
 // frame's sides; a value or a formula is typed in the row under it.
-import { numberText, dateReason } from "forge-shell/app/formats";
+import { numberText, dateReason, readNumber } from "forge-shell/app/formats";
 import { DASH_KINDS, DASH_LABELS, LINE_WIDTH_LABELS, type DashKind, type LineStyle } from "forge-shell/app/line-style";
 import type { GroupPart, RowPart } from "forge-shell/app/parts";
 import type { MenuEntry } from "forge-shell/app/context-menu";
@@ -63,10 +63,20 @@ function edgeRows(host: AreaRowsHost, which: "upper" | "lower"): RowPart[] {
   const rows: RowPart[] = [selectRow<string>(name, choices.map((item) => [item.key, item.name] as const), known ? keyOf(edge) : "Removed",
     (key) => { const next = choices.find((item) => item.key === key); if (next && key !== keyOf(edge)) set(next.edge); },
     { tip: which === "upper" ? "What the area reaches up to; between upright edges, its right side." : "What the area reaches down to; between upright edges, its left side. Y value 0 is the X axis." })];
-  if (edge.kind === "value") rows.push(placeRow(host, edge.axis === "y" ? "Y =" : "X =", edge.value, host.scales[edge.axis], `The value on the ${edge.axis.toUpperCase()} axis.`, (value) => { if (value !== null) set({ ...edge, value }); }));
-  if (edge.kind === "formula") rows.push(textValueRow("Y =", shownFormula(edge.formula), (text) => { const read = parseFormula(readFormulaText(text)); return typeof read === "string" ? read : null; }, (text) => set({ kind: "formula", formula: readFormulaText(text) }), host.report,
-    { tip: "A formula in x: + − * / ^, brackets, pi, e and exp, ln, log, sqrt, abs, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh.", editText: shownFormula(edge.formula) }));
+  // The value or formula is a boxed field under the choice, its border red while the text is not one (OPEN-156).
+  if (edge.kind === "value") {
+    const dated = host.scales[edge.axis].format === "date", read = (text: string) => (dated ? readUtcDate(text) : readNumber(text));
+    rows.push(fieldRow(dated ? "Date" : "Value", dated ? utcDateText(edge.value) : ungrouped(edge.value), `The ${dated ? "date" : "value"} on the ${edge.axis.toUpperCase()} axis the edge lies at.`,
+      (text) => Number.isFinite(read(text)), (text) => set({ ...edge, value: read(text) })));
+  }
+  if (edge.kind === "formula") rows.push(fieldRow("Formula", shownFormula(edge.formula), "y as a formula in x: + − * / ^, brackets, pi, e and exp, ln, log, sqrt, abs, sin, cos, tan, asin, acos, atan, sinh, cosh, tanh.",
+    (text) => typeof parseFormula(readFormulaText(text)) !== "string", (text) => set({ kind: "formula", formula: readFormulaText(text) }), "sin(x)"));
   return rows;
+}
+
+/** A boxed text field; only text `valid` takes is applied. */
+function fieldRow(label: string, value: string, tip: string, valid: (text: string) => boolean, apply: (text: string) => void, placeholder?: string): RowPart {
+  return { part: "text", spec: { label, type: "text", value, width: "fill", disabled: false, tip, placeholder, validate: (text) => valid(text.trim()), onCommit: (text) => apply(String(text).trim()) } };
 }
 
 /** The Properties of a shaded area. */

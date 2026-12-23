@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The inspector's **Placement** group starts folded for a worksheet and for several selected objects too, as it already did for an image, a plot and an annotation.
+- A shaded area's value or formula is typed in a boxed field labelled **Value**, **Date** or **Formula** under its edge, in place of the in-place `Y =` and `X =` readouts; the border is red while the text is not one.
 - On forge-shell 2.9.4. The plots' fonts are in **Settings › General › Figures**. **Settings › Export** holds the file every export starts from (**Default format**, **Resolution**, **JPEG quality**) and **If the file exists**; there is no Export page of PlotForge's own.
 - Each document keeps the options set in its export windows, saved in the file, over Settings › Export: a plot's look in an export (title and text sizes, margin, background, border) is that document's, and the plots on the work surface take the document's text sizes. The export window no longer remembers the last export's options.
 - An exported plot's title is, unless one is typed, the plot's own title or else its name; exporting one plot, the empty **Title** field shows it.
