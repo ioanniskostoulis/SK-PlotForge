@@ -178,6 +178,24 @@ test("{sheet} in a plot's title is its worksheet's name", () => {
   assert.ok(flat(plotScene(plot, named, measure).items).some((item) => item.kind === "text" && item.text === "Jominy Bar 2"));
 });
 
+test("Show title off draws no title and keeps what was typed, in the file too", () => {
+  const plot = plotOf();
+  plot.title = "Jominy";
+  const titled = (scene: ReturnType<typeof plotScene>) => flat(scene.items).some((item) => item.kind === "text" && item.text === "Jominy");
+  const shown = plotScene(plot, sources, measure);
+  assert.ok(titled(shown));
+  plot.showTitle = false;
+  const hidden = plotScene(plot, sources, measure);
+  assert.ok(!titled(hidden), "no title drawn");
+  assert.ok(hidden.layout.title === null, "and no room kept for it");
+  const project = emptyProject();
+  project.plots.push(plot);
+  const back = parseProject(serializeProject(project, "/lab/a.pfg"), "/lab/a.pfg").plots[0];
+  assert.deepEqual([back.title, back.showTitle], ["Jominy", false]);
+  delete plot.showTitle;
+  assert.ok(!("showTitle" in JSON.parse(serializeProject(project, "/lab/a.pfg")).plots[0]), "shown is not written");
+});
+
 test("data labels: each point's text right of its marker; ranges of their own rows pair in order to the shortest", () => {
   const plot = newPlot([], "scatter", [{ x: at("A"), y: at("B"), labels: { data: "data-1", column: "Column C", rows: { first: 1, last: 2 } } }], { x: 0, y: 0 });
   const scene = plotScene(plot, sources, measure);

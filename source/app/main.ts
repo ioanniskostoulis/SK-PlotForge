@@ -3674,7 +3674,7 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   const { x, y, y2, x2, columns } = resolvePlot(plot, sources);
   if (sub === "info") {
     const axis = (label: string, scale: AxisScale, title: string) => [label, `${title || "None"}; ${scaleLabel(scale, scale.min)} to ${scaleLabel(scale, scale.max)}, ${scale.linked ? "linked" : scale.log ? "log" : `step ${tickLabel(scale.step, scale.step)}`}`] as [string, string];
-    const rows: [string, string][] = [["Name", name], ["Title", plot.title || "None"], ["Legend", plot.legend ? "On" : "Off"], ["Size", `${plot.width} × ${plot.height} px`],
+    const rows: [string, string][] = [["Name", name], ["Title", plot.showTitle === false ? "Hidden" : plot.title || "None"], ["Legend", plot.legend ? "On" : "Off"], ["Size", `${plot.width} × ${plot.height} px`],
       // The axes in the inspector's order: Top X, Bottom X, Left Y, Right Y.
       ...(x2 ? [axis("Top X axis", x2, axisTitle(plot.x2Axis, columns.x2))] : []), axis(x2 ? "Bottom X axis" : "X axis", x, axisTitle(plot.xAxis, columns.x)),
       axis(y2 ? "Left Y axis" : "Y axis", y, axisTitle(plot.yAxis, columns.y)), ...(y2 ? [axis("Right Y axis", y2, axisTitle(plot.y2Axis, columns.y2))] : [])];

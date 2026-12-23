@@ -34,7 +34,7 @@ export function plotTemplate(plot: ProjectPlot, name: string): PlotTemplate {
 export function applyTemplate(plot: ProjectPlot, template: PlotTemplate): void {
   const look = template.plot;
   Object.assign(plot, {
-    width: look.width, height: look.height, title: look.title, legend: look.legend, legendPlace: look.legendPlace, legendAt: look.legendAt ? { ...look.legendAt } : undefined, legendBack: look.legendBack, exportFormat: look.exportFormat, exportDpi: look.exportDpi,
+    width: look.width, height: look.height, title: look.title, showTitle: look.showTitle, legend: look.legend, legendPlace: look.legendPlace, legendAt: look.legendAt ? { ...look.legendAt } : undefined, legendBack: look.legendBack, exportFormat: look.exportFormat, exportDpi: look.exportDpi,
     xAxis: structuredClone(look.xAxis), yAxis: structuredClone(look.yAxis), y2Axis: structuredClone(look.y2Axis), x2Axis: structuredClone(look.x2Axis),
   });
   if (!look.series.length) return;

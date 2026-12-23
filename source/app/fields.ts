@@ -113,11 +113,11 @@ export function numberValueRow(label: string, value: number, unit: string | null
  * A text value typed in place on a click, as written (`value`), with the text its field opens with (`editText`) when that
  * differs; `check` says why typed text is refused, or null.
  */
-export function textValueRow(label: string, value: string, check: (text: string) => string | null, apply: (text: string) => void, report: (message: string) => void, options: { tip?: string | null; editText?: string } = {}): RowPart {
+export function textValueRow(label: string, value: string, check: (text: string) => string | null, apply: (text: string) => void, report: (message: string) => void, options: { tip?: string | null; editText?: string; disabled?: boolean } = {}): RowPart {
   return {
     part: "value",
     spec: {
-      label, type: "text", value, unit: null, editable: "rename", step: null, width: "fill", disabled: false, tip: options.tip ?? null,
+      label, type: "text", value, unit: null, editable: "rename", step: null, width: "fill", disabled: options.disabled ?? false, tip: options.tip ?? null,
       allowEmpty: true, editText: options.editText === undefined ? undefined : () => options.editText!,
       onCommit: (text) => {
         const next = String(text).trim(), why = check(next);

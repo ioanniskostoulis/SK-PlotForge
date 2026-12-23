@@ -355,6 +355,8 @@ export interface ProjectPlot {
   height: number;
   /** The title above the plot area; empty shows none. */
   title: string;
+  /** False hides the title, keeping what was typed, in the app and in an export; absent shows it. */
+  showTitle?: boolean;
   xAxis: PlotAxis;
   yAxis: PlotAxis;
   /** The right Y axis, drawn while a series is on it or it is linked to the left one. */
@@ -1121,7 +1123,7 @@ function parseBreaks(raw: unknown, what: string): AxisBreak[] {
 export function plotRecord(plot: ProjectPlot): Record<string, unknown> {
   return {
     id: plot.id, name: plot.name, x: plot.x, y: plot.y, width: plot.width, height: plot.height,
-    ...(plot.title ? { title: plot.title } : {}), xAxis: axisRecord(plot.xAxis), yAxis: axisRecord(plot.yAxis),
+    ...(plot.title ? { title: plot.title } : {}), ...(plot.showTitle === false ? { showTitle: false } : {}), xAxis: axisRecord(plot.xAxis), yAxis: axisRecord(plot.yAxis),
     ...(Object.keys(axisRecord(plot.y2Axis)).length || plot.series.some((series) => series.axis === "y2") ? { y2Axis: axisRecord(plot.y2Axis) } : {}),
     ...(Object.keys(axisRecord(plot.x2Axis)).length || plot.series.some((series) => series.xAxis === "x2") ? { x2Axis: axisRecord(plot.x2Axis) } : {}), legend: plot.legend,
     ...(plot.legendPlace !== "auto" ? { legendPlace: plot.legendPlace } : {}), ...(plot.legendPlace === "custom" && plot.legendAt ? { legendAt: { x: plot.legendAt.x, y: plot.legendAt.y } } : {}), ...(plot.legendBack !== "white" ? { legendBack: plot.legendBack } : {}),
@@ -1207,7 +1209,7 @@ export function parsePlots(raw: unknown): ProjectPlot[] {
     // A custom place without its point is read as Auto.
     const legendAt = parseFreePlace(item.legendAt), legendPlace: LegendPlace = item.legendPlace in LEGEND_PLACES && (item.legendPlace !== "custom" || legendAt) ? item.legendPlace : "auto";
     return {
-      id: item.id, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, title: item.title ?? "",
+      id: item.id, name: item.name, x: item.x, y: item.y, width: item.width, height: item.height, title: item.title ?? "", ...(item.showTitle === false ? { showTitle: false } : {}),
       xAxis: parseAxis(item.xAxis, "X axis"), yAxis: parseAxis(item.yAxis, "Y axis"), y2Axis: parseAxis(item.y2Axis, "right Y axis", true), x2Axis: parseAxis(item.x2Axis, "top X axis", true), legend: item.legend !== false,
       legendPlace, ...(legendPlace === "custom" && legendAt ? { legendAt } : {}), legendBack: item.legendBack === "none" ? "none" : "white", series, ...(annotations.length ? { annotations } : {}), ...(areas.length ? { areas } : {}),
       exportFormat: item.exportFormat ?? PLOT_EXPORT_DEFAULT.format, exportDpi: item.exportDpi ?? PLOT_EXPORT_DEFAULT.dpi,

@@ -346,7 +346,8 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
   const x2Title = x2s ? axisTitle(plot.x2Axis, columns.x2) : "";
   const xTitle = axisTitle(plot.xAxis, columns.x), yTitle = axisTitle(plot.yAxis, columns.y), y2Title = y2s ? axisTitle(plot.y2Axis, columns.y2) : "";
   // "{sheet}" in a title is the plot's worksheet's name, as batch plotting writes it.
-  const title = plot.title.includes("{sheet}") && plot.series[0] ? plot.title.replace(/\{sheet\}/g, sources.sheet(plot.series[0].y.data)) : plot.title;
+  // A hidden title (Show title off) is drawn as none, and takes no room.
+  const title = plot.showTitle === false ? "" : plot.title.includes("{sheet}") && plot.series[0] ? plot.title.replace(/\{sheet\}/g, sources.sheet(plot.series[0].y.data)) : plot.title;
   const angles = { x: plot.xAxis.angle ?? 0, y: plot.yAxis.angle ?? 0, y2: plot.y2Axis.angle ?? 0, x2: plot.x2Axis.angle ?? 0 };
   // Each axis' ticks, major and minor, into the plot area, out of it, across or none; the layout makes room for those out.
   const marks = { x: tickMarks(plot.xAxis), y: tickMarks(plot.yAxis), y2: tickMarks(plot.y2Axis), x2: tickMarks(plot.x2Axis) };

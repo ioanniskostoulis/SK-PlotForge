@@ -196,16 +196,16 @@ export function drawPlot(ctx: CanvasRenderingContext2D, plot: ProjectPlot, sourc
 }
 
 /**
- * An exported plot's own title, as the plot shows it in the app: its title, and none when it has none (never its name),
- * so that an export keeps the plot's own settings. The export window's empty Title field shows it.
+ * An exported plot's own title, as the plot shows it in the app: its title, and none when it has none or Show title is
+ * off (never its name), so that an export keeps the plot's own settings. The export window's empty Title field shows it.
  */
-export const exportTitleOf = (plot: ProjectPlot): string => plot.title.trim();
+export const exportTitleOf = (plot: ProjectPlot): string => (plot.showTitle === false ? "" : plot.title.trim());
 
 /** A plot's scene as exported with the shell's figure options: its title (`figureTitle`), margin, ground and border. */
 function exportScene(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): { scene: PlotScene; transparent: boolean } {
   const probe = new OffscreenCanvas(1, 1).getContext("2d")!;
   const transparent = effectiveBackground(options.background, options.format) === "transparent";
-  const scene = plotScene({ ...plot, title: figureTitle(options, exportTitleOf(plot)) }, sources, plotMeasure(probe), {}, 0, { margin: options.margin, transparent, border: options.border });
+  const scene = plotScene({ ...plot, title: figureTitle(options, exportTitleOf(plot)), showTitle: true }, sources, plotMeasure(probe), {}, 0, { margin: options.margin, transparent, border: options.border });
   return { scene, transparent };
 }
 
@@ -351,7 +351,7 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
   // chosen one marked. The chosen part's settings are the Properties under it, so neither is crowded.
   const axisDetail = (key: PlotAxisKey) => { const scale = scales[key]!; return plot[AXIS_KEYS[key]].link ? "Linked" : scale.categories ? "Categories" : plot[AXIS_KEYS[key]].log ? "Log" : scale.format === "date" ? "Date" : "Linear"; };
   const entries: { target: PlotPart; name: string; detail: string; extra?: MenuEntry[] }[] = [
-    { target: { kind: "title" }, name: "Title", detail: plot.title || "None" },
+    { target: { kind: "title" }, name: "Title", detail: plot.showTitle === false ? "Hidden" : plot.title || "None", extra: [{ label: plot.showTitle === false ? "Show" : "Hide", action: () => host.edit(plot.id, (target) => { if (plot.showTitle === false) delete target.showTitle; else target.showTitle = false; }) }] },
     { target: { kind: "legend" }, name: "Legend", detail: plot.legend ? LEGEND_PLACES[plot.legendPlace] : "Hidden", extra: [{ label: plot.legend ? "Hide" : "Show", action: () => host.edit(plot.id, (target) => { target.legend = !plot.legend; }) }] },
     // Top to bottom, then left to right: Top X, Bottom X, Left Y, Right Y.
     ...([...(x2 ? ["x2"] : []), "x", "y", ...(y2 ? ["y2"] : [])] as PlotAxisKey[]).map((key) => ({ target: { kind: "axis", axis: key } as PlotPart, name: axisLabels[key], detail: axisDetail(key) })),
@@ -409,8 +409,12 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
       }) }])];
     }
     if (chosen.kind === "title") {
-      return [properties([textValueRow("Title", plot.title || "None", () => null, (next) => host.edit(plot.id, (target) => { target.title = next; }), report,
-        { tip: "The title above the plot, in the export window's Title size; empty shows none.", editText: plot.title })])];
+      const shown = plot.showTitle !== false;
+      return [properties([
+        checkRow("Show title", shown, (on) => host.edit(plot.id, (target) => { if (on) delete target.showTitle; else target.showTitle = false; }),
+          { tip: "Draw the title above the plot, here and in an export; turned off, what is typed is kept." }),
+        textValueRow("Title", plot.title || "None", () => null, (next) => host.edit(plot.id, (target) => { target.title = next; }), report,
+          { disabled: !shown, tip: "The title above the plot, in the export window's Title size; empty shows none.", editText: plot.title })])];
     }
     if (chosen.kind === "legend") {
       return [properties([
