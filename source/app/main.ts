@@ -3669,9 +3669,9 @@ function plotCommand(doc: PlotDocument, rest: string[]): ConsoleResult {
   if (sub === "info") {
     const axis = (label: string, scale: AxisScale, title: string) => [label, `${title || "None"}; ${scaleLabel(scale, scale.min)} to ${scaleLabel(scale, scale.max)}, ${scale.linked ? "linked" : scale.log ? "log" : `step ${tickLabel(scale.step, scale.step)}`}`] as [string, string];
     const rows: [string, string][] = [["Name", name], ["Title", plot.title || "None"], ["Legend", plot.legend ? "On" : "Off"], ["Size", `${plot.width} × ${plot.height} px`],
-      axis("X axis", x, axisTitle(plot.xAxis, columns.x)), axis(y2 ? "Left Y axis" : "Y axis", y, axisTitle(plot.yAxis, columns.y))];
-    if (y2) rows.push(axis("Right Y axis", y2, axisTitle(plot.y2Axis, columns.y2)));
-    if (x2) rows.push(axis("Top X axis", x2, axisTitle(plot.x2Axis, columns.x2)));
+      // The axes in the inspector's order: Top X, Bottom X, Left Y, Right Y.
+      ...(x2 ? [axis("Top X axis", x2, axisTitle(plot.x2Axis, columns.x2))] : []), axis(x2 ? "Bottom X axis" : "X axis", x, axisTitle(plot.xAxis, columns.x)),
+      axis(y2 ? "Left Y axis" : "Y axis", y, axisTitle(plot.yAxis, columns.y)), ...(y2 ? [axis("Right Y axis", y2, axisTitle(plot.y2Axis, columns.y2))] : [])];
     plot.series.forEach((series, index) => rows.push([`Series ${index + 1}`, `${rangeLabel(sources.names, series.y, sources.sheet(series.y.data), sources.table(series.y.data))} against ${series.x ? rangeLabel(sources.names, series.x, sources.sheet(series.x.data), sources.table(series.x.data)) : "the row number"}; ${series.kind !== "scatter" && series.connect !== "straight" ? `${series.connect}, ` : ""}${PLOT_KIND_NAMES[series.kind].toLowerCase()}${series.axis === "y2" ? ", right Y axis" : ""}`]));
     return { tables: [{ headers: [], rows }] };
   }

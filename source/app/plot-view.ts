@@ -346,7 +346,8 @@ export function plotSections(host: PlotSectionsHost, plot: ProjectPlot, others: 
   const entries: { target: PlotPart; name: string; detail: string; extra?: MenuEntry[] }[] = [
     { target: { kind: "title" }, name: "Title", detail: plot.title || "None" },
     { target: { kind: "legend" }, name: "Legend", detail: plot.legend ? LEGEND_PLACES[plot.legendPlace] : "Hidden", extra: [{ label: plot.legend ? "Hide" : "Show", action: () => host.edit(plot.id, (target) => { target.legend = !plot.legend; }) }] },
-    ...(["x", ...(x2 ? ["x2"] : []), "y", ...(y2 ? ["y2"] : [])] as PlotAxisKey[]).map((key) => ({ target: { kind: "axis", axis: key } as PlotPart, name: axisLabels[key], detail: axisDetail(key) })),
+    // Top to bottom, then left to right: Top X, Bottom X, Left Y, Right Y.
+    ...([...(x2 ? ["x2"] : []), "x", "y", ...(y2 ? ["y2"] : [])] as PlotAxisKey[]).map((key) => ({ target: { kind: "axis", axis: key } as PlotPart, name: axisLabels[key], detail: axisDetail(key) })),
     ...plot.series.map((series, index) => {
       const points = drawn.find((item) => item.series === series)?.data.xs.length;
       const problem = problems.find((item) => item.series === series);
