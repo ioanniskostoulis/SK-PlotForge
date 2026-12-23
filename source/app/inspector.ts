@@ -727,7 +727,7 @@ export class Inspector {
     return {
       key: "subject", title: kinds > 1 ? "Selection" : sheets ? "Worksheets" : plots ? "Plots" : "Images", place: "properties",
       rows: [readRow("Selected", count)],
-      groups: [{ key: "placement", title: "Placement", rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
+      groups: [{ key: "placement", title: "Placement", folded: true, rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
     };
   }
 }

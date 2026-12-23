@@ -447,7 +447,7 @@ export function dataSections(host: DataSectionsHost, link: ProjectData, others: 
       readRow("Columns", loaded ? numberText(loaded.table.columns.length) : "—"),
       readRow("File size", numberText(host.fileSize(link.source.bytes)))],
     groups: [{
-      key: "placement", title: "Placement",
+      key: "placement", title: "Placement", folded: true,
       rows: placementRows({ noun: "the worksheet", box: link, min: { width: SHEET.minWidth, height: SHEET.minHeight }, apply: (key, value) => host.place(link.id, { [key]: value }) }),
     }],
   }, readingSection(host, link, state)];
