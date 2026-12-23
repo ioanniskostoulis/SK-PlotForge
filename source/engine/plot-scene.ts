@@ -56,6 +56,9 @@ export interface PlotScene {
   targets: PlotTarget[];
   /** Why a shaded area is not drawn, by its id. */
   areaProblems: ReadonlyMap<string, string>;
+  /** Each axis' line, its side of the frame (with its break marks), for the work surface to draw again in the selection
+   * colour when the axis is chosen or under the pointer; the frame draws it otherwise, so an export never draws these. */
+  axisLines: Record<PlotAxisKey, SceneItem>;
 }
 
 /** What an export may have otherwise than the work surface: its margin in millimetres (the shell's standard one when not given), and no paper behind it. */
@@ -421,8 +424,13 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
   // The top and right sides are marked at their own axis' breaks; a linked one, or none, follows the main axis.
   const marked = breakFrame(area, { bottom: xs, top: x2s && !x2s.linked ? x2s : xs, left: ys, right: y2s && !y2s.linked ? y2s : ys }, k, line);
   // Square caps, so that the frame's sides meet whole at the corners (the break openings are wider than the line).
-  items.push(marked ? { kind: "path", ops: marked, stroke: ink, crisp: true, cap: "square", join: "miter" }
+  items.push(marked ? { kind: "path", ops: [...marked.bottom, ...marked.top, ...marked.left, ...marked.right], stroke: ink, crisp: true, cap: "square", join: "miter" }
     : { kind: "path", ops: [{ op: "M", x: left, y: top }, { op: "L", x: right, y: top }, { op: "L", x: right, y: bottom }, { op: "L", x: left, y: bottom }, { op: "Z" }], stroke: ink, crisp: true, cap: "square", join: "miter" });
+  const segment = (a: { x: number; y: number }, b: { x: number; y: number }): PathOp[] => [{ op: "M", ...a }, { op: "L", ...b }];
+  const sideOps = marked ?? { bottom: segment({ x: left, y: bottom }, { x: right, y: bottom }), top: segment({ x: left, y: top }, { x: right, y: top }),
+    left: segment({ x: left, y: bottom }, { x: left, y: top }), right: segment({ x: right, y: bottom }, { x: right, y: top }) };
+  const axisLine = (axis: PlotAxisKey, side: keyof typeof sideOps): SceneItem => ({ kind: "path", ops: sideOps[side], stroke: ink, crisp: true, cap: "square", join: "miter", part: { kind: "axis", axis } });
+  const axisLines: Record<PlotAxisKey, SceneItem> = { x: axisLine("x", "bottom"), x2: axisLine("x2", "top"), y: axisLine("y", "left"), y2: axisLine("y2", "right") };
   const major = s.majorTickPt * PT * k, minor = s.minorTickPt * PT * k;
   // Each axis' ticks are a path of their own, so that a chosen axis can be drawn again in the selection colour.
   const ticks: Record<PlotAxisKey, PathOp[]> = { x: [], y: [], y2: [], x2: [] };
@@ -588,7 +596,7 @@ export function plotScene(plot: ProjectPlot, sources: PlotSources, plainMeasure:
     ? { text: !plot.series.length ? "Choose cells to plot" : plot.series.length === 1 ? problems[0].reason.replace(/\.$/, "") : "No series to draw", x: area.x + area.width / 2, y: area.y + area.height / 2, size: textSize }
     : null;
   const backing = legend[0]?.kind === "rect" ? { x: legend[0].x, y: legend[0].y, width: legend[0].width, height: legend[0].height } : null;
-  return { width: box.width, height: box.height, items, message, layout, legend: backing, headroom, targets: sortTargets(targets), areaProblems: shades.problems };
+  return { width: box.width, height: box.height, items, message, layout, legend: backing, headroom, targets: sortTargets(targets), areaProblems: shades.problems, axisLines };
 }
 
 /** How a series is placed in the plot area: its X and Y scales in content pixels, the area, the scale and frame width. */
@@ -942,10 +950,14 @@ export const BREAK_MARK_PT = { half: 2.5, apart: 3, angle: 65 } as const;
  * side open between them, a zigzag of strokes at that angle, or a short opening; null when no axis has a marked break, so that the
  * frame is drawn as it always was.
  */
-function breakFrame(area: Box, sides: Record<"bottom" | "top" | "left" | "right", AxisScale | null>, k: number, line: number): PathOp[] | null {
+/** A side of the plot area's frame. */
+type FrameEdge = "bottom" | "top" | "left" | "right";
+
+function breakFrame(area: Box, sides: Record<FrameEdge, AxisScale | null>, k: number, line: number): Record<FrameEdge, PathOp[]> | null {
   const marks = (scale: AxisScale | null) => (scale?.pieces ?? []).filter((item) => item.at && item.at.mark !== "none");
   if (!Object.values(sides).some((scale) => marks(scale).length)) return null;
-  const ops: PathOp[] = [], h = BREAK_MARK_PT.half * PT * k, d = h / Math.tan((BREAK_MARK_PT.angle * Math.PI) / 180), apart = BREAK_MARK_PT.apart * PT * k;
+  let ops: PathOp[] = [];
+  const h = BREAK_MARK_PT.half * PT * k, d = h / Math.tan((BREAK_MARK_PT.angle * Math.PI) / 180), apart = BREAK_MARK_PT.apart * PT * k;
   const left = area.x, right = area.x + area.width, top = area.y, bottom = area.y + area.height;
   // Each side as a run along u (in pixels, `sign` the way the axis rises), `off` across it; `at` turns (u, off) into a
   // point, so that one walk marks all four sides, and the same (u, off) slant reads "/" on each of them.
@@ -964,12 +976,16 @@ function breakFrame(area: Box, sides: Record<"bottom" | "top" | "left" | "right"
     }
     move(at(u, 0)); draw(at(to(1), 0));
   };
-  side(sides.bottom, left, area.width, (u, off) => ({ x: u, y: bottom + off }));
-  side(sides.top, left, area.width, (u, off) => ({ x: u, y: top + off }));
-  side(sides.left, bottom, -area.height, (u, off) => ({ x: left - off, y: u }));
-  side(sides.right, bottom, -area.height, (u, off) => ({ x: right - off, y: u }));
+  // Each side's own commands, so that an axis' line can be drawn alone (PlotScene.axisLines).
+  const walk = (draw: () => void) => { ops = []; draw(); return ops; };
+  const out = {
+    bottom: walk(() => side(sides.bottom, left, area.width, (u, off) => ({ x: u, y: bottom + off }))),
+    top: walk(() => side(sides.top, left, area.width, (u, off) => ({ x: u, y: top + off }))),
+    left: walk(() => side(sides.left, bottom, -area.height, (u, off) => ({ x: left - off, y: u }))),
+    right: walk(() => side(sides.right, bottom, -area.height, (u, off) => ({ x: right - off, y: u }))),
+  };
   void line;
-  return ops;
+  return out;
 }
 
 function pathData(ops: readonly PathOp[]): string {

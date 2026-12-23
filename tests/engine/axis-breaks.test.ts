@@ -243,3 +243,16 @@ test("columns on a log X axis are as wide at every decade", () => {
   assert.equal(bars.length, 4);
   for (const bar of bars) assert.ok(bar.kind === "rect" && Math.abs(bar.width - (bars[0] as { width: number }).width) < 1e-9 && bar.width > 10, "each column has room");
 });
+
+test("each axis' line is its side of the frame, break marks and all, and the frame is the four of them", () => {
+  for (const item of [null, newBreak(500, 1600)]) {
+    const scene = plotScene(brokenPlot(item), sources, measure), area = scene.layout.area;
+    const frame = scene.items.find((each) => each.kind === "path" && each.crisp && !each.part) as Extract<SceneItem, { kind: "path" }>;
+    const side = (axis: "x" | "y" | "x2" | "y2") => (scene.axisLines[axis] as Extract<SceneItem, { kind: "path" }>).ops;
+    for (const op of side("x")) if (op.op === "M" || op.op === "L") assert.ok(Math.abs(op.y - (area.y + area.height)) <= BREAK_MARK_PT.half * PT * 2 + 1e-9, "the X line is the bottom side");
+    for (const op of side("y")) if (op.op === "M" || op.op === "L") assert.equal(op.x, area.x, "the Y line is the left side");
+    assert.deepEqual(scene.axisLines.x.part, { kind: "axis", axis: "x" });
+    if (item) assert.deepEqual(frame.ops, [...side("x"), ...side("x2"), ...side("y"), ...side("y2")], "a broken frame is the four sides");
+    else assert.ok(side("x").length === 2, "an unbroken side is one stroke");
+  }
+});

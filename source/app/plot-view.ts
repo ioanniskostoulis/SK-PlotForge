@@ -128,17 +128,18 @@ export function chosenItems(scene: PlotScene, plot: ProjectPlot, part: PlotPart,
     };
     return scene.items.map(recolour).filter((each): each is SceneItem => !!each);
   }
-  // A fit (its curve and its label), an axis (its ticks and labels), an axis title, the title or the legend: its own
+  // A fit (its curve and its label), an axis (its line, ticks, labels and title), an axis title, the title or the legend: its own
   // lines and text drawn again in the selection colour, as a series is; never a box about it.
   if (part.kind === "fit" || part.kind === "axis" || part.kind === "axis-title" || part.kind === "legend" || part.kind === "title" || part.kind === "annotation" || part.kind === "shade") {
     const recolour = (item: SceneItem): SceneItem | null => {
       if (item.kind === "clip") { const inner = item.items.map(recolour).filter((each): each is SceneItem => !!each); return inner.length ? { ...item, items: inner } : null; }
-      const own = samePart(item.part ?? null, part) || (part.kind === "annotation" && item.part?.kind === "annotation" && part.ids.includes(item.part.ids[0])) || (part.kind === "fit" && item.kind === "path" && item.fit === part.fit);
+      const own = samePart(item.part ?? null, part) || (part.kind === "axis" && item.part?.kind === "axis-title" && item.part.axis === part.axis) || (part.kind === "annotation" && item.part?.kind === "annotation" && part.ids.includes(item.part.ids[0])) || (part.kind === "fit" && item.kind === "path" && item.fit === part.fit);
       if (!own) return null;
       if (item.kind === "text") return { ...item, colour };
       return { ...item, ...(item.fill ? { fill: colour } : {}), ...(item.stroke ? { stroke: { ...item.stroke, colour } } : {}) };
     };
-    return scene.items.map(recolour).filter((each): each is SceneItem => !!each);
+    const own = scene.items.map(recolour).filter((each): each is SceneItem => !!each);
+    return part.kind === "axis" ? [recolour(scene.axisLines[part.axis])!, ...own] : own;
   }
   const indices = chosenPoints(part);
   const series = "series" in part ? plot.series.find((item) => item.id === part.series) : undefined;
