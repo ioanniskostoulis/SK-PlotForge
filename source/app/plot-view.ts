@@ -196,10 +196,13 @@ export function drawPlot(ctx: CanvasRenderingContext2D, plot: ProjectPlot, sourc
 }
 
 /**
- * An exported plot's own title, as the plot shows it in the app: its title, and none when it has none or Show title is
- * off (never its name), so that an export keeps the plot's own settings. The export window's empty Title field shows it.
+ * An exported plot's own title: what is typed in its Title properties, whether it is shown or not (never its name). The
+ * export window's empty Title field shows it in grey; whether it is drawn is Show title (`exportShowsTitle`).
  */
-export const exportTitleOf = (plot: ProjectPlot): string => (plot.showTitle === false ? "" : plot.title.trim());
+export const exportTitleOf = (plot: ProjectPlot): string => plot.title.trim();
+
+/** Whether a plot's export draws its title: the plot's own Show title, as in the app. */
+export const exportShowsTitle = (plot: ProjectPlot): boolean => plot.showTitle !== false;
 
 /** A plot's scene as exported with the shell's figure options: its title (`figureTitle`), margin, ground and border. */
 function exportScene(plot: ProjectPlot, sources: PlotSources, options: FigureOptions): { scene: PlotScene; transparent: boolean } {

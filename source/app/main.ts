@@ -98,7 +98,7 @@ import { ChartsPane } from "./chart-view";
 import { MeasurePane } from "./measure-view";
 import { addFitMenu, chooseFit as makeCurrentFit, currentFit, documentFits, fitInfoLines, fitName, fitStatus, modelName, type FitEntry } from "./fitting-view";
 import { DATA_ACCEPT, inflateRaw, STATUS_TEXT, tableKey, type DataState } from "./data-view";
-import { exportTitleOf, plotExportBytes, plotExportFigure, plotMeasure } from "./plot-view";
+import { exportShowsTitle, exportTitleOf, plotExportBytes, plotExportFigure, plotMeasure } from "./plot-view";
 import { imagePreview, plotPreview, previewUrls } from "./export-preview";
 import { createHoverDetails } from "forge-shell/app/hover-details";
 import { PLOT_KIND_ICONS, PLOT_TOOL_KEYS, plotKindForKey } from "./plot-icons";
@@ -562,7 +562,7 @@ async function copyAsImage(): Promise<void> {
   if (!doc || (!plot && !image)) { report("Select one plot or one image to copy as an image.", "error"); return; }
   try {
     const look = plotFigure(doc).value();
-    const bytes = plot ? await plotExportBytes(plot, doc.plotSources(), { ...look, format: "png" }) : await shownPng(doc.ready(image!.id)!.canvas);
+    const bytes = plot ? await plotExportBytes(plot, doc.plotSources(), { ...look, format: "png", showTitle: exportShowsTitle(plot) }) : await shownPng(doc.ready(image!.id)!.canvas);
     if (files) await files.copyImage(bytes);
     else await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([bytes as BlobPart], { type: "image/png" }) })]);
     report(plot ? `Copied ${plot.name} as a PNG image at ${look.dpi} dpi.` : `Copied ${image!.name} as it is shown.`, "info");
@@ -2440,17 +2440,25 @@ async function copy(): Promise<void> {
 async function exportPlots(doc: PlotDocument, change: Partial<FigureOptions> = {}, withWindow = false): Promise<string | null> {
   const plots = doc.project.plots.filter((plot) => doc.selection.has(plot.id));
   plotExportTitle = "";
+  plotExportShowTitle = change.showTitle ?? null;
   const figure = plotFigure(doc);
+  // Show title starts as the plots' own (on while any shows its title); each plot then draws its own unless the
+  // window's Show title is changed, which is for this export only.
+  const showTitle = (plot: ProjectPlot | null) => plotExportShowTitle ?? (plot ? exportShowsTitle(plot) : plots.some(exportShowsTitle));
   const figures: FigureExport = {
     title: plots.length === 1 ? "Export plot" : "Export plots", alt: "The plot", count: plots.length,
     formats: PLOT_EXPORT_FORMATS.map((format) => EXPORT_FORMATS[format as PlotExportFormat]),
     options: {
       ...figure, key: "plot", ...(plots.length === 1 && exportTitleOf(plots[0]) ? { defaultTitle: () => exportTitleOf(plots[0]) } : {}),
-      value: () => ({ ...figure.value(), title: plotExportTitle, ...change }),
-      set: ({ title, ...next }) => { if (title !== undefined) plotExportTitle = title; if (Object.keys(next).length) figure.set(next); },
+      value: () => ({ ...figure.value(), ...change, title: plotExportTitle, showTitle: showTitle(null) }),
+      set: ({ title, showTitle: shown, ...next }) => {
+        if (title !== undefined) plotExportTitle = title;
+        if (shown !== undefined) plotExportShowTitle = shown;
+        if (Object.keys(next).length) figure.set(next);
+      },
     },
     name: (index) => plots[index].name,
-    draw: (index, options) => plotExportFigure(plots[index], doc.plotSources(), options),
+    draw: (index, options) => plotExportFigure(plots[index], doc.plotSources(), { ...options, showTitle: showTitle(plots[index]) }),
   };
   try {
     return await exportFigures(exportHost(doc, exportOptionsOf(doc).overwrite), figures, { window: withWindow });
@@ -4320,6 +4328,8 @@ function plotsSections(): SettingsSectionDefinition[] {
 
 /** A title typed in the export window, for that export only; empty, each plot keeps its own. */
 let plotExportTitle = "";
+/** Show title as changed in the export window, for that export only; null, each plot follows its own Show title. */
+let plotExportShowTitle: boolean | null = null;
 
 /** Who redraws when a document's export options change: an open export window. */
 const exportListeners = new Set<() => void>();
