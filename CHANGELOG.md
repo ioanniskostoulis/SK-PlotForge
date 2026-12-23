@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An inspector section opens and closes with the shell's fold motion again, as in the other Forge apps; saving which sections are open no longer redraws the whole inspector.
 - A plot's shaded areas can be selected together in the inspector's parts list (Shift-click a range, Cmd-click one more) and removed together with Delete or **Remove parts**, in one undo step; an image's annotations are selected and removed the same way.
 - The calibration bar's **Position** reads **Top left**, **Top right**, **Bottom left**, **Bottom right**, in that order; a position saved with the former words (Lower right) is read as the new one.
 - The inspector's **Placement** group starts folded for a worksheet and for several selected objects too, as it already did for an image, a plot and an annotation.

@@ -4625,7 +4625,16 @@ ready = true;
 
 // The work surface is a canvas: it is drawn again when the theme changes (System follows the system's) or a panel moves.
 new MutationObserver(() => requestAnimationFrame(() => workspace.draw())).observe(document.body, { attributes: true, attributeFilter: ["data-theme", "data-inspector-side"] });
-store.onSettingsChange(() => { applyPlotText(); applyDataPalette(); applyObjectShadows(); requestAnimationFrame(() => workspace.draw()); app.redrawInspector(); measurePane.render(); });
+// The settings as the views draw them: the inspector's folds are left out, since opening or closing a section saves them
+// and a redraw then would replace the section before its fold could animate.
+const drawnSettings = (): string => JSON.stringify({ ...store.settings, inspectorFolds: undefined });
+let lastDrawnSettings = drawnSettings();
+store.onSettingsChange(() => {
+  const now = drawnSettings();
+  if (now === lastDrawnSettings) return;
+  lastDrawnSettings = now;
+  applyPlotText(); applyDataPalette(); applyObjectShadows(); requestAnimationFrame(() => workspace.draw()); app.redrawInspector(); measurePane.render();
+});
 applyDataPalette();
 applyPlotText();
 applyObjectShadows();
