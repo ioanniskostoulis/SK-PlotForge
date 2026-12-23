@@ -2445,7 +2445,7 @@ async function exportPlots(doc: PlotDocument, change: Partial<FigureOptions> = {
     title: plots.length === 1 ? "Export plot" : "Export plots", alt: "The plot", count: plots.length,
     formats: PLOT_EXPORT_FORMATS.map((format) => EXPORT_FORMATS[format as PlotExportFormat]),
     options: {
-      ...figure, key: "plot", ...(plots.length === 1 ? { defaultTitle: () => exportTitleOf(plots[0]) } : {}),
+      ...figure, key: "plot", ...(plots.length === 1 && exportTitleOf(plots[0]) ? { defaultTitle: () => exportTitleOf(plots[0]) } : {}),
       value: () => ({ ...figure.value(), title: plotExportTitle, ...change }),
       set: ({ title, ...next }) => { if (title !== undefined) plotExportTitle = title; if (Object.keys(next).length) figure.set(next); },
     },
