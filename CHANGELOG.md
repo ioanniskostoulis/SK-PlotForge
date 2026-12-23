@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Choosing a plot's part in the inspector's list (Title, Legend, an axis, a series) keeps the list where it is; the inspector no longer jumps to a scroll position it remembered from before.
 - An inspector section opens and closes with the shell's fold motion again, as in the other Forge apps; saving which sections are open no longer redraws the whole inspector.
 - A plot's shaded areas can be selected together in the inspector's parts list (Shift-click a range, Cmd-click one more) and removed together with Delete or **Remove parts**, in one undo step; an image's annotations are selected and removed the same way.
 - The calibration bar's **Position** reads **Top left**, **Top right**, **Bottom left**, **Bottom right**, in that order; a position saved with the former words (Lower right) is read as the new one.

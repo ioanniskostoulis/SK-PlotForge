@@ -190,10 +190,6 @@ const keyText = (_name: string, value: unknown): unknown => {
 // =====================================================================================================================
 
 export class Inspector {
-  /** Where the person last scrolled the inspector, kept across rebuilds as a design app keeps its panels still. */
-  private wantedScroll = 0;
-  /** The position the inspector last set itself, to tell its own scroll events from the person's. */
-  private placedScroll = 0;
   /** Keyboard moves in the step list redraw the inspector; the current row takes the focus back. */
   private focusCurrent = false;
   /** Worksheets left out of batch plotting this session (they are ticked by default). */
@@ -202,9 +198,6 @@ export class Inspector {
   constructor(private readonly root: HTMLElement, private readonly host: InspectorHost) {
     root.setAttribute("aria-label", "Inspector");
     findPartsWith((id) => host.part(id));
-    // Only the person's own scrolling moves the remembered position; a scroll the browser makes when a redraw is
-    // briefly shorter is not taken as theirs.
-    root.addEventListener("scroll", () => { if (Math.abs(root.scrollTop - this.placedScroll) > 1) this.wantedScroll = root.scrollTop; this.placedScroll = root.scrollTop; });
   }
 
   /**
@@ -243,17 +236,14 @@ export class Inspector {
     const folded = merged.map(foldGroups);
     const shown = JSON.stringify(folded, keyText);
     const key = `${mode}:${ids}:${doc?.revision ?? 0}:${hashed(shown)}`;
-    // The shell draws the parts after this returns: the scroll and the focus follow.
+    // The shell draws the parts after this returns, keeping the place in view itself (`holdPlace`): the focus follows.
     queueMicrotask(() => this.drawn());
     return { key, sections: folded };
   }
 
-  /** After the shell drew the parts: put the scroll back and the focus on the current step. */
+  /** After the shell drew the parts: the focus on the current step, without moving the place the shell kept. */
   private drawn(): void {
-    if (this.focusCurrent) { this.focusCurrent = false; this.root.querySelector<HTMLElement>('.part-line[aria-selected="true"]')?.focus(); }
-    // A redraw that is shorter for a moment clamps the position; the next full one returns to where the person was.
-    this.root.scrollTop = this.wantedScroll;
-    this.placedScroll = this.root.scrollTop;
+    if (this.focusCurrent) { this.focusCurrent = false; this.root.querySelector<HTMLElement>('.part-line[aria-selected="true"]')?.focus({ preventScroll: true }); }
   }
 
   /** Open and show the chosen part's Properties (a part chosen on the plot, a fit added, Properties…). */
