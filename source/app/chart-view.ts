@@ -115,7 +115,7 @@ export class ChartsPane {
   private readonly log = createCheckbox({ label: "Log scale", checked: false, disabled: false, tip: "Draw the counts on a logarithmic axis.", onChange: (on) => { this.histogramLog = on; this.render(); } });
   private readonly prominence = createValueRow({
     label: "Prominence", type: "number", value: 0, unit: null, editable: "step", step: 1, width: "fill", disabled: false,
-    tip: "A peak is labelled when its top stands at least this far above the higher of its two valleys. Click to change it.",
+    tip: "A peak is labelled when it stands at least this far above its higher valley.",
     onCommit: (value) => {
       const next = Number(value);
       if (!Number.isFinite(next) || next < 0) { this.host.report("Enter a number of 0 or more.", "error"); return false; }

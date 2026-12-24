@@ -1,7 +1,7 @@
 {
   "name": "plotforge",
   "productName": "SK PlotForge",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "PlotForge, plotting and image-analysis workspace",
   "license": "GPL-2.0-or-later",
   "author": "Ioannis Kostoulis",
@@ -28,7 +28,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "forge-shell": "npm:@ioanniskostoulis/forge-shell@2.9.11"
+    "forge-shell": "npm:@ioanniskostoulis/forge-shell@2.9.13"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

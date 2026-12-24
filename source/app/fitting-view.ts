@@ -161,7 +161,7 @@ function seriesHost(given: FittingHost, plot: ProjectPlot, series: PlotSeries): 
 export function seriesFitRows(given: FittingHost, plot: ProjectPlot, series: PlotSeries, lineOf: (fit: SeriesFit) => FitLine, drawn: readonly DrawnSeries[]): RowPart[] {
   const host = seriesHost(given, plot, series);
   const fits = drawn.find((item) => item.series === series)?.fits ?? null;
-  const rows: RowPart[] = [buttonRow([{ label: "Add fit", tip: "Fit a model to the series' points, or smooth them; a series may have several fits.", onClick: (button) => {
+  const rows: RowPart[] = [buttonRow([{ label: "Add fit", tip: "Fit a model to the points of the series, or smooth them, as often as wanted.", onClick: (button) => {
     const opener = button(), rect = opener?.getBoundingClientRect();
     if (rect) showContextMenu(rect.left, rect.bottom + 2, addFitMenu((kind) => host.addFit(series.id, kind)), rect.top, opener);
   } }], "full")];
@@ -193,9 +193,9 @@ export function fitSections(given: FittingHost, plot: ProjectPlot, series: PlotS
   const host = seriesHost(given, plot, series);
   chooseFit(series.id, chosen.id);
   const rows: RowPart[] = [
-    buttonRow([{ label: "Remove", tip: "Remove this fit; the data are unchanged.", onClick: () => { host.editSeries((target) => { target.fits = target.fits.filter((fit) => fit.id !== chosen.id); }); removed(); } }]),
+    buttonRow([{ label: "Remove", tip: "Remove this fit. The data are unchanged.", onClick: () => { host.editSeries((target) => { target.fits = target.fits.filter((fit) => fit.id !== chosen.id); }); removed(); } }]),
     checkRow("Draw fit", chosen.enabled, (on) => host.editSeries((target) => { const found = target.fits.find((item) => item.id === chosen.id); if (found) found.enabled = on; }),
-      { tip: "Draw this fit on the plot; clear it to hide the fit and its label." }),
+      { tip: "Whether this fit and its label are drawn on the plot." }),
   ];
   const result = drawn.find((item) => item.series === series)?.fits.find((item) => item.fit === chosen)?.result ?? "The series cannot be drawn.";
   const edit = (change: (fit: SeriesFit) => SeriesFit) => host.editSeries((target) => { target.fits = target.fits.map((fit) => (fit.id === chosen.id ? change(fit) : fit)); });
@@ -203,12 +203,12 @@ export function fitSections(given: FittingHost, plot: ProjectPlot, series: PlotS
   const model = modelRows(host, chosen, result, set, edit);
   // Its line and its label are how it looks: one group, Look; a smoothing has no label.
   // Start values and Look are folded always: they are set now and then; the model and results are what a fit is looked at for.
-  const look: GroupPart = { key: "fit-look", title: "Look", folded: true, rows: [...lineRows(host, chosen, set), ...(isSmoothing(chosen.kind) ? [] : labelRows(chosen, set))] };
+  const look: GroupPart = { key: "fit-look", title: "Look", rows: [...lineRows(host, chosen, set), ...(isSmoothing(chosen.kind) ? [] : labelRows(chosen, set))] };
   // A section holds 40 rows with its groups: a sum of many Gaussians has its start values in a folded section of their
   // own, with the holds as its group.
   const apart = model.starts.length > START_GROUP;
   const paired = model.starts.flatMap((start, index) => [start, model.holds[index]]);
-  const groups: GroupPart[] = [...(paired.length && !apart ? [{ key: "fit-starts", title: "Start values", folded: true, rows: paired }] : []), look];
+  const groups: GroupPart[] = [...(paired.length && !apart ? [{ key: "fit-starts", title: "Start values", rows: paired }] : []), look];
   const fit: SectionPart = { key: "fit", title: "Fit", place: "properties", rows: [...model.rows, ...resultsRows(host, chosen, result, set)], groups };
   if (!apart) return { rows, sections: [fit] };
   return { rows, sections: [fit, { key: "fit-starts", title: "Start values", place: "properties", folded: true, rows: model.starts, groups: [{ key: "fit-holds", title: "Held parameters", rows: model.holds }] }] };
@@ -217,9 +217,9 @@ export function fitSections(given: FittingHost, plot: ProjectPlot, series: PlotS
 /** The model's rows (its kind, order or window, formula, weights and x range), and each parameter's start value and hold. */
 function modelRows(host: FittingHost, fit: SeriesFit, result: FitResult | string, set: (patch: Partial<SeriesFit>) => void, edit: (change: (fit: SeriesFit) => SeriesFit) => void): { rows: RowPart[]; starts: RowPart[]; holds: RowPart[] } {
   const kinds = FIT_GROUPS.flatMap(([, items]) => items).map((kind) => [kind, FIT_NAMES[kind]] as const);
-  const rows: RowPart[] = [selectRow<FitKind>("Model", kinds, fit.kind, (kind) => edit((current) => refit(current, kind)), { tip: "A smoothing follows the data; the other models are fitted to the points by least squares." })];
+  const rows: RowPart[] = [selectRow<FitKind>("Model", kinds, fit.kind, (kind) => edit((current) => refit(current, kind)), { tip: "A smoothing follows the data. Other models are fitted by least squares." })];
   if (isSmoothing(fit.kind)) {
-    rows.push(selectRow("Window", FIT_WINDOWS.map((value) => [String(value), `${value} points`] as const), String(fit.window), (next) => set({ window: Number(next) }), { tip: "How many points each smoothed point is taken from, centred on it; more smooths more." }));
+    rows.push(selectRow("Window", FIT_WINDOWS.map((value) => [String(value), `${value} points`] as const), String(fit.window), (next) => set({ window: Number(next) }), { tip: "The number of points averaged into each point. More points smooth more." }));
   }
   if (hasOrder(fit.kind)) {
     const orders = fit.kind === "savitzky-golay" ? WINDOW_ORDERS : FIT_ORDERS;
@@ -234,7 +234,7 @@ function modelRows(host: FittingHost, fit: SeriesFit, result: FitResult | string
   }
   if (isSmoothing(fit.kind)) return { rows, starts: [], holds: [] };
   rows.push(selectRow<FitWeights>("Weights", FIT_WEIGHTS.map((value) => [value, FIT_WEIGHT_NAMES[value]] as const), fit.weights ?? "none", (next) => set({ weights: next === "none" ? undefined : next }),
-    { tip: "How much each point counts: all alike, by 1/y as counts are (Poisson), or by 1/y² for an error that grows with y." }));
+    { tip: "The weight of each point, equal, 1/y (Poisson counts) or 1/y² (growing error)." }));
   const end = (label: "From x" | "To x", value: number | null | undefined, which: "from" | "to") => textRow(host, label, value == null ? (which === "from" ? "First point" : "Last point") : numberText(fitNumber(value)), value == null ? "" : numberText(value),
     (text) => (!text || Number.isFinite(readNumber(text)) ? null : `${label} takes a number, or nothing for the ${which === "from" ? "first" : "last"} point.`),
     (text) => set({ [which]: text ? readNumber(text) : undefined }), "Fit only the points with x in this range; empty takes the data's end.");
@@ -289,9 +289,9 @@ export function plotColours(plot: ProjectPlot): string[] {
 function lineRows(host: FittingHost, fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): RowPart[] {
   return [
     fitColourRow(host, fit.colour, (next) => set({ colour: next })),
-    selectRow("Width", FIT_WIDTH_CHOICES, fit.lineWidth === null ? SERIES : String(fit.lineWidth), (next) => set({ lineWidth: next === SERIES ? null : Number(next) }), { tip: "The fit line's width in points; Series width follows its series." }),
+    selectRow("Width", FIT_WIDTH_CHOICES, fit.lineWidth === null ? SERIES : String(fit.lineWidth), (next) => set({ lineWidth: next === SERIES ? null : Number(next) }), { tip: "The width of the line. Series width follows the series." }),
     selectRow<LineDash>("Dash", LINE_DASHES.map((item) => [item, DASH_NAMES[item]] as const), fit.dash, (next) => set({ dash: next }), { tip: "Solid, or dashed so that the fit reads apart from the data's own line." }),
-    checkRow("Show in legend", fit.legend, (on) => set({ legend: on }), { tip: "Give the fit a row of its own in the legend, under its series, drawn as its line." }),
+    checkRow("Show in legend", fit.legend, (on) => set({ legend: on }), { tip: "Whether the fit is shown in the legend under its series." }),
   ];
 }
 
@@ -303,15 +303,15 @@ export function dataColourRow(tip: string, spec: Omit<DataColourControlOptions, 
 function labelRows(fit: SeriesFit, set: (patch: Partial<SeriesFit>) => void): RowPart[] {
   const off = !fit.equation;
   return [
-    checkRow("Show on plot", fit.equation, (on) => set({ equation: on }), { tip: "Write the fit's equation on the plot, in the fit line's colour." }),
+    checkRow("Show on plot", fit.equation, (on) => set({ equation: on }), { tip: "Whether the equation is shown on the plot, in the colour of the fit line." }),
     selectRow<FitFormat>("Format", (Object.keys(FIT_FORMATS) as FitFormat[]).map((item) => [item, FIT_FORMATS[item]] as const), fit.format, (next) => set({ format: next }),
-      { disabled: off, tip: "Mathematics typesets the equation as LaTeX does (y = 0.5x²); Plain text writes it as a spreadsheet or program takes it (y = 0.5*x^2)." }),
-    checkRow("Show R²", fit.stats, (on) => set({ stats: on }), { disabled: off, tip: "Write R² after the equation." }),
+      { disabled: off, tip: "Mathematics sets the equation in LaTeX, and Plain text in program notation." }),
+    checkRow("Show R²", fit.stats, (on) => set({ stats: on }), { disabled: off, tip: "Whether the R² value is shown after the equation." }),
     // Custom is offered while the label stands where it was dragged; choosing a corner puts it back in one.
     selectRow<FitLabelPlace>("Place", (Object.keys(FIT_LABEL_PLACES) as FitLabelPlace[]).filter((item) => item !== "custom" || fit.place === "custom").map((item) => [item, FIT_LABEL_PLACES[item]] as const), fit.place, (next) => set({ place: next }),
-      { disabled: off, tip: "A corner of the plot area; Auto takes the top corner the legend leaves free. Labels in one corner stand one under another. Drag the label on the plot to place it anywhere (Custom)." }),
+      { disabled: off, tip: "The corner of the label. Auto takes a free corner, and Custom follows a drag." }),
     selectRow<FitLabelBack>("Back", (Object.keys(FIT_LABEL_BACKS) as FitLabelBack[]).map((item) => [item, FIT_LABEL_BACKS[item]] as const), fit.back, (next) => set({ back: next }),
-      { disabled: off, tip: "White backs the label with the paper, so it reads over the data; Transparent lets the data show through." }),
+      { disabled: off, tip: "White backs the label so it reads over data. Transparent shows the data." }),
   ];
 }
 
@@ -326,11 +326,11 @@ export function resultLines(result: FitResult): { name: string; detail: string; 
   const s = result.statistics;
   if (s) {
     lines.push(
-      { name: "R²", detail: numberText(r2Text(s.r2)), tip: "The share of the data's variance the fit explains: 1 − SSE over the total sum of squares." },
+      { name: "R²", detail: numberText(r2Text(s.r2)), tip: "The share of the variance of the data that the fit explains (1 − SSE/SST)." },
       { name: "Adjusted R²", detail: numberText(r2Text(s.adjR2)), tip: "R² allowing for the number of parameters fitted." },
       { name: "SSE", detail: numberText(number(s.sse)), tip: "The sum of the squared residuals (weighted, with weights)." },
       { name: "RMSE", detail: numberText(number(s.rmse)), tip: "The residuals' root mean square, over the degrees of freedom." },
-      { name: "Points", detail: `${numberText(s.n)}, ${numberText(s.dof)} free`, tip: "The points fitted, and the degrees of freedom: points less the parameters fitted." });
+      { name: "Points", detail: `${numberText(s.n)}, ${numberText(s.dof)} free`, tip: "The points fitted and the degrees of freedom, points less fitted parameters." });
   }
   return lines;
 }
@@ -349,6 +349,6 @@ function resultsRows(host: FittingHost, fit: SeriesFit, result: FitResult | stri
         menu: () => [{ label: "Copy", action: () => host.copy(`${line.name}\t${line.detail}`, line.name) }] })),
     },
   });
-  rows.push(checkRow("Plot residuals", fit.residuals, (on) => set({ residuals: on }), { tip: "Draw each point's residual, y less the fit, in a small plot under this one, against the same x." }));
+  rows.push(checkRow("Plot residuals", fit.residuals, (on) => set({ residuals: on }), { tip: "The residuals, y less the fit, in a small plot under this one, at the same x." }));
   return rows;
 }

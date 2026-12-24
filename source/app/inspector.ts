@@ -11,7 +11,7 @@ import { partMenu } from "forge-shell/app/properties";
 import { type RenameOptions, validateName } from "forge-shell/app/rename";
 import { shortcutText } from "forge-shell/app/menus";
 import { stepPhases, thresholdStep, type MaskDisplay, type Phase, dependencyCycle, CALCULATOR_OPERATIONS, annotationName, pictureFrame, pictureTextSize, type PlotAnnotation, maxValue, FILTER_VALUES, SIGMA_FILTERS, formatMeasure, type DisplaySettings, resolveCalibration, type Calibration, type Threshold, scaleAfterSteps, scaleOf, traceShapes, workingShape, type ImageCalibration, type DataReadOptions, type ColourModel, type ImageFormat, type ProjectImage, type Shape, type Step, type ProjectPlot, type DataTable, selectionEmpty, selectionPlan, selectionRanges, namesFromFirstRow, rangeLabel, rangeName, rangeReference, RANGE_ROLES, RANGE_ROLE_NAMES, TEXT_ROLES, type CellRange, type NamedRange, type RangeRole, type SheetSelection, type FitKind, type MeasureText, type Roi, type PlotPart } from "../engine";
-import { beginParts, findPartsWith, foldGroups, mergeSingles, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
+import { beginParts, findPartsWith, mergeSingles, buttonRow, checkRow, commandRow, emptyNote, readRow, renameRow, selectRow, sliderRow, textValueRow, unitRow, WHOLE_PX } from "./fields";
 import type { PlotDocument } from "./plot-document";
 import { IMPORT_KEY } from "./menu-bar";
 import { calibrationRows } from "./calibration-view";
@@ -231,14 +231,12 @@ export class Inspector {
       sections.push({ key: "subject", title: "Selection", place: "content", rows: [emptyNote("Nothing selected.")] });
       sections.push({ key: "calibration", title: "Default calibration", place: "extras", rows: this.documentCalibrationRows(doc) });
     }
-    // One fold rule for every part: its rows and first group open, the other groups folded.
     const merged = mode === "plot" || mode === "image" ? sections.map(mergeSingles) : sections;
-    const folded = merged.map(foldGroups);
-    const shown = JSON.stringify(folded, keyText);
+    const shown = JSON.stringify(merged, keyText);
     const key = `${mode}:${ids}:${doc?.revision ?? 0}:${hashed(shown)}`;
     // The shell draws the parts after this returns, keeping the place in view itself (`holdPlace`): the focus follows.
     queueMicrotask(() => this.drawn());
-    return { key, sections: folded };
+    return { key, sections: merged };
   }
 
   /** After the shell drew the parts: the focus on the current step, without moving the place the shell kept. */
@@ -284,7 +282,7 @@ export class Inspector {
         readRow("File", doc?.path ? doc.path.split(/[\\/]/).pop()! : "Not saved", doc?.path ? `Saved at ${doc.path}.` : null),
         readRow("Images", String(doc?.project.images.length ?? 0)), ...(doc?.project.data.length ? [readRow("Data", String(doc.project.data.length))] : []),
         readRow("Grid", numberText(`${doc?.project.grid.spacing ?? 16} px`)),
-        checkRow("Snap to grid", doc?.project.grid.snap ?? true, (on) => this.host.setSnap(on), { tip: "Move images in grid steps; hold Option while dragging to place them freely." })],
+        checkRow("Snap to grid", doc?.project.grid.snap ?? true, (on) => this.host.setSnap(on), { tip: "Images move in grid steps. Holding Option while dragging places them freely." })],
     };
   }
 
@@ -353,10 +351,10 @@ export class Inspector {
       const names = doc.project.ranges, own = names.find((name) => name.data === id && name.column === ranges[0].column && (name.rows === null ? ranges[0].rows === null : !!ranges[0].rows && name.rows.first === ranges[0].rows.first && name.rows.last === ranges[0].rows.last));
       const labelled = own ?? rangeName(names, ranges[0]);
       rows.push(textValueRow("Name", own?.name ?? "", () => null, (next) => this.host.nameChosen(next), report,
-        { tip: own ? "The name in the legend and axis titles; empty removes it. Type =B1 to take a cell's text." : `Name these cells to label them in plots${labelled ? ` (now labelled ${labelled.name} by their column's name)` : ""}. Type a name, or =B1 to take a cell's text.`, editText: own?.name ?? "" }));
+        { tip: own ? "The name of the data in the legend and axis titles. Type =B1 to use a cell." : `The name of these cells in plots${labelled ? ` (now ${labelled.name}, by column)` : ""}. Type a name or =B1.`, math: true, editText: own?.name ?? "" }));
       if (own) {
         rows.push(textValueRow("Unit", own.unit, () => null, (next) => this.host.setNameUnit(own.id, next), report,
-          { tip: `The unit in axis titles: ${own.unit ? `${own.name} (${own.unit})` : own.name}. Type =C1 to take a cell's text.`, editText: own.unit }));
+          { tip: `The unit of the data, in axis titles. Type =C1 to take the text of a cell.`, math: true, editText: own.unit }));
       }
     } else {
       rows.push(readRow("Cells", ranges.map((range) => rangeReference(range, sheet, table).replace(/^.*!/, "")).join(", "), `The chosen columns of ${sheet}, as Origin and Excel write them.`));
@@ -367,7 +365,7 @@ export class Inspector {
       const first = (ranges[0].rows?.first ?? 0) + 1;
       const names = headings.map((item) => (item.unit ? `${item.name} (${item.unit})` : item.name)).join(", ");
       rows.push(buttonRow([{ label: `Name from row ${first}`, onClick: () => this.host.nameFromFirstRow(),
-        tip: `Name the cells below row ${first} by its text, as Excel's Create from Selection: ${names}.` }]));
+        tip: `The cells below row ${first} are named by its text, as in Excel (${names}).` }]));
     }
     return rows;
   }
@@ -398,20 +396,20 @@ export class Inspector {
     return sections;
   }
 
-  /** The Image section: its name and pixels; its file's details in a popover; how it is drawn (open) and where it sits (folded) as groups. */
+  /** The Image section: its name and pixels; its file's details in a popover; how it is drawn and where it sits as groups. */
   private imageSection(doc: PlotDocument, image: ProjectImage): SectionPart {
     const state = doc.images.get(image.id);
     const ready = doc.ready(image.id);
     const groups: GroupPart[] = [];
     // How the image is drawn; left out while the image cannot be shown.
     if (ready) {
-      groups.push({ key: "display", title: "Display", folded: true, rows: displayRows({
+      groups.push({ key: "display", title: "Display", rows: displayRows({
         display: image.display, working: ready.working, set: (next) => this.host.setDisplay(next),
         beginPreview: () => this.host.beginPreview(), preview: (next) => this.host.previewDisplay(next), endPreview: (before) => this.host.endPreview(before),
         report: (message) => this.host.report(message, "error"), slider: (id) => this.host.part<{ set(value: number): void }>(id),
       }) });
     }
-    groups.push({ key: "placement", title: "Placement", folded: true, rows: placementRows({
+    groups.push({ key: "placement", title: "Placement", rows: placementRows({
       noun: "the image", box: image, editable: ["x", "y"],
       apply: (key, value) => this.host.moveImage(image.id, key === "x" ? value : image.x, key === "y" ? value : image.y),
       tips: { width: "The image's width in pixels, after its steps; it is drawn a pixel to a pixel.", height: "The image's height in pixels, after its steps; it is drawn a pixel to a pixel." },
@@ -486,7 +484,7 @@ export class Inspector {
       key: "annotations", title: "Annotations", place: "properties",
       rows: [
         buttonRow([
-          { label: "Add text", tip: "Add a text at the centre of the selected region, or of the image. Texts and arrows are drawn over the image and kept out of its pixels.", onClick: () => this.host.addLabel() },
+          { label: "Add text", tip: "Add a text at the centre of the region or image. It stays out of the pixels.", onClick: () => this.host.addLabel() },
           { label: "Remove", disabled: !chosen.length, tip: chosen.length ? "Remove the chosen annotations; the image is unchanged." : "Choose an annotation to remove it.", onClick: () => this.host.removeAnnotations(image.id, ids) },
         ]),
         { id: "annotations", part: "list", spec: { label: "Annotations of the image", noun: "annotations", items: all.map((item) => ({
@@ -577,7 +575,7 @@ export class Inspector {
         { tip: "Luminance weighs red, green and blue by 0.299, 0.587 and 0.114 (Rec. 601)." }));
     } else if (step.type === "8-bit") {
       rows.push(selectRow("Mapping", Object.entries(MAPPING_LABELS), step.mapping, (mapping) => change({ mapping } as Partial<Step>),
-        { tip: "Min-max stretches the image's own range to 0 to 255; a fixed range clips outside it." }));
+        { tip: "Min max stretches the range of the image to 0 to 255. A fixed range clips it." }));
       // The range's ends apply only to a fixed range: left out otherwise, not greyed (Applies or absent).
       if (step.mapping === "range") {
         valueField("Low", "low", step.low, "", `The value that becomes 0, from 0 to ${M}.`);
@@ -585,7 +583,7 @@ export class Inspector {
       }
     } else if (step.type === "crop") {
       rows.push(buttonRow([{ label: "Edit on image", onClick: () => this.host.editCrop(),
-        tip: "Turn on the Crop tool: the image is shown uncropped with the box; drag the box, an edge or a corner to change it. Esc or the Select tool shows it cropped again." }]));
+        tip: "Turn on the Crop tool to change the box. Esc or the Select tool leaves it." }]));
       rows.push(readRow("Image", `${numberText(before.widthPx)} × ${numberText(before.heightPx)} px`, "The image this step receives; the image stays shown cropped unless the Crop tool is on."));
       valueField("X", "x", step.x, "px", "The left edge of the rectangle, in pixels of the image this step receives.");
       valueField("Y", "y", step.y, "px", "The top edge of the rectangle, in pixels of the image this step receives.");
@@ -615,7 +613,7 @@ export class Inspector {
       rows.push(this.numberRow(step.value, "Value", "", (value) => change({ value } as Partial<Step>), `The value given to every channel, from 0 to ${M}.`));
     } else if (step.type === "math") {
       rows.push(selectRow("Operation", Object.entries(MATH_LABELS), step.operation, (value) => change({ operation: value } as Partial<Step>),
-        { tip: `${MATH_TIPS[step.operation]} Results are rounded and kept from 0 to ${M}.` }));
+        { tip: `Results are rounded and kept from 0 to ${M}. ${MATH_TIPS[step.operation]}` }));
       if (step.operation !== "log") rows.push(this.numberRow(step.value, "Value", "", (value) => change({ value } as Partial<Step>), "The value the operation uses."));
     } else if (step.type === "contrast") {
       rows.push(selectRow("Method", Object.entries(CONTRAST_LABELS), step.method, (value) => change({ method: value } as Partial<Step>),
@@ -623,12 +621,12 @@ export class Inspector {
       if (step.method === "normalize") rows.push(this.numberRow(step.saturated, "Saturated", "%", (saturated) => change({ saturated } as Partial<Step>), "The share of pixels pushed to 0 or the maximum, half at each end."));
     } else if (step.type === "calculator") {
       rows.push(selectRow("Operation", CALCULATOR_OPERATIONS.map((op) => [op, CALCULATOR_LABELS[op]]), step.operation, (value) => change({ operation: value } as Partial<Step>),
-        { tip: `${CALCULATOR_TIPS[step.operation]} Results are rounded and kept from 0 to ${M}.` }));
+        { tip: `Results are rounded and kept from 0 to ${M}. ${CALCULATOR_TIPS[step.operation]}` }));
       // An image that reads this one cannot be chosen, so that no image depends on itself.
       const choices = doc.project.images.filter((other) => other.id !== image.id && !dependencyCycle(doc.project.images, image.id, [{ type: "calculator", enabled: true, imageId: other.id }]));
       const held: [string, string][] = step.imageId && !choices.some((item) => item.id === step.imageId) ? [[step.imageId, doc.image(step.imageId)?.name ?? "A missing image"]] : [];
       rows.push(selectRow("Other image", [["", "Choose…"], ...choices.map((item) => [item.id, item.name] as [string, string]), ...held], step.imageId, (imageId) => change({ imageId } as Partial<Step>),
-        { tip: "The image to combine with this one; the result of its own steps is read. It must have the same size, channels and depth." }));
+        { tip: "The image to combine, after its own steps. Size, channels and depth must match." }));
     } else if (step.type === "paste") {
       const name = doc.image(step.imageId)?.name;
       rows.push(readRow("Pasted image", name ?? "Missing", "Kept in the document; its result is read, never changed."),
@@ -680,7 +678,7 @@ export class Inspector {
         id: "kernel", part: "text",
         spec: {
           label: "Kernel", type: "text", value: kernel, width: "fill", disabled: false, multiline: true, validate: () => true,
-          tip: "One row per line, weights separated by spaces; applied as written, centred on each pixel.",
+          tip: "One row per line, with weights separated by spaces, centred on each pixel.",
           onCommit: (text) => {
             const parsed = parseKernel(String(text));
             if (parsed) { change({ kernel: parsed } as Partial<Step>); return; }
@@ -689,7 +687,7 @@ export class Inspector {
           },
         },
       });
-      rows.push(checkRow("Normalise", step.normalize, (on) => change({ normalize: on } as Partial<Step>), { tip: "Divide by the sum of the weights, when it is not 0, so the brightness stays the same." }));
+      rows.push(checkRow("Normalise", step.normalize, (on) => change({ normalize: on } as Partial<Step>), { tip: "Whether weights are divided by their sum, which keeps the brightness." }));
     }
     return rows;
   }
@@ -724,7 +722,7 @@ export class Inspector {
     return {
       key: "subject", title: kinds > 1 ? "Selection" : sheets ? "Worksheets" : plots ? "Plots" : "Images", place: "properties",
       rows: [readRow("Selected", count)],
-      groups: [{ key: "placement", title: "Placement", folded: true, rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
+      groups: [{ key: "placement", title: "Placement", rows: placementRows({ noun: "the box around the selection", box: { x: left, y: top, width: right - left, height: bottom - top } }) }],
     };
   }
 }

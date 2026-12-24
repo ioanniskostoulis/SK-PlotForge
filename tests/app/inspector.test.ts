@@ -149,7 +149,7 @@ test("an axis' Properties keep its title, scale and range in view; how its label
   const labelOf = (row: (typeof properties.rows)[number]) => (row.part === "value" || row.part === "dropdown" || row.part === "text" ? row.spec.label : row.part);
   assert.deepEqual(properties.rows.map(labelOf).filter((label) => typeof label === "string" && /^[A-Z]/.test(label)), ["Title", "Scale", "Min", "Max", "Step"]);
   const groups = properties.groups ?? [];
-  assert.deepEqual(groups.map((group) => [group.title, group.folded]), [["Labels", true], ["Ticks", true]], "with no break, Add break is a row of its own");
+  assert.deepEqual(groups.map((group) => [group.title, !group.open]), [["Labels", true], ["Ticks", true]], "with no break, Add break is a row of its own");
   assert.deepEqual(groups[1].rows.map(labelOf), ["Minor step", "Major ticks", "Minor ticks"]);
   assert.ok(groups[0].rows.some((row) => labelOf(row) === "Format") && groups[0].rows.some((row) => labelOf(row) === "Label angle"));
 });
@@ -185,7 +185,7 @@ test("every kind of fit chosen opens two sections, Properties and Fit, with Star
       assert.deepEqual(partsProblems(list), [], name);
       const shown = list.sections.filter((section) => section.place === "properties" && !section.folded);
       assert.deepEqual(shown.map((section) => section.title), ["Properties", "Fit"], name);
-      const fit = shown[1], groups = (fit.groups ?? []).map((group) => [group.title, group.folded ?? false]);
+      const fit = shown[1], groups = (fit.groups ?? []).map((group) => [group.title, !group.open]);
       // A sum of six Gaussians has 19 parameters: their start values are a folded section after Fit.
       const apart = list.sections.find((section) => section.key === "fit-starts");
       assert.equal(!!apart?.folded, kind === "gaussians" && order === 6, name);
@@ -224,7 +224,7 @@ test("an axis' Add break is a row until there is a break, then a folded Breaks g
   assert.ok(labelsOf(none.properties.rows).includes("Add break"));
   doc.edit((project) => { project.plots[0].yAxis.breaks = [newBreak(3, 4)]; });
   const first = breaks().group!;
-  assert.deepEqual([first.title, first.folded], ["Breaks", true]);
+  assert.deepEqual([first.title, !first.open], ["Breaks", true]);
   const one = labelsOf(first.rows);
   for (const wanted of ["Add break", "From", "To", "Mark", "Gap", "Data inside", "Step after", "Up Down Remove"]) assert.ok(one.includes(wanted), wanted);
   doc.edit((project) => { project.plots[0].yAxis.breaks = [newBreak(3, 4), newBreak(5, 6), newBreak(6.5, 7)]; });
@@ -243,20 +243,20 @@ test("rarely changed rows are popover groups: the image's file details and the p
   const plot = parts(plotted.doc).sections.find((section) => section.properties)!;
   const batch = plot.groups!.find((group) => group.key === "batch")!;
   assert.equal(batch.popover?.summary, "1 template");
-  assert.deepEqual(plot.groups!.filter((group) => !group.popover).map((group) => [group.title, group.folded]), [["Placement", true]]);
+  assert.deepEqual(plot.groups!.filter((group) => !group.popover).map((group) => [group.title, !group.open]), [["Placement", true]]);
 });
 
-test("a plot's groups are folded but a series' Look, and a group of one row is a row of its section", async () => {
+test("a plot's groups are folded, and a group of one row is a row of its section", async () => {
   const { doc, plotId } = await plotDocument("linear");
   const open = (part: NonNullable<typeof doc.plotPart>["part"]) => {
     doc.plotPart = { plotId, part };
     const groups = parts(doc).sections.flatMap((section) => section.groups ?? []).filter((group) => !group.popover);
     assert.ok(groups.every((group) => group.rows.length > 1), part.kind);
-    return groups.filter((group) => !group.folded).map((group) => group.title);
+    return groups.filter((group) => group.open).map((group) => group.title);
   };
   assert.deepEqual(open({ kind: "plot" }), []);
   assert.deepEqual(open({ kind: "axis", axis: "x" }), []);
-  assert.deepEqual(open({ kind: "series", series: "s1" }), ["Look"]);
+  assert.deepEqual(open({ kind: "series", series: "s1" }), []);
 });
 
 test("the key follows the document's edits and stays the same while nothing changes", () => {
@@ -315,7 +315,7 @@ test("a shown grey image has its Display group and its Threshold step with the h
     const image = list.sections.find((section) => section.key === "subject")!;
     assert.deepEqual(image.rows.map((row) => (row.part === "info" || row.part === "value" || row.part === "text" ? row.spec.label : row.part)).slice(-1), ["Pixels"], "the image's own rows end with its pixels");
     assert.ok(image.groups?.[0].popover, "what was read from its file is a popover group");
-    assert.deepEqual(image.groups?.slice(1).map((group) => group.folded), [true, true], "Display and Placement folded");
+    assert.deepEqual(image.groups?.slice(1).map((group) => !group.open), [true, true], "Display and Placement folded");
     assert.deepEqual(ownParts(list), []);
     const threshold = list.sections.flatMap((section) => section.rows).filter((row) => row.part === "graph" || row.part === "list").map((row) => row.part);
     assert.deepEqual(threshold.filter((part) => part === "graph"), ["graph"], "the histogram is a graph part");

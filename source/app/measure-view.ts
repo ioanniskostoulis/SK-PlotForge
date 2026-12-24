@@ -77,7 +77,7 @@ export class MeasurePane {
   private readonly takes = readValue("Takes");
   private readonly phases = readValue("Rows");
   private readonly limit = createCheckbox({ label: "Limit to threshold", checked: false, disabled: false,
-    tip: "Take the grey statistics over the phase's pixels of the region only, not all of its pixels.", onChange: (on) => this.host.setImageSetting("limitToThreshold", on) });
+    tip: "Grey statistics over only those region pixels that belong to the phase.", onChange: (on) => this.host.setImageSetting("limitToThreshold", on) });
   private readonly addPoint = button("Add point", "button", [2, 1], () => this.host.addDensityPoint());
   private readonly removePoint = button("Remove last", "button", [2, 2], () => {
     const standard = this.image?.density;
@@ -118,8 +118,8 @@ export class MeasurePane {
         kind: "list", title: "Regions", note: NO_IMAGE, readout: this.count, items: [],
         menu: (id) => (this.regions ? regionMenu(id, this.regions) : []), onSelect: (id) => this.host.selectRoi(id),
         actions: [
-          { id: "remove", label: "Remove", tip: "Remove the selected region; the image is unchanged.", run: () => { if (this.current) this.host.removeRoi(this.current.id); } },
-          { id: "crop", label: "Crop to region", tip: "Add a Crop step to the region's bounding box; the regions move with it.", run: () => { if (this.current) this.host.cropToRegion(this.current.id); } },
+          { id: "remove", label: "Remove", tip: "Remove the selected region. The image is unchanged.", run: () => { if (this.current) this.host.removeRoi(this.current.id); } },
+          { id: "crop", label: "Crop to region", tip: "Add a Crop step to the box of the region. The regions move with it.", run: () => { if (this.current) this.host.cropToRegion(this.current.id); } },
         ],
       }],
     };
@@ -160,7 +160,7 @@ export class MeasurePane {
     const settings = image ? effective(BUILT_IN_IMAGE, this.host.appImageSettings(), image.settings) : null;
     const measurements = settings?.measurements ?? [];
     this.takes.set(image ? `${measurements.length} measurement${measurements.length === 1 ? "" : "s"}` : "None");
-    setTip(r.takes.control, `${measurements.map((key) => MEASURE_LABELS[key]).join(", ") || "Nothing"}. Choose them with Measurements in the Results tab.`);
+    setTip(r.takes.control, `Measurements taken (${measurements.map((key) => MEASURE_LABELS[key]).join(", ") || "Nothing"}). The Results tab sets them.`);
     on(r.takes, !!image);
     const phases = image ? stepPhases(image.steps).length : 0;
     this.phases.set(phases ? "One per phase and region" : "One per region");
@@ -175,7 +175,7 @@ export class MeasurePane {
     setTip(this.addPoint, roi && roi.type !== "line" ? `Add a point with the mean grey value of ${roi.name}; then type its known optical density.`
       : "Add a point with the mean grey value of the selected region (or of the image); then type its known optical density.");
     setButtonState(this.removePoint, { disabled: !density || !standard?.points.length, busy: null });
-    setTip(this.removePoint, "Remove the last point; removing the only one removes the standard.");
+    setTip(this.removePoint, "Remove the last point. Removing the only point removes the standard.");
     on(r.actions, density);
     this.drawDensity(density ? standard! : undefined);
     for (const row of [r.equation, r.rSquared, r.greyRange, r.fit, ...this.pointRows]) on(row, density);
@@ -213,27 +213,27 @@ export class MeasurePane {
     if (!standard) {
       this.equation.set("None"); this.rSquared.set("None"); this.greyRange.set("None");
       this.drawPoints([], false);
-      setTip(this.rows.equation.control, "Without a standard, optical density is log10(M / v), M the depth's maximum: uncalibrated.");
+      setTip(this.rows.equation.control, "Optical density is uncalibrated, log10(M / v), with M the maximum of the depth.");
       return;
     }
     const problem = densityProblem(standard);
     if (problem) {
       this.equation.set("Not enough points"); this.rSquared.set("None"); this.greyRange.set("None");
-      setTip(this.rows.equation.control, `${problem} Until then, optical density stays uncalibrated.`);
+      setTip(this.rows.equation.control, `Optical density stays uncalibrated. ${problem}`);
     } else {
       const fitted = fitDensity(standard);
       const [a, b, c] = fitted.coefficients;
       const written = (value: number) => numberText(formatMeasure(value));
       const term = (k: number, text: string) => ` ${k < 0 ? "−" : "+"} ${written(Math.abs(k))}${text}`;
       this.equation.set(`${written(a)}${term(b, " v")}${c === undefined ? "" : term(c, " v²")}`);
-      setTip(this.rows.equation.control, `${describeFit(fitted, standard.points.length, written)}. Grey values outside the standard's range are extrapolated.`);
+      setTip(this.rows.equation.control, `Grey values outside the standard are extrapolated. ${describeFit(fitted, standard.points.length, written)}.`);
       this.rSquared.set(written(fitted.rSquared));
       setTip(this.rows.rSquared.control, "1 − residual over total sum of squares of the standard's points.");
       this.greyRange.set(`${written(fitted.low)} to ${written(fitted.high)}`);
-      setTip(this.rows.greyRange.control, "The grey values the standard covers; outside them the fit is extrapolated.");
+      setTip(this.rows.greyRange.control, "The grey values the standard covers. Outside them the fit is extrapolated.");
     }
     setDropDownValue(this.fit, standard.fit);
-    setTip(this.fit, "Least squares of OD against the grey value: linear needs 2 grey values, quadratic 3.");
+    setTip(this.fit, "Least squares of OD on grey value. A linear fit needs 2 values, quadratic 3.");
     this.drawPoints(standard.points, true, standard);
   }
   /** The section's rows with a field for each point of the standard, drawn again only when the points change. */
@@ -248,7 +248,7 @@ export class MeasurePane {
       label: `Point ${index + 1}`, disabled: !enabled,
       control: createTextField({
         label: `Point ${index + 1}`, type: "text", value: `${ungrouped(point.grey)} ${ungrouped(point.od)}`, width: "fill", disabled: false,
-        tip: "A grey value of the standard and its known optical density, separated by a space.",
+        tip: "A grey value of the standard and its optical density, separated by a space.",
         validate: (text) => { const parts = readNumbers(text); return parts.length === 2 && parts.every(Number.isFinite) && parts[0] >= 0; },
         onCommit: (text) => {
           const [grey, od] = readNumbers(String(text));

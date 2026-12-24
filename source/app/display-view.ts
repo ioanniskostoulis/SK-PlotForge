@@ -54,10 +54,10 @@ export function displayRows(options: DisplayViewOptions): RowPart[] {
       if (!range) { options.report("The image has one value, so it has no range to stretch."); return; }
       apply({ ...display, ...range });
     } },
-    { label: "Reset", disabled: !options.display, tip: "Draw the image plainly: Grays over its whole depth.", onClick: () => options.set(undefined) },
+    { label: "Reset", disabled: !options.display, tip: "Draw the image plainly, in Grays over its whole depth.", onClick: () => options.set(undefined) },
   ], "group")];
   if (working.channels === 1) {
-    rows.push(selectRow("Lookup table", Object.entries(LUT_LABELS) as [LutName, string][], display.lut, (lut) => apply({ ...display, lut }), { tip: "The colours grey values are drawn in; display only." }));
+    rows.push(selectRow("Lookup table", Object.entries(LUT_LABELS) as [LutName, string][], display.lut, (lut) => apply({ ...display, lut }), { tip: "The colours grey values are drawn in, for display only." }));
     if (display.lut === "custom") {
       // The field's border is red while the text is not two to five colours; only valid text is applied.
       rows.push({

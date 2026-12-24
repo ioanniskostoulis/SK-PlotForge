@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.1
+
+- On forge-shell 2.9.13. **Settings › Inspector** offers tree guide styles, and every inspector group now starts folded.
+- Tooltips are reworded to one formal style.
+- The title, name, unit, legend name and annotation text fields show maths as LaTeX.
+
 ## 2.4.0
 
 - On forge-shell 2.9.11. **Settings › Inspector** sets the inspector's side and width, and Settings' pages are in three groups. The inspector and the bottom panel slide in and out as drawers, and the inspector keeps its place when it redraws, folds a section or shows another part. Cmd+I shows or hides the inspector from inside an editor too.

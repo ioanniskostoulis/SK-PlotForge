@@ -4261,11 +4261,11 @@ const DEFAULT_SETTINGS: DefaultSetting[] = [
     value: () => imageDefaults().greyMethod, set: (next) => setImageDefault("greyMethod", next as ImageSettings["greyMethod"]), fallback: BUILT_IN_IMAGE.greyMethod },
   { word: "threshold", section: "Images › New work", label: "Threshold method", tip: "The method a new phase starts with.", choices: () => labelled(THRESHOLD_MODE_LABELS),
     value: () => imageDefaults().thresholdMode, set: (next) => setImageDefault("thresholdMode", next as ImageSettings["thresholdMode"]), fallback: BUILT_IN_IMAGE.thresholdMode },
-  { word: "phase-colour", section: "Images › New work", label: "First phase colour", tip: "The colour of an image's first phase; later phases take the next free colour.", choices: () => labelled(MASK_COLOUR_LABELS),
+  { word: "phase-colour", section: "Images › New work", label: "First phase colour", tip: "The colour of the first phase of an image. Later phases take free colours.", choices: () => labelled(MASK_COLOUR_LABELS),
     value: () => imageDefaults().maskColour, set: (next) => setImageDefault("maskColour", next as ImageSettings["maskColour"]), fallback: BUILT_IN_IMAGE.maskColour },
-  { word: "plot-scale", section: "Plots › Size", label: "Scale with plot size", tip: "Grow and shrink a plot's text, lines, markers, error bar caps and spacing together with the plot, from its default 480 × 320. Off, they keep their sizes in points at every plot size, as a journal figure's, and only the plot area grows.",
+  { word: "plot-scale", section: "Plots › Size", label: "Scale with plot size", tip: "Whether a plot is scaled as a whole when resized, text and lines included.",
     choices: () => [["on", "On"], ["off", "Off"]], value: () => (plotText().sizing === "scaled" ? "on" : "off"), set: (next) => setPlotTextDefault({ sizing: next === "on" ? "scaled" : "fixed" }), fallback: BUILT_IN_PLOT_TEXT.sizing === "scaled" ? "on" : "off" },
-  { word: "shadows", section: "General › Work surface", label: "Object shadows", tip: "Images, worksheets and plots cast a soft shadow on the work surface, as a menu does. Never drawn into an export.", choices: () => [["on", "On"], ["off", "Off"]],
+  { word: "shadows", section: "General › Work surface", label: "Object shadows", tip: "A soft shadow under images, worksheets and plots, left out of exports.", choices: () => [["on", "On"], ["off", "Off"]],
     value: () => (settings.objectShadows ? "on" : "off"), set: (next) => store.updateSettings({ objectShadows: next === "on" }), fallback: APP_SETTINGS.defaults.objectShadows ? "on" : "off" },
 ];
 
@@ -4291,7 +4291,7 @@ function imagesSections(): SettingsSectionDefinition[] {
   return [
     { name: "New work", items: ["grey", "threshold", "phase-colour"].map(defaultItem) },
     { name: "Results", items: [
-      { type: "choice", id: "decimals", name: "Decimal places", tip: "Decimal places of the Results pane's numbers; Automatic shows four significant digits. The CSV keeps every digit.", options: DECIMALS, shape: { kind: "natural" },
+      { type: "choice", id: "decimals", name: "Decimal places", tip: "The decimals of the Results pane numbers. Automatic shows four digits.", options: DECIMALS, shape: { kind: "natural" },
         value: () => { const places = imageDefaults().decimals; return places === null ? "auto" : String(places); }, set: (next) => setImageDefault("decimals", next === "auto" ? null : Number(next)),
         command: (next) => `measure decimals ${next}`, default: BUILT_IN_IMAGE.decimals === null ? "auto" : String(BUILT_IN_IMAGE.decimals) },
     ] },

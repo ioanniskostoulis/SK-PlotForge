@@ -73,7 +73,7 @@ export function imageExportSections(host: ImageExportHost): SettingsSection[] {
   };
   return [
     ...figureOptionSections({ ...host.figure, key: "image", picture: true }),
-    { title: "Picture", rows: [{ kind: "check", key: "overlays", label: "Show overlays", tip: "Draw the phases, region outlines, texts and arrows into the picture; a picture with overlays is 8-bit RGB.",
+    { title: "Picture", rows: [{ kind: "check", key: "overlays", label: "Show overlays", tip: "Whether the overlays are shown, such as outlines and arrows, in 8 bit RGB.",
       value: () => now().includeOverlays, set: (on) => host.change("includeOverlays", on), default: host.defaults.includeOverlays }] },
     { title: "Calibration bar", rows: [
       choice("scaleBar", "bar", "Position", "The corner the bar is drawn into, or None; a picture with a bar is 8-bit RGB.", labelled(SCALE_BAR_LABELS), { kind: "fixed", lead: ["none"] }),
@@ -107,7 +107,7 @@ const shortNumber = (value: number): number => Number(value.toPrecision(6));
  */
 export function calibrationSettings(host: CalibrationSettingsHost): SettingItemDefinition[] {
   const current = host.calibration();
-  const items: SettingItemDefinition[] = [{ type: "choice", id: "calibration", name: "Calibration", tip: "The calibration of images that neither have their own nor follow a document's default.",
+  const items: SettingItemDefinition[] = [{ type: "choice", id: "calibration", name: "Calibration", tip: "The calibration of images with none of their own and no document default.",
     default: "pixels", command: null, options: [{ id: "pixels", name: "Pixels" }, { id: "known", name: "Known length" }, { id: "scale", name: "Scale" }], shape: { kind: "fixed" },
     value: () => host.calibration()?.mode ?? "pixels", set: (choice) => host.apply(choice === "pixels" ? null : startCalibration(choice as "known" | "scale", host.calibration())) }];
   if (!current) return items;
@@ -119,7 +119,7 @@ export function calibrationSettings(host: CalibrationSettingsHost): SettingItemD
     default: 1, min: 0, max, command: null, value: () => shortNumber(live()[key]), set: (value) => change({ [key]: value }) });
   // The row keeps the unit it was drawn with; a unit typed since is converted to it, and shown as typed.
   const unit: LengthUnit = current.unit;
-  const length = (name: string, tip: string): SettingItemDefinition => ({ type: "number", id: "calibration-length", name, tip: `${tip} Type a unit to change it: nm, µm, mm, cm, m or in.`,
+  const length = (name: string, tip: string): SettingItemDefinition => ({ type: "number", id: "calibration-length", name, tip: `The length may take another unit. ${tip}`,
     default: 1, min: 0, max: 1e9, command: null, unit, units: LENGTH_UNITS,
     shownIn: () => (live().unit === unit ? null : live().unit),
     value: () => { const { realLength, unit: from } = live(); return shortNumber(from === unit ? realLength : convertQuantity(realLength, from, unit)); },
@@ -146,7 +146,7 @@ export interface PlotStyleHost {
 export function newPlotStyleItem(host: PlotStyleHost): SettingItemDefinition {
   const quoted = (name: string) => (/\s/.test(name) ? `"${name}"` : name);
   return {
-    type: "choice", id: "new-plot-style", name: "Style", tip: "The look a new plot takes: the default, or a template saved from a plot (its size, axes, legend and series styles).",
+    type: "choice", id: "new-plot-style", name: "Style", tip: "The look of a new plot, the default or a template saved from a plot.",
     default: "", ownNames: true, shape: { kind: "names" }, options: () => [...host.templates().map((name) => ({ id: name, name })), { id: "", name: "Default" }],
     value: () => { const name = host.chosen(); return name && host.templates().includes(name) ? name : ""; },
     set: (next) => { host.choose(next || null); }, command: (next) => `plot template default ${next ? quoted(next) : "none"}`,

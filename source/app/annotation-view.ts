@@ -65,7 +65,7 @@ function pointRows(host: AnnotationRowsHost, key: PointKey): RowPart[] {
   return (["x", "y"] as const).flatMap((axis): RowPart[] => {
     const name = axis.toUpperCase(), holds = points.map((point) => ("data" in point[axis] ? "data" : "frame")), hold = shared<string>(holds);
     const rows: RowPart[] = [selectRow<string>(`${name} held to`, [["data", "Data"], ["frame", "Frame"]], hold ?? MIXED, (next) => { if (next !== MIXED) change((point) => holdPoint(point, axis, next as "data" | "frame", host.frame)); },
-      { tip: `Data follows the ${axis === "x" ? "X" : "Y"} axis when its range changes; Frame keeps the place in the plot. Switching leaves it where it is.` })];
+      { tip: `Data follows the ${axis === "x" ? "X" : "Y"} axis when its range changes. Frame stays put.` })];
     if (!hold) return rows;
     const set = (anchor: Anchor) => change((point) => ({ ...point, [axis]: anchor }));
     if (hold === "frame") {
@@ -91,7 +91,7 @@ function textRows(host: AnnotationRowsHost, texts: readonly TextAnnotation[]): R
   return [
     ...(words === undefined ? [readRow("Text", MIXED, "The texts chosen differ; choose one to change its words.")]
       : lines.map((line, index) => textValueRow(lines.length === 1 ? "Text" : `Line ${index + 1}`, line || "None", (next) => (next || lines.length > 1 ? null : "Enter some text, or delete the annotation."),
-        (next) => edit((item) => ({ ...item, text: item.text.split("\n").map((each, at) => (at === index ? next : each)).join("\n") })), host.report, { tip, editText: line }))),
+        (next) => edit((item) => ({ ...item, text: item.text.split("\n").map((each, at) => (at === index ? next : each)).join("\n") })), host.report, { tip, math: true, editText: line }))),
     numberRow("Size", shared(texts.map((item) => item.size)), unit, host.picture ? "The text's size in pixels of the image; empty follows the size of the image." : "The text's size in points; empty takes the size of the plot's other text.", (next) => edit((item) => ({ ...item, size: next })),
       { automatic: `Auto (${host.picture?.size ?? PLOT_STYLE.textPt} ${unit})`, problem: (next) => (next > 0 && next <= most ? null : `Invalid size. Enter a number of ${host.picture ? "pixels" : "points"} above 0, at most ${most}.`), report: host.report }),
     numberRow("Angle", shared(texts.map((item) => item.angle)), "°", "The text's turn, counter-clockwise; drag its lever, with Shift in steps of 15°.", (next) => { if (next !== null) edit((item) => ({ ...item, angle: normalAngle(next) || 0 })); }),
@@ -111,7 +111,7 @@ export function annotationSettings(host: AnnotationRowsHost): { rows: RowPart[];
   const automatic = host.picture ? { label: "Edged white", colour: PICTURE_INK.fill } : { label: "Plot ink", colour: PLOT_STYLE.ink };
   const kind = shared(items.map((item) => item.kind)), several = items.length > 1;
   const rows: RowPart[] = [lines.length === items.length
-    ? selectRow<string>("Kind", [["arrow", ANNOTATION_NAMES.arrow], ["line", ANNOTATION_NAMES.line]], kind ?? MIXED, (next) => { if (next !== MIXED) host.edit((item) => (item.kind === "text" ? item : asKind(item, next as LineAnnotation["kind"]))); }, { tip: "An arrow starts with a head at its end; either may have any line ends." })
+    ? selectRow<string>("Kind", [["arrow", ANNOTATION_NAMES.arrow], ["line", ANNOTATION_NAMES.line]], kind ?? MIXED, (next) => { if (next !== MIXED) host.edit((item) => (item.kind === "text" ? item : asKind(item, next as LineAnnotation["kind"]))); }, { tip: "An arrow starts with a head at its end. Either end may take any line end." })
     : readRow("Kind", kind ? ANNOTATION_NAMES[kind] : MIXED)];
   if (!lines.length) rows.push(...textRows(host, texts));
   // The line style has its own colour; texts, and texts with lines, take a colour row.
@@ -121,7 +121,7 @@ export function annotationSettings(host: AnnotationRowsHost): { rows: RowPart[];
       label: "Colour", palette: host.palette, index: 0, count: 1, colour: colours[0], used: host.used, custom: true, automatic,
       onChange: (colour) => host.edit((item) => (item.kind === "text" ? { ...item, colour } : { ...item, style: { ...item.style, colour } })),
     }));
-    return { rows, groups: lines.length ? [] : [{ key: "annotation-place", title: "Placement", folded: true, rows: pointRows(host, "at") }] };
+    return { rows, groups: lines.length ? [] : [{ key: "annotation-place", title: "Placement", rows: pointRows(host, "at") }] };
   }
   const shown = lines[0].style, differ = several && shared(lines.map((item) => item.style)) === undefined;
   const style: RowPart = {
@@ -135,7 +135,7 @@ export function annotationSettings(host: AnnotationRowsHost): { rows: RowPart[];
       },
     },
   };
-  return { rows, groups: [{ key: "annotation-line", title: "Look", rows: [style] }, { key: "annotation-from", title: "Start point", folded: true, rows: pointRows(host, "from") }, { key: "annotation-to", title: "End point", folded: true, rows: pointRows(host, "to") }] };
+  return { rows, groups: [{ key: "annotation-line", title: "Look", rows: [style] }, { key: "annotation-from", title: "Start point", rows: pointRows(host, "from") }, { key: "annotation-to", title: "End point", rows: pointRows(host, "to") }] };
 }
 
 export interface AnnotationMenuHost extends Pick<AnnotationRowsHost, "items" | "picture" | "palette" | "edit"> {

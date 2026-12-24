@@ -447,7 +447,7 @@ export function dataSections(host: DataSectionsHost, link: ProjectData, others: 
       readRow("Columns", loaded ? numberText(loaded.table.columns.length) : "—"),
       readRow("File size", numberText(host.fileSize(link.source.bytes)))],
     groups: [{
-      key: "placement", title: "Placement", folded: true,
+      key: "placement", title: "Placement",
       rows: placementRows({ noun: "the worksheet", box: link, min: { width: SHEET.minWidth, height: SHEET.minHeight }, apply: (key, value) => host.place(link.id, { [key]: value }) }),
     }],
   }, readingSection(host, link, state)];
@@ -481,7 +481,7 @@ function readingSection(host: DataSectionsHost, link: ProjectData, state: DataSt
     rows.push(textValueRow("Range", read.range ?? "All",
       (next) => { try { parseRangeInput(next); return null; } catch (error) { return (error as Error).message; } },
       (next) => host.setRead(link.id, { range: parseRangeInput(next) }), (message) => host.report(message, "error"),
-      { tip: "The cells to read, as B2:F40; empty reads every used cell.", editText: read.range ?? "" }));
+      { tip: "The cells to read, such as B2:F40. Empty reads every used cell.", editText: read.range ?? "" }));
   } else {
     const delimiter = read.delimiter ?? loaded?.delimiter ?? null;
     rows.push(selectRow<"auto" | Delimiter>("Delimiter",
@@ -495,7 +495,7 @@ function readingSection(host: DataSectionsHost, link: ProjectData, state: DataSt
   // The file is shown as it is: no row is a header. An older document that had one, set or guessed, can be read as it is.
   if (read.header !== false) {
     rows.push(selectRow<"keep" | "no">("Header", [["keep", read.header === null ? "Guessed" : "First row"], ["no", "None (as it is)"]], "keep", (next) => { if (next === "no") host.setRead(link.id, { header: false }); },
-      { tip: "This document is from before files were shown as they are. None shows the file as it is: columns by letter, every row a row." }));
+      { tip: "This document predates plain display of files. None shows the file as it is." }));
   }
   rows.push(numberValueRow("Skip rows", read.skipRows, null, (next) => (Number.isInteger(next) && next >= 0 ? null : "Enter a whole number of rows, 0 or more."),
     (next) => host.setRead(link.id, { skipRows: next }), (message) => host.report(message, "error"), "Rows to leave out at the top; blank rows at the top hold nothing and are left out."));

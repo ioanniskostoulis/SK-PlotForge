@@ -65,7 +65,7 @@ export function breakSettings(host: BreakRowsHost): GroupPart {
         return Number.isFinite(read) && read >= BREAK_GAP.least && read <= BREAK_GAP.most ? null : `Invalid gap. Enter a number from ${numberText(BREAK_GAP.least)} to ${numberText(BREAK_GAP.most)} per cent of the axis.`;
       }, (text) => set(index, { gap: readNumber(text.replace(/%\s*$/, "").trim()) }), report, { tip: "The length the break takes on the axis, in per cent of the axis.", editText: numberText(item.gap) }),
       selectRow<AxisBreak["data"]>("Data inside", [["hidden", "Hidden"], ["squeezed", "Squeezed"]], item.data, (data) => set(index, { data }),
-        { tip: "Hidden leaves the data out, and lines stop at the break; Squeezed draws it in the gap, in grey or a colour." }),
+        { tip: "Hidden leaves data out at the break. Squeezed draws it in the gap." }),
       ...(squeezed ? [dataColourRow("The colour the squeezed data is drawn in; Automatic is grey.", {
         label: "Colour", palette: host.palette, index: 0, count: 1, colour: item.colour, used: host.used, custom: true, automatic: { label: "Grey", colour: "#9a9a9a" },
         onChange: (colour) => set(index, { colour }),
@@ -75,7 +75,7 @@ export function breakSettings(host: BreakRowsHost): GroupPart {
         const read = readNumber(text);
         return Number.isFinite(read) && read > 0 ? null : formatReason(text) ?? "Invalid step. Enter a number above 0, or leave it empty for a round one.";
       }, (text) => set(index, { step: text.trim() ? readNumber(text) : null }), report,
-      { tip: "The distance between major ticks after the break; empty picks a round step for that side, or the axis' Step when it is typed.", editText: item.step === null ? "" : numberText(item.step) }),
+      { tip: "The major tick step after the break. Empty picks a round step or the axis step.", editText: item.step === null ? "" : numberText(item.step) }),
       buttonRow([
         { label: "Up", disabled: index === 0, tip: "Move the break up the list.", onClick: () => host.edit((list) => { const next = [...list]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; }) },
         { label: "Down", disabled: index === breaks.length - 1, tip: "Move the break down the list.", onClick: () => host.edit((list) => { const next = [...list]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return next; }) },
@@ -86,5 +86,5 @@ export function breakSettings(host: BreakRowsHost): GroupPart {
   const adding = buttonRow([{ label: "Add break", disabled: !add || full,
     tip: full ? `The axis has ${BREAKS_SHOWN} breaks, the most offered here.` : add ? "Leave a stretch of the axis out, or squeeze it, with a mark on the frame." : "The axis has no room for another break.",
     onClick: () => { if (add) host.edit((list) => [...list, add]); } }]);
-  return { key: "axis-breaks", title: "Breaks", folded: true, rows: [adding, ...each.flat()] };
+  return { key: "axis-breaks", title: "Breaks", rows: [adding, ...each.flat()] };
 }

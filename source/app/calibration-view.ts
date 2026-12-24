@@ -82,7 +82,7 @@ export function calibrationRows(options: CalibrationViewOptions): RowPart[] {
   // Use selected line is the section's action only while a line is selected; drawing one is the Line tool's.
   if (target === "image" && options.useLine && options.selectedLine) {
     const line = options.selectedLine;
-    rows.push(buttonRow([{ label: "Use selected line", tip: `Take the pixel length from ${line.name}, then enter its real length; the scale follows the line.`, onClick: () => options.useLine!(line.id) }]));
+    rows.push(buttonRow([{ label: "Use selected line", tip: `Take the pixel length of ${line.name}. The real length is entered next.`, onClick: () => options.useLine!(line.id) }]));
   }
   rows.push(selectRow("Calibration", choices.map((value): [CalibrationChoice, string] => [value, CHOICE_LABELS[value]]), choice, (next) => {
     const current = own && own !== "pixels" ? own : options.documentDefault;
