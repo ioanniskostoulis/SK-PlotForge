@@ -1,14 +1,19 @@
 # Changelog
 
-## Unreleased
+## 2.4.0
 
+- On forge-shell 2.9.11. **Settings › Inspector** sets the inspector's side and width, and Settings' pages are in three groups. The inspector and the bottom panel slide in and out as drawers, and the inspector keeps its place when it redraws, folds a section or shows another part. Cmd+I shows or hides the inspector from inside an editor too.
+- A new plot exports as a PNG at 600 dpi (High), the shell's default; a plot that set its own resolution keeps it.
+- A plot's **Title** properties have **Show title**, followed on the plot and in an export; an exported plot with no title has none, and the export window opens with the plot's own Show title and its typed title in grey.
+- A shaded area's **Label** takes LaTeX mathematics between `$` signs, and its tip says so.
+- Pointing at an axis lights it whole: its line, ticks, numbers and title. A plot's axes are listed Top X, Bottom X, Left Y, Right Y in the inspector and the plot info.
 - Choosing a plot's part in the inspector's list (Title, Legend, an axis, a series) keeps the list where it is; the inspector no longer jumps to a scroll position it remembered from before.
 - An inspector section opens and closes with the shell's fold motion again, as in the other Forge apps; saving which sections are open no longer redraws the whole inspector.
 - A plot's shaded areas can be selected together in the inspector's parts list (Shift-click a range, Cmd-click one more) and removed together with Delete or **Remove parts**, in one undo step; an image's annotations are selected and removed the same way.
 - The calibration bar's **Position** reads **Top left**, **Top right**, **Bottom left**, **Bottom right**, in that order; a position saved with the former words (Lower right) is read as the new one.
 - The inspector's **Placement** group starts folded for a worksheet and for several selected objects too, as it already did for an image, a plot and an annotation.
 - A shaded area's value or formula is typed in a boxed field labelled **Value**, **Date** or **Formula** under its edge, in place of the in-place `Y =` and `X =` readouts; the border is red while the text is not one.
-- On forge-shell 2.9.4. The plots' fonts are in **Settings › General › Figures**. **Settings › Export** holds the file every export starts from (**Default format**, **Resolution**, **JPEG quality**) and **If the file exists**; there is no Export page of PlotForge's own.
+- The plots' fonts are in **Settings › General › Figures**. **Settings › Export** holds the file every export starts from (**Default format**, **Resolution**, **JPEG quality**) and **If the file exists**; there is no Export page of PlotForge's own.
 - Each document keeps the options set in its export windows, saved in the file, over Settings › Export: a plot's look in an export (title and text sizes, margin, background, border) is that document's, and the plots on the work surface take the document's text sizes. The export window no longer remembers the last export's options.
 - An exported plot's title is, unless one is typed, the plot's own title or else its name; exporting one plot, the empty **Title** field shows it.
 - In the image export window, the calibration bar's **Length** is a number in the image's unit, **Auto** by default; a length typed in another unit, such as 0.05 mm, is converted. **Size** is now **Bar size**.
