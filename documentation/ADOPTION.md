@@ -1,6 +1,6 @@
-# PlotForge adoption inventory (forge-shell 2.8.6)
+# PlotForge adoption inventory
 
-What PlotForge still reads or draws itself, written from the code (OPEN-173). Everything not listed here is the shell's:
+What PlotForge still reads or draws itself, written from the code. Everything not listed here is the shell's:
 the frame (createApp), menus, toolbar, Terminal, Inspector rows, console panes, graphs, tables, lists, dialogs, Settings,
 status bar drawing, Messages, Help and About, documents (autosave, recovery, close guard, Open recent) and export files.
 A card that takes a line over deletes the app's code and the line.

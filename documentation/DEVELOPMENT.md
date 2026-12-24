@@ -10,7 +10,7 @@ PlotForge follows the shell's `PROJECT-STRUCTURE.md`. The code layout, the data 
 
 | Command | Purpose |
 |---|---|
-| `npm install` | Installs the dependencies; `npm run prepare` (`scripts/install-hooks.mjs`) removes the old version hook |
+| `npm install` | Installs the dependencies |
 | `npm run build` | Builds the interface, main process, preload and engine into `build/` |
 | `npm start` | Builds and runs the desktop application |
 | `npm run web` | Serves the browser preview on `http://127.0.0.1:4278/` |

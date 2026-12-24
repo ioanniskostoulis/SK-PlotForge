@@ -42,8 +42,6 @@ export const ANNOTATION_TOOLS: readonly { type: AnnotationTool; label: string; k
   .map((type) => ({ type, label: CANVAS_TOOLS[type].label, key: CANVAS_TOOLS[type].key, icon: CANVAS_TOOL_ICONS[type] }));
 /** The shell's canvas tools PlotForge has, all nine: their letters go to nothing else (`toolKeyProblems`). */
 export const PLOT_CANVAS_TOOLS = ["select", "crop", "rectangle", "ellipse", "polygon", "freehand", "line", "arrow", "text"] as const satisfies readonly CanvasTool[];
-export const CROP_ICON = CANVAS_TOOL_ICONS.crop;
-export const SELECT_ICON = CANVAS_TOOL_ICONS.select;
 export const CROP_LABEL = "Crop";
 export const CROP_MODE_OBJECT = "crop area";
 
