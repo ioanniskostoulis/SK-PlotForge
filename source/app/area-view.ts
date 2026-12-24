@@ -117,7 +117,7 @@ export function areaSettings(host: AreaRowsHost): { rows: RowPart[]; groups: Gro
   ];
   const named = area.label.trim() || areaName(area.id, plot.areas ?? []);
   const words: RowPart[] = [
-    textValueRow("Label", area.label || "None", () => null, (label) => set({ label, ...(label ? {} : { labelAt: null }) }), report, { tip: "A text in the area, which clears the hatching behind it; text between $ signs is set as mathematics. Drag it on the plot to place it.", editText: area.label }),
+    textValueRow("Label", area.label || "None", () => null, (label) => set({ label, ...(label ? {} : { labelAt: null }) }), report, { tip: "A text in the area, which clears the hatching behind it. Drag it on the plot to place it.", editText: area.label, math: true }),
     ...(area.labelAt ? [buttonRow([{ label: "Centre label", tip: "Put the label back in the middle of the area, where it follows it.", onClick: () => set({ labelAt: null }) }], "group")] : []),
     checkRow("Show in legend", area.legend, (legend) => set({ legend }), { disabled: !plot.legend, tip: plot.legend ? "Give the area a row in the legend, with a sample of it." : "The legend is hidden; show it in the Legend's properties." }),
     ...(area.legend ? [textValueRow("Legend name", area.name ?? named, () => null, (next) => set({ name: next && next !== named ? next : null }), report, { tip: "The area's name in the legend; empty takes its label.", editText: area.name ?? "" })] : []),

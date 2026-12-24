@@ -110,16 +110,16 @@ test("a PNG export records its resolution in a pHYs chunk after IHDR; a JPEG in 
   assert.equal(jpeg[13], 0, "the input is not changed");
 });
 
-test("a plot exports as a 300 dpi PNG unless set; a set format and resolution are saved", () => {
+test("a plot exports as a 600 dpi PNG unless set; a set format and resolution are saved", () => {
   const plot = plotOf();
-  assert.deepEqual([plot.exportFormat, plot.exportDpi], ["png", 300]);
+  assert.deepEqual([plot.exportFormat, plot.exportDpi], ["png", 600]);
   const project = emptyProject();
   project.plots.push(plot);
   assert.ok(!("exportFormat" in JSON.parse(serializeProject(project, "/lab/a.pfg")).plots[0]));
   plot.exportFormat = "svg";
-  plot.exportDpi = 600;
+  plot.exportDpi = 300;
   const text = serializeProject(project, "/lab/a.pfg");
-  assert.deepEqual([JSON.parse(text).plots[0].exportFormat, JSON.parse(text).plots[0].exportDpi], ["svg", 600]);
+  assert.deepEqual([JSON.parse(text).plots[0].exportFormat, JSON.parse(text).plots[0].exportDpi], ["svg", 300]);
   assert.deepEqual(parseProject(text, "/lab/a.pfg").plots[0], plot);
   const bad = JSON.parse(text);
   bad.plots[0].exportDpi = 5;

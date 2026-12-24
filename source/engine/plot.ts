@@ -13,6 +13,7 @@ import { axisLinkRecord, linkMap, parseAxisLink, type AxisLink } from "./axis-li
 import { DEFAULT_DATA_PALETTE, dataColour } from "forge-shell/app/colour-palettes";
 import { fitRecord, parseFits, parseFreePlace, type FreePlace, type SeriesFit } from "./fits";
 import { FIGURE_MM, FIGURE_STYLE, layoutGraph } from "forge-shell/app/figure-style";
+import { FIGURE_DEFAULTS } from "forge-shell/app/export-settings";
 import { fontFamily } from "forge-shell/app/font-choice";
 import type { MeasureText, TextInk } from "forge-shell/app/text-math";
 import { formatNumber, NOTATIONS, DECIMALS_MAX, type NumberFormat } from "forge-shell/app/number-format";
@@ -389,8 +390,8 @@ export const LEGEND_BACKS: Record<LegendBack, string> = { white: "White", none: 
 export type PlotExportFormat = "svg" | "png" | "jpeg";
 export const PLOT_EXPORT_FORMATS: readonly PlotExportFormat[] = ["png", "jpeg", "svg"];
 export const PLOT_EXPORT_NAMES: Record<PlotExportFormat, string> = { png: "PNG", jpeg: "JPEG", svg: "SVG" };
-/** A new plot exports as a PNG at 300 dpi, the resolution journals and reports print at. */
-export const PLOT_EXPORT_DEFAULT = { format: "png" as PlotExportFormat, dpi: 300 };
+/** A new plot exports as a PNG at the shell's default figure resolution (High, 600 dpi). */
+export const PLOT_EXPORT_DEFAULT = { format: "png" as PlotExportFormat, dpi: FIGURE_DEFAULTS.dpi };
 
 /** A new plot is 5 × 3⅓ inches, near Excel's default chart; it is never smaller than this. */
 export const PLOT_SIZE = { width: 480, height: 320, minWidth: 192, minHeight: 128 };
