@@ -1,6 +1,6 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // Electron preload: exposes `window.forge`, the shell's desktop bridge, and `window.plotforge`, PlotForge's own calls
-// (reading images and data files, the Open and Import dialogs, copying an image).
+// (reading images and data files, the Open dialog, copying an image).
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { createDesktopBridge, type ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { createSharedSettingsFile, sharedSettingsPath } from "forge-shell/desktop/shared-settings-file";
@@ -18,7 +18,6 @@ const plotforge: PlotForgeBridge = {
   readData: (path) => ipcRenderer.invoke(CHANNELS.readData, path) as Promise<Uint8Array>,
   readDocument: (path) => ipcRenderer.invoke(CHANNELS.readDocument, path) as Promise<string>,
   openDialog: () => ipcRenderer.invoke(CHANNELS.openDialog) as Promise<ChosenFile[]>,
-  importDialog: () => ipcRenderer.invoke(CHANNELS.importDialog) as Promise<string[]>,
   copyImage: (bytes) => ipcRenderer.invoke(CHANNELS.copyImage, bytes) as Promise<void>,
 };
 

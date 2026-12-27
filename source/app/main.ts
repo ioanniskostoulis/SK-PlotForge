@@ -48,7 +48,7 @@ import { createEyedropper, EYEDROPPER_ID } from "forge-shell/app/eyedropper";
 import { installWorkspaceKeys } from "forge-shell/app/workspace-keys";
 import type { PlotForgeBridge } from "../desktop/plotforge-bridge";
 import {
-  basename, crc32, dirname, IMAGE_EXTENSIONS, isImagePath, maxValue, newProjectImage, newStep, parseProject, pixelAt, placeNew, PROJECT_EXTENSION, resultSize,
+  basename, crc32, dirname, DATA_EXTENSIONS, IMAGE_EXTENSIONS, isImagePath, maxValue, newProjectImage, newStep, parseProject, pixelAt, placeNew, PROJECT_EXTENSION, resultSize,
   serializeProject, stem, traceShapes, workingShape, type PixelValue, type ProjectImage, type Step,
   addPieces, convertedRoi, turnRoi, type BoxRoi, outlinePoints, pathShape, roiPath, setRoiPath, type PointsRoi, formatArea, formatLength, hullOf, isBox, maskCount, newRoiId, newRoiName, isDefaultStyle, roiArea, roiMask, roiPerimeter, roiProblem, type Roi, type RoiType,
   thresholdProblem, type Threshold, type ThresholdMethod, measureRecord, newResultId, resultsCsv, xyCoordinatesCsv, xyProblem, strictNumber, cellValue, columnHeading, imagePixels, type MeasureKey, type ResultRow,
@@ -85,7 +85,7 @@ import { addStepMenu, COLOUR_LABELS, fileSize, FORMAT_LABELS, Inspector } from "
 import { nodeSubcommand } from "forge-shell/app/node-command";
 import { applyNodeOperation, type NodeOperationResult } from "forge-shell/app/node-menu";
 import { partMenu, workspaceMenu } from "forge-shell/app/properties";
-import { EXPORT_KEY, IMPORT_KEY, MENU_BAR, menuHookState, menuWord, type MenuState } from "./menu-bar";
+import { EXPORT_KEY, IMPORT_KEY, IMPORT_LABEL, MENU_BAR, menuHookState, menuWord, type MenuState } from "./menu-bar";
 import { isImage, PlotDocument, followedLinks, type ImageState, type SurfaceObject } from "./plot-document";
 import { isPlotTool, Workspace, ZOOM_STEP, type CropEdit, type DrawnRoi, type Tool } from "./workspace";
 import { newRegionStyles } from "./roi-view";
@@ -578,20 +578,39 @@ async function openImagesAsDocument(images: IncomingImage[]): Promise<void> {
   workspace.fit();
 }
 
-/** File › Import… and a drop on an open document: the images and data files are linked to the active document. */
+/** What Import takes: images and data files (createApp's `imports`, and the app's own Import buttons). */
+const IMPORTS = { name: "Images and data", extensions: [...IMAGE_EXTENSIONS, ...DATA_EXTENSIONS] };
+
+/** Link chosen files to a document: data files as worksheets, the rest as images. */
+async function linkFiles(doc: PlotDocument, incoming: IncomingImage[]): Promise<void> {
+  const data = incoming.filter((item) => isDataPath(item.file)), images = incoming.filter((item) => !isDataPath(item.file));
+  if (images.length) await addImages(doc, images);
+  if (data.length) await addData(doc, data);
+}
+
+/** createApp's `imports`: the files File › Import… chose, linked to the active document. */
+async function importChosen(chosen: readonly IncomingFile[]): Promise<void> {
+  const doc = active;
+  if (doc) await linkFiles(doc, await Promise.all(chosen.map(async (file) => ({ path: file.path, file: file.name, bytes: await file.bytes() }))));
+}
+
+/** The shell's import dialog on the desktop, for the buttons and the Terminal that cannot run the menu's Import. */
+async function chooseOriginals(name: string, extensions: readonly string[]): Promise<{ path: string; file: string; bytes: Uint8Array }[]> {
+  const chosen = await app.desktop!.importDialog!(name, extensions);
+  return chosen.flatMap(({ path, bytes }) => {
+    if (bytes) return [{ path, file: basename(path), bytes }];
+    report(`Couldn't read ${basename(path)}.`, "error");
+    return [];
+  });
+}
+
+/** The inspector's Import and the `import` command: images and data files linked to the active document. */
 async function importImages(): Promise<void> {
   const doc = active;
   if (!doc) return;
-  if (files) {
-    const paths = await files.importDialog();
-    const images = paths.filter(isImagePath), data = paths.filter(isDataPath);
-    if (images.length) await addImages(doc, images.map((path) => ({ path, file: basename(path) })));
-    if (data.length) await addData(doc, data.map((path) => ({ path, file: basename(path) })));
-    return;
-  }
+  if (files) return linkFiles(doc, await chooseOriginals(IMPORTS.name, IMPORTS.extensions));
   openBrowserFiles(IMPORT_ACCEPT, async (file) => {
-    const incoming = { path: null, file: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
-    if (isDataPath(file.name)) await addData(doc, [incoming]); else await addImages(doc, [incoming]);
+    await linkFiles(doc, [{ path: null, file: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }]);
   });
 }
 
@@ -1203,7 +1222,7 @@ function surfaceMenu(): MenuEntry[] {
   const doc = active;
   return workspaceMenu({
     add: [
-      { label: "Import…", action: () => run("file.import") },
+      { label: IMPORT_LABEL, action: () => void importImages() },
       { label: "New plot", items: PLOT_KINDS.map((kind) => ({ label: PLOT_KIND_NAMES[kind], action: () => run(`document.plot.${kind}`) })) },
     ],
     edit: [{ label: "Paste", action: () => run("edit.paste") }, { label: "Select all", action: () => run("edit.selectAll") }],
@@ -1321,10 +1340,8 @@ async function relinkData(id: string): Promise<void> {
     app.edited(doc);
   };
   if (files) {
-    const path = (await files.importDialog()).find(isDataPath);
-    if (!path) return;
-    try { await apply(path, basename(path), await files.readData(path)); }
-    catch (error) { report(`Couldn't read ${basename(path)}: ${reason(error)}`, "error", doc); }
+    const chosen = (await chooseOriginals("Data files", DATA_EXTENSIONS)).find((item) => isDataPath(item.path));
+    if (chosen) await apply(chosen.path, chosen.file, chosen.bytes);
     return;
   }
   openBrowserFiles(DATA_ACCEPT, async (file) => { await apply(null, file.name, new Uint8Array(await file.arrayBuffer())); });
@@ -2656,8 +2673,7 @@ function setSnap(on: boolean): void {
 /** PlotForge's own menu and toolbar actions; false leaves the id to the frame. */
 function run(picked: string): boolean {
   const id = TOOL_RUNS[picked] ?? picked;
-  if (id === "file.import") void importImages();
-  else if (id === "file.export") runExport();
+  if (id === "file.export") runExport();
   else if (id === "file.exportOptions") runExport(true);
   else if (id === "file.export-results") runExportResults();
   else if (id === "file.export-xy") runExportCoordinates();
@@ -4449,6 +4465,7 @@ app = createApp<PlotDocument, PlotSettings>(PROFILE, {
     openFile: openIncoming,
     accept: OPEN_ACCEPT.split(","),
   },
+  imports: { ...IMPORTS, open: importChosen },
   // The work surface; the welcome screen covers it while no document is open.
   stage: (host) => { host.append(Object.assign(document.createElement("div"), { id: "work-surface", className: "work-surface" })); },
   // The inspector as parts (forge-shell parts): the shell draws them and draws them again when the key changes.

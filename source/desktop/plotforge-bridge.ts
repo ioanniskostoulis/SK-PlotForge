@@ -14,12 +14,10 @@ export interface PlotForgeBridge {
   readDocument(path: string): Promise<string>;
   /** Open dialog for documents and images. */
   openDialog(): Promise<ChosenFile[]>;
-  /** Open dialog for images and data files, for File › Import…. */
-  importDialog(): Promise<string[]>;
   /** Put a PNG image on the system clipboard. */
   copyImage(bytes: Uint8Array): Promise<void>;
 }
 
-export const CHANNELS = { readImage: "plotforge:readImage", readDocument: "plotforge:readDocument", openDialog: "plotforge:openDialog", importDialog: "plotforge:importDialog", readData: "plotforge:readData",
+export const CHANNELS = { readImage: "plotforge:readImage", readDocument: "plotforge:readDocument", openDialog: "plotforge:openDialog", readData: "plotforge:readData",
   copyImage: "plotforge:copyImage",
 } as const;

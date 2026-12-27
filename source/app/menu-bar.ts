@@ -73,6 +73,7 @@ export interface MenuState {
 
 /** Import… (images and data files) and Export… are the shell's standard actions; their keys come from the shell. */
 export const IMPORT_KEY = standardItem("file.import").key!;
+export const IMPORT_LABEL = standardItem("file.import").label!;
 export const EXPORT_KEY = standardItem("file.export").key!;
 /** Copy the selected plot or image as a picture, for another application. */
 export const COPY_IMAGE_KEY = "CmdOrCtrl+Shift+C";

@@ -15,7 +15,7 @@ import { appWindows, installSettingsWindow, ownerWindow, sendMenuCommand } from 
 import { DesktopWindowState } from "forge-shell/desktop/window-state";
 import { forwardFullScreen } from "forge-shell/desktop/full-screen";
 import { DARK_WINDOW_BACKGROUND, registerTitleBarIpc, usesNativeMenu, windowChrome } from "forge-shell/desktop/title-bar";
-import { documentArguments, readOpenedFiles, WriteApprovals } from "forge-shell/desktop/files";
+import { documentArguments, readOpenedFiles, registerImportIpc, registerReadPathIpc, WriteApprovals } from "forge-shell/desktop/files";
 import { registerShellMainIpc } from "forge-shell/desktop/ipc-main";
 import { rememberFolders } from "forge-shell/desktop/dialog-folders";
 import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
@@ -152,6 +152,11 @@ registerShellMainIpc(ipcMain, {
 });
 // Open recent follows the files: the check of the listed files (renamed, gone or present).
 registerRecentFilesIpc(ipcMain, { file: join(folders.state, "recent-files.json"), approvals: writes });
+// Open recent and the `open` command read a document by its path, and the window that asked may save it.
+registerReadPathIpc(ipcMain, {
+  approvals: writes, isDocument: (path) => DOCUMENT_FILE.test(path), read: (path) => readFileSync(path, "utf8"),
+  addRecent: (path) => app.addRecentDocument(path),
+});
 // One-click updates from the releases of the repository named in the profile (Settings › Updates).
 const { repository }: { repository?: string } = config.identity;
 if (repository && app.isPackaged) registerUpdater(ipcMain, { repository, executable: process.execPath, platform: process.platform, quit: () => app.quit(), hasUnsavedWork: () => windows.hasEdited(), openPath: (path) => shell.openPath(path) });
@@ -201,10 +206,15 @@ ipcMain.handle(CHANNELS.openDialog, async (event): Promise<ChosenFile[]> => {
   const documents = new Map(writes.opened(event.sender.id, readFiles(result.filePaths.filter((path) => DOCUMENT_FILE.test(path)))).map((file) => [file.path, file.text]));
   return result.filePaths.flatMap((path) => (DOCUMENT_FILE.test(path) ? (documents.has(path) ? [{ path, text: documents.get(path) }] : []) : isImagePath(path) || isDataPath(path) ? [{ path }] : []));
 });
-ipcMain.handle(CHANNELS.importDialog, async (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender)!;
-  const result = await dialogs.showOpenDialog(win, { title: "Import", filters: [{ name: "Images and data", extensions: [...IMAGE_EXTENSIONS, ...DATA_EXTENSIONS] }, IMAGE_FILTER, DATA_FILTER], properties: ["openFile", "multiSelections"] });
-  return result.canceled ? [] : result.filePaths.filter((path) => isImagePath(path) || isDataPath(path));
+// File › Import… and the app's own Import and Relink: the shell's dialog, which reads the chosen files. Each is read
+// as an original, so no export is let write it.
+registerImportIpc(ipcMain, {
+  openDialog: async (event, options) => {
+    const win = BrowserWindow.fromWebContents(event.sender as Electron.WebContents)!;
+    const result = await dialogs.showOpenDialog(win, options);
+    return result.canceled ? [] : result.filePaths;
+  },
+  read: (path) => { const bytes = readFileSync(path); readImages.add(resolve(path)); return new Uint8Array(bytes); },
 });
 ipcMain.handle("saveDialog", async (event, defaultName: string) => {
   const win = BrowserWindow.fromWebContents(event.sender)!;
